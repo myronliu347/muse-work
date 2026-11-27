@@ -181,6 +181,27 @@ describe("skillDream candidates", () => {
     expect(prompt).toContain("用 Read 打开");
   });
 
+  it("asks for trigger-first descriptions and short executable skills", () => {
+    const prompt = buildSkillExtractorPrompt({
+      transcriptPaths: ["/tmp/transcript.jsonl"],
+      existingSkills: [],
+      existingRules: [],
+      agentsMd: "",
+      memoryIndex: "",
+      memoryDir: "/tmp/assistant-chat/memory",
+      observations: "",
+      workdir: "/tmp/assistant-chat",
+      skillRoot: "/tmp/assistant-chat/.muse-work/skills",
+      maxCandidates: 5,
+      ignored: [],
+    });
+    expect(prompt).toContain("description 是触发条件");
+    expect(prompt).toContain("当……时使用");
+    expect(prompt).toContain("快速开始");
+    expect(prompt).toContain("关键词");
+    expect(prompt).toContain("不要把 SKILL.md 写成手册");
+  });
+
   it("forces create to update when the live skill exists, and downgrades a missing update", () => {
     const draftDir = tempDir("muse-skill-action-");
     const existing = [
