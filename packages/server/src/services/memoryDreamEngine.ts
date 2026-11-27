@@ -54,6 +54,7 @@ import {
   saveSkillCursors,
   skillRootForWorkdir,
   writeSkillDrafts,
+  TRANSCRIPT_CHUNK_BYTES,
   type SkillCursors,
   type SkillDraft,
 } from "./skillDream.js";
@@ -67,7 +68,7 @@ import {
  */
 
 const DEFAULT_TURN_TIMEOUT_MS = 20 * 60 * 1000;
-const MAX_TRANSCRIPT_BYTES = 4 * 1024 * 1024;
+const MAX_TRANSCRIPT_BYTES = TRANSCRIPT_CHUNK_BYTES;
 /**
  * Analyzers per batch. This is a per-LLM-call cost cap, not a coverage cap: one
  * triggered run keeps taking batches until the cursor backlog is empty, so
@@ -632,6 +633,7 @@ export function createMemoryDreamEngine(options: {
       const transcriptsDir = path.join(draftDir, "transcripts");
       fs.mkdirSync(transcriptsDir, { recursive: true });
 
+      let batchNo = 0;
       const exportBatch = (cursors: SkillCursors | undefined): {
         files: Array<{ path: string; name: string; source?: string }>;
         cursors?: SkillCursors;
@@ -646,6 +648,7 @@ export function createMemoryDreamEngine(options: {
               cursors,
               limit: MAX_TRANSCRIPTS_PER_RUN,
               maxBytes: MAX_TRANSCRIPT_BYTES,
+              batch: ++batchNo,
               // A transcript no cursor has seen yet is read in full. The cutoff
               // is a "don't re-read history you already processed" guard, not a
               // reason to skip a whole session the first time it shows up.

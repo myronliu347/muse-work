@@ -5,8 +5,10 @@ import path from "node:path";
 import {
   adoptSkillDraft,
   cursorsPath,
+  digestTranscript,
   exportIncrementalSkillTranscripts,
   lintSkillContent,
+  listPendingTranscripts,
   loadSkillCursors,
   loadSuppressed,
   loadSuppressedEntries,
@@ -247,6 +249,122 @@ describe("skillDream candidates", () => {
     expect(read).toHaveLength(1);
     expect(read[0]?.name).toBe("progress-review");
     expect(read[0]?.lint.ok).toBe(true);
+  });
+});
+
+describe("skillDream digests", () => {
+  it("drops reasoning and usage but keeps dialogue and tool results", () => {
+    const raw = [
+      JSON.stringify({ type: "metadata", workdir: "/tmp/work", createdAt: 1 }),
+      JSON.stringify({
+        timestamp: "2026-11-26T01:00:00Z",
+        role: "user",
+        blocks: [{ type: "text", content: "看看日志" }],
+        usage: { prompt_tokens: 10 },
+      }),
+      JSON.stringify({
+        timestamp: "2026-11-26T01:01:00Z",
+        role: "assistant",
+        blocks: [
+          { type: "reasoning", content: "THINKING-NOISE" },
+          { type: "text", content: "好，我查一下" },
+          { type: "tool", name: "Bash", parameters: "grep x", result: "LOG-LINE" },
+          { type: "compact", content: "COMPACT-SUMMARY" },
+        ],
+      }),
+    ].join("\n");
+    const digest = digestTranscript(raw);
+    expect(digest).toContain("看看日志");
+    expect(digest).toContain("好，我查一下");
+    expect(digest).toContain("LOG-LINE");
+    expect(digest).toContain("COMPACT-SUMMARY");
+    expect(digest).not.toContain("THINKING-NOISE");
+    expect(digest).not.toContain("prompt_tokens");
+  });
+
+  it("re-opens a large transcript that an older run only tail-read", () => {
+    const home = tempDir("muse-legacy-home-");
+    const workdir = tempDir("muse-legacy-work-");
+    const dir = transcriptDirForWorkdir(home, workdir);
+    const lines: string[] = [];
+    for (let i = 0; i < 40; i += 1) {
+      lines.push(
+        JSON.stringify({
+          timestamp: `2026-11-20T01:${String(i % 60).padStart(2, "0")}:00Z`,
+          role: "user",
+          blocks: [{ type: "text", content: `EARLY-${i} ` + "x".repeat(120) }],
+        }),
+      );
+    }
+    const file = writeTranscript(dir, "legacy.jsonl", lines);
+    const stat = fs.statSync(file);
+    // What the old code wrote: tail read done, no digest offset.
+    const legacy = {
+      version: 1 as const,
+      transcripts: {
+        [file]: { inode: stat.ino, offset: stat.size, size: stat.size, mtimeMs: stat.mtimeMs },
+      },
+    };
+    const maxBytes = 2048;
+    expect(listPendingTranscripts({ home, workdir, cursors: legacy, maxBytes })).toHaveLength(1);
+    const exported = exportIncrementalSkillTranscripts({
+      home,
+      workdir,
+      since: 0,
+      outDir: tempDir("muse-legacy-out-"),
+      cursors: legacy,
+      maxBytes,
+    });
+    expect(exported.files).toHaveLength(1);
+    // Digest starts at the beginning, not at the tail the old run has seen.
+    expect(fs.readFileSync(exported.files[0]!.path, "utf-8")).toContain("EARLY-0 ");
+  });
+
+  it("reads an oversized transcript in chunks without losing any text", () => {
+    const home = tempDir("muse-digest-home-");
+    const workdir = tempDir("muse-digest-work-");
+    const dir = transcriptDirForWorkdir(home, workdir);
+    const lines: string[] = [];
+    for (let i = 0; i < 120; i += 1) {
+      lines.push(
+        JSON.stringify({
+          timestamp: `2026-11-26T01:${String(i % 60).padStart(2, "0")}:00Z`,
+          role: i % 2 === 0 ? "user" : "assistant",
+          blocks: [
+            { type: "reasoning", content: `REASONING-${i}-`.repeat(60) },
+            { type: "text", content: `MESSAGE-${i} something happened` },
+          ],
+        }),
+      );
+    }
+    const file = writeTranscript(dir, "big.jsonl", lines);
+    const out = tempDir("muse-digest-out-");
+    let cursors = loadSkillCursors(path.join(home, "cursors.json"));
+    const seen: string[] = [];
+    for (let round = 0; round < 40; round += 1) {
+      const exported = exportIncrementalSkillTranscripts({
+        home,
+        workdir,
+        since: 0,
+        outDir: out,
+        cursors,
+        maxBytes: 2048,
+      });
+      if (exported.files.length === 0) break;
+      for (const item of exported.files) {
+        seen.push(fs.readFileSync(item.path, "utf-8"));
+      }
+      cursors = exported.cursors;
+    }
+    const joined = seen.join("\n");
+    for (let i = 0; i < 120; i += 1) {
+      expect(joined).toContain(`MESSAGE-${i} `);
+    }
+    expect(joined).not.toContain("REASONING-");
+    const total = fs.statSync(file).size;
+    const entry = cursors.transcripts[file];
+    expect(entry?.offset).toBe(total);
+    expect(entry?.digestOffset).toBeGreaterThan(0);
   });
 });
 

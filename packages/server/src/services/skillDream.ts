@@ -14,6 +14,11 @@ import { getMuseHomeDir } from "@muse-work/provider";
  */
 
 const MAX_SKILL_BYTES = 32 * 1024;
+/**
+ * One analysed window of a transcript. Files larger than this are digested and
+ * read in chunks instead of being cut down to their tail.
+ */
+export const TRANSCRIPT_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_DESCRIPTION_CHARS = 200;
 const MAX_CANDIDATES = 5;
 const MAX_TRANSCRIPTS = 6;
@@ -61,6 +66,12 @@ export interface SkillCursorEntry {
   lastMessageId?: string;
   /** Consecutive failed reads of this window; reset when it is consumed. */
   attempts?: number;
+  /**
+   * Byte offset inside the text-only digest of an oversized transcript. While a
+   * digest is being consumed the cursor's `offset` stays 0, so the file keeps
+   * showing up as pending until the last chunk lands.
+   */
+  digestOffset?: number;
 }
 
 export interface SkillCursors {
@@ -265,6 +276,139 @@ function readFrom(
   }
 }
 
+/** Per-block caps so one giant tool result cannot dominate a digest. */
+const DIGEST_TEXT_CHARS = 20_000;
+const DIGEST_TOOL_PARAMS_CHARS = 2_000;
+const DIGEST_TOOL_RESULT_CHARS = 4_000;
+
+function clipText(value: unknown, limit: number): string | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  if (value.length <= limit) return value;
+  return `${value.slice(0, limit)}…[+${value.length - limit} chars]`;
+}
+
+/**
+ * Text-only view of a transcript: metadata, user/assistant text and tool calls.
+ *
+ * A long-lived assistant session is mostly model bookkeeping — reasoning and
+ * usage counters can be half the bytes — so the raw JSONL is a terrible thing
+ * to chunk. The digest is what gets read: 133 MB of JSONL becomes ~9 MB of
+ * dialogue, and "read the whole session" becomes a handful of chunks instead
+ * of the tail being all that fits.
+ */
+export function digestTranscript(raw: string): string {
+  const lines: string[] = [];
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let record: Record<string, unknown>;
+    try {
+      record = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (record.type === "metadata") {
+      lines.push(trimmed);
+      continue;
+    }
+    if (record.role !== "user" && record.role !== "assistant") continue;
+    const blocks = Array.isArray(record.blocks) ? record.blocks : [];
+    const kept: Array<Record<string, unknown>> = [];
+    for (const block of blocks) {
+      if (!isRecord(block)) continue;
+      if (block.type === "text") {
+        const content = clipText(block.content, DIGEST_TEXT_CHARS);
+        if (content) kept.push({ type: "text", content });
+      } else if (block.type === "compact") {
+        // Rolling session summaries hold the established rules and division of
+        // labour; they are the opposite of noise and must survive the digest.
+        const content = clipText(block.content, DIGEST_TEXT_CHARS);
+        if (content) kept.push({ type: "text", content: `【历史压缩摘要】\n${content}` });
+      } else if (block.type === "tool") {
+        const parameters = clipText(block.parameters, DIGEST_TOOL_PARAMS_CHARS);
+        const result = clipText(block.result, DIGEST_TOOL_RESULT_CHARS);
+        if (!parameters && !result) continue;
+        kept.push({
+          type: "tool",
+          ...(typeof block.name === "string" ? { name: block.name } : {}),
+          ...(parameters ? { parameters } : {}),
+          ...(result ? { result } : {}),
+        });
+      }
+    }
+    if (kept.length === 0) continue;
+    lines.push(
+      JSON.stringify({
+        ...(typeof record.timestamp === "string"
+          ? { timestamp: record.timestamp }
+          : {}),
+        ...(typeof record.id === "string" ? { id: record.id } : {}),
+        role: record.role,
+        blocks: kept,
+      }),
+    );
+  }
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+}
+
+function digestPath(outDir: string, source: string): string {
+  return path.join(outDir, "digest", path.basename(source));
+}
+
+/** Build (or reuse) the digest for this run; keyed by inode/size/mtime. */
+function loadDigest(outDir: string, source: string, stat: fs.Stats): Buffer {
+  const target = digestPath(outDir, source);
+  const metaFile = `${target}.meta.json`;
+  try {
+    const meta = JSON.parse(fs.readFileSync(metaFile, "utf-8")) as {
+      inode?: number;
+      size?: number;
+      mtimeMs?: number;
+    };
+    if (
+      meta.inode === stat.ino &&
+      meta.size === stat.size &&
+      meta.mtimeMs === stat.mtimeMs
+    ) {
+      return fs.readFileSync(target);
+    }
+  } catch {
+    // Missing or stale cache: rebuild below.
+  }
+  const digest = digestTranscript(fs.readFileSync(source, "utf-8"));
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, digest, "utf-8");
+  fs.writeFileSync(
+    metaFile,
+    JSON.stringify({ inode: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs }),
+    "utf-8",
+  );
+  return Buffer.from(digest, "utf-8");
+}
+
+/** Next whole-line window of the digest, at most `maxBytes`. */
+function sliceDigest(
+  digest: Buffer,
+  start: number,
+  maxBytes: number,
+): { text: string; next: number } | undefined {
+  if (start >= digest.length) return undefined;
+  let from = start;
+  if (from > 0) {
+    const newline = digest.indexOf(0x0a, from - 1);
+    from = newline < 0 ? from : newline + 1;
+  }
+  let end = Math.min(digest.length, from + maxBytes);
+  if (end < digest.length) {
+    const newline = digest.lastIndexOf(0x0a, end - 1);
+    if (newline >= from) end = newline + 1;
+  }
+  if (end <= from) return undefined;
+  const text = digest.subarray(from, end).toString("utf-8");
+  if (!text.trim()) return undefined;
+  return { text, next: end };
+}
+
 function parseTimestamp(line: string): number | undefined {
   try {
     const parsed = JSON.parse(line) as { timestamp?: unknown };
@@ -386,7 +530,10 @@ export function listPendingTranscripts(input: {
   home: string;
   workdir: string;
   cursors: SkillCursors;
+  /** Files above this size without a digest cursor are legacy tail-reads. */
+  maxBytes?: number;
 }): Array<{ file: string; mtimeMs: number }> {
+  const maxBytes = input.maxBytes ?? TRANSCRIPT_CHUNK_BYTES;
   const dir = transcriptDirForWorkdir(input.home, input.workdir);
   let entries: fs.Dirent[];
   try {
@@ -406,7 +553,11 @@ export function listPendingTranscripts(input: {
         stat.ino !== cursor.inode ||
         stat.size !== cursor.offset ||
         stat.mtimeMs > cursor.mtimeMs;
-      if (changed) pending.push({ file, mtimeMs: stat.mtimeMs });
+      // Older runs marked a huge transcript done after reading only its tail.
+      // No digest offset means the file was never read in full: re-open it.
+      const legacyTailRead =
+        cursor !== undefined && cursor.digestOffset === undefined && stat.size > maxBytes;
+      if (changed || legacyTailRead) pending.push({ file, mtimeMs: stat.mtimeMs });
     } catch {
       // The file vanished between readdir and stat: nothing to read.
     }
@@ -420,6 +571,7 @@ export function countPendingTranscripts(input: {
   home: string;
   workdir: string;
   cursors: SkillCursors;
+  maxBytes?: number;
 }): number {
   return listPendingTranscripts(input).length;
 }
@@ -432,6 +584,11 @@ export function countPendingTranscripts(input: {
  * `total` is the backlog before `limit`: callers show it so a capped run is
  * visibly "N of M" instead of looking like the store only holds N files.
  */
+function sliceName(batch: number | undefined, index: number, file: string): string {
+  const order = `${String(index + 1).padStart(2, "0")}-${path.basename(file)}`;
+  return batch === undefined ? order : `${String(batch).padStart(2, "0")}-${order}`;
+}
+
 export function exportIncrementalSkillTranscripts(input: {
   home: string;
   workdir: string;
@@ -442,6 +599,8 @@ export function exportIncrementalSkillTranscripts(input: {
   limit?: number;
   /** Per-file byte cap. */
   maxBytes?: number;
+  /** Batch number, so a file read across batches does not overwrite its slices. */
+  batch?: number;
   /**
    * Apply the `since` cutoff to a file's first read. Off means a file no
    * cursor has seen yet is read in full (bounded by `maxBytes`), which is what
@@ -487,6 +646,51 @@ export function exportIncrementalSkillTranscripts(input: {
   fs.mkdirSync(input.outDir, { recursive: true });
   for (const [index, file] of candidates.entries()) {
     try {
+      const cursor = input.cursors.transcripts[file];
+      const stat = fs.statSync(file);
+      const rewritten =
+        cursor !== undefined &&
+        (cursor.inode !== stat.ino || stat.size < cursor.offset);
+      const remaining = Math.max(0, stat.size - (cursor?.offset ?? 0));
+      const legacyTailRead =
+        cursor !== undefined &&
+        cursor.digestOffset === undefined &&
+        stat.size > maxBytes;
+      // A window that would have to be truncated becomes a digest instead:
+      // read the whole session as text, one chunk per pass, until it is done.
+      if (legacyTailRead || (rewritten ? stat.size : remaining) > maxBytes) {
+        const digest = loadDigest(input.outDir, file, stat);
+        const start =
+          rewritten || legacyTailRead
+            ? 0
+            : Math.min(cursor?.digestOffset ?? 0, digest.length);
+        const slice = sliceDigest(digest, start, maxBytes);
+        if (!slice) {
+          cursors.transcripts[file] = {
+            inode: stat.ino,
+            offset: stat.size,
+            size: stat.size,
+            mtimeMs: stat.mtimeMs,
+            digestOffset: digest.length,
+          };
+          continue;
+        }
+        const outName = sliceName(input.batch, index, file);
+        const outPath = path.join(input.outDir, outName);
+        fs.writeFileSync(outPath, slice.text, "utf-8");
+        files.push({ path: outPath, name: outName, source: file });
+        const done = slice.next >= digest.length;
+        cursors.transcripts[file] = {
+          inode: stat.ino,
+          // Keep the file pending (offset 0) until the digest is exhausted.
+          offset: done ? stat.size : 0,
+          size: stat.size,
+          mtimeMs: stat.mtimeMs,
+          digestOffset: slice.next,
+        };
+        continue;
+      }
+
       const result = readIncrementalTranscript({
         file,
         cursor: input.cursors.transcripts[file],
@@ -510,7 +714,7 @@ export function exportIncrementalSkillTranscripts(input: {
         }
         continue;
       }
-      const outName = `${String(index + 1).padStart(2, "0")}-${path.basename(file)}`;
+      const outName = sliceName(input.batch, index, file);
       const outPath = path.join(input.outDir, outName);
       fs.writeFileSync(outPath, result.text, "utf-8");
       files.push({ path: outPath, name: outName, source: file });
