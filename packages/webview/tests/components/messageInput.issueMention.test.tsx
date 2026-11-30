@@ -13,6 +13,23 @@ const vscode = {
   setState: () => {},
 } as unknown as VsCodeApi;
 
+/** Put `text` in the editable and place the caret at its end, then notify. */
+function typeMention(text: string): HTMLElement {
+  const input = screen.getByTestId("message-input");
+  input.focus();
+  input.textContent = text;
+  const textNode = input.firstChild;
+  expect(textNode).toBeTruthy();
+  const selection = window.getSelection();
+  const range = document.createRange();
+  range.setStart(textNode as Text, (textNode?.textContent ?? "").length);
+  range.collapse(true);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  fireEvent.input(input);
+  return input;
+}
+
 describe("MessageInput issue mention", () => {
   it("serializes an issue chip from its data attributes", () => {
     const host = document.createElement("div");
@@ -39,18 +56,7 @@ describe("MessageInput issue mention", () => {
       </MuseTheme>,
     );
 
-    const input = screen.getByTestId("message-input");
-    input.focus();
-    input.textContent = "@登";
-    const textNode = input.firstChild;
-    expect(textNode).toBeTruthy();
-    const selection = window.getSelection();
-    const range = document.createRange();
-    range.setStart(textNode as Text, (textNode?.textContent ?? "").length);
-    range.collapse(true);
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    fireEvent.input(input);
+    const input = typeMention("@登");
 
     const row = await screen.findByTestId("suggestion-issue-abc123");
     fireEvent.click(row);
@@ -61,5 +67,52 @@ describe("MessageInput issue mention", () => {
       "[@issue:abc123 登录失败]",
       undefined,
     );
+  });
+
+  it("does not ask the host for files when only issues are allowed", async () => {
+    const postMessage = vi.fn();
+    const issueOnlyHost = {
+      ...vscode,
+      postMessage,
+    } as unknown as VsCodeApi;
+    render(
+      <MuseTheme>
+        <MessageInput
+          mentionIssues={[{ id: "abc123", title: "登录失败" }]}
+          mentionIssuesOnly
+          onSendMessage={() => {}}
+          isStreaming={false}
+          onAbortMessage={() => {}}
+          vscode={issueOnlyHost}
+        />
+      </MuseTheme>,
+    );
+
+    typeMention("@登");
+
+    expect(await screen.findByTestId("suggestion-issue-abc123")).toBeTruthy();
+    expect(postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "requestFileSuggestions" }),
+    );
+  });
+
+  it("uses issue wording when an issue-only search has no match", async () => {
+    render(
+      <MuseTheme>
+        <MessageInput
+          mentionIssues={[{ id: "abc123", title: "登录失败" }]}
+          mentionIssuesOnly
+          onSendMessage={() => {}}
+          isStreaming={false}
+          onAbortMessage={() => {}}
+          vscode={vscode}
+        />
+      </MuseTheme>,
+    );
+
+    typeMention("@zzz");
+
+    expect(await screen.findByText("未找到匹配的 Issue")).toBeTruthy();
+    expect(screen.queryByText("未找到匹配的文件")).toBeNull();
   });
 });

@@ -58,6 +58,47 @@ describe("AssistantPage", () => {
     expect(screen.getByText(/上一条助手消息/)).toBeInTheDocument();
   });
 
+  it("offers only issues in the assistant @ menu", async () => {
+    const postMessage = vi.fn();
+    const api = {
+      listAssistantMessages: vi
+        .fn()
+        .mockResolvedValue({ messages: [], hasMore: false }),
+    };
+    render(
+      <AssistantPage
+        api={api as never}
+        vscode={
+          {
+            postMessage,
+            getState: () => null,
+            setState: () => {},
+          } as never
+        }
+        mentionIssues={[{ id: "abc123", title: "登录失败" }]}
+      />,
+    );
+
+    const input = screen.getByTestId("message-input");
+    input.focus();
+    input.textContent = "@登";
+    const textNode = input.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(textNode, textNode.length);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    fireEvent.input(input);
+
+    expect(
+      await screen.findByTestId("suggestion-issue-abc123"),
+    ).toBeInTheDocument();
+    expect(postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "requestFileSuggestions" }),
+    );
+  });
+
   it("sizes the transcript spacer by display rows, not raw assistant lines", async () => {
     // A turn whose per-Issue replies are folded into one 本轮结果 row: three
     // chat lines become two display rows. Sizing the virtualizer by lines used

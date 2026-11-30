@@ -140,4 +140,25 @@ describe("FileSuggestionDropdown", () => {
 
     expect(screen.getByText("此目录为空")).toBeInTheDocument();
   });
+
+  it("uses issue wording and no breadcrumb when only issues are listed", () => {
+    render(
+      <FileSuggestionDropdown
+        suggestions={[]}
+        issuesOnly
+        isVisible
+        selectedIndex={0}
+        onSelect={() => {}}
+        onClose={() => {}}
+        position={position}
+        filterText="zzz"
+        browsePath="lib"
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByText("未找到匹配的 Issue")).toBeInTheDocument();
+    expect(screen.queryByText("未找到匹配的文件")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("suggestion-breadcrumb")).not.toBeInTheDocument();
+  });
 });

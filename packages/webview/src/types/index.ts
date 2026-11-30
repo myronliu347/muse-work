@@ -566,6 +566,11 @@ export interface MessageInputProps {
   /** When set, @ in this composer also lists these issues. */
   mentionIssues?: Array<{ id: string; title: string }>;
   /**
+   * List only `mentionIssues` under @ and never request @ file suggestions.
+   * The assistant composer talks about issues, not workspace files.
+   */
+  mentionIssuesOnly?: boolean;
+  /**
    * Latest unsent text and images. The assistant page unmounts when the user
    * leaves it, so the draft has to be kept by the caller.
    */
@@ -597,6 +602,8 @@ export interface FileSuggestionDropdownProps {
   onBrowseTo?: (path: string) => void;
   issues?: Array<{ id: string; title: string }>;
   onSelectIssue?: (issue: { id: string; title: string }) => void;
+  /** Render issue rows only: no file breadcrumb or file empty states. */
+  issuesOnly?: boolean;
 }
 
 /** Desktop conversation-level side panels (desktop-only). */

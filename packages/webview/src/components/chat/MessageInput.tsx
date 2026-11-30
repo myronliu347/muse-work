@@ -171,6 +171,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       modelSelectApi,
       workdir,
       mentionIssues,
+      mentionIssuesOnly,
       onPersistDraft,
     } = props;
     const onPersistDraftRef = useRef(onPersistDraft);
@@ -695,6 +696,13 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     // Request file suggestions from extension
     const requestFileSuggestions = useCallback(
       (filterText: string, dir?: string) => {
+        if (mentionIssuesOnly) {
+          // The assistant composer mentions issues only; asking the host for
+          // files would surface them in the same dropdown.
+          setSuggestions([]);
+          setIsLoadingSuggestions(false);
+          return;
+        }
         const requestId = Date.now().toString();
         requestIdRef.current = requestId;
         setIsLoadingSuggestions(true);
@@ -707,7 +715,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
           ),
         );
       },
-      [vscode, workdir],
+      [vscode, workdir, mentionIssuesOnly],
     );
 
     const requestSlashCommands = useCallback(
@@ -805,6 +813,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         const data = event.data;
 
         if (data.command === "fileSuggestionsResponse") {
+          if (mentionIssuesOnly) return;
           // Only process if this is the latest request
           if (data.requestId === requestIdRef.current) {
             setSuggestions(data.suggestions || []);
@@ -812,6 +821,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             setIsLoadingSuggestions(false);
           }
         } else if (data.command === "fileSuggestionsError") {
+          if (mentionIssuesOnly) return;
           if (data.requestId === requestIdRef.current) {
             setSuggestions([]);
             setIsLoadingSuggestions(false);
@@ -829,7 +839,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
       window.addEventListener("message", handleMessage);
       return () => window.removeEventListener("message", handleMessage);
-    }, [insertSelectionTag]);
+    }, [insertSelectionTag, mentionIssuesOnly]);
 
     // Insert @file mention at the current caret (e.g. tree drag-drop).
     const insertFileMentionAtCursor = useCallback(
@@ -1242,7 +1252,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         if (liveMention?.isActive) {
           const mentionRows = [
             ...issueHits.map(() => ({ isDirectory: false })),
-            ...suggestions,
+            ...(mentionIssuesOnly ? [] : suggestions),
           ];
           const action = resolveFileMentionKey({
             key: event.key,
@@ -1372,7 +1382,10 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         } else {
           setAtMention(mentionState);
           setDropdownPosition(calculateDropdownPosition());
-          if (mentionState.filterText) {
+          if (mentionIssuesOnly) {
+            setSuggestions([]);
+            setIsLoadingSuggestions(false);
+          } else if (mentionState.filterText) {
             setBrowsePathBoth("");
             requestFileSuggestions(mentionState.filterText);
           } else {
@@ -1402,6 +1415,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       requestFileSuggestions,
       requestSlashCommands,
       setBrowsePathBoth,
+      mentionIssuesOnly,
     ]);
 
     const handleInput = useCallback(
@@ -1720,9 +1734,11 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
               data-testid="message-input"
               data-placeholder={
                 placeholder ??
-                (mentionIssues
-                  ? "@提及 Issue 或文件，粘贴图片，Enter发送..."
-                  : "@提及文件，粘贴图片，Enter发送...")
+                (mentionIssuesOnly
+                  ? "@提及 Issue，粘贴图片，Enter发送..."
+                  : mentionIssues
+                    ? "@提及 Issue 或文件，粘贴图片，Enter发送..."
+                    : "@提及文件，粘贴图片，Enter发送...")
               }
             />
 
@@ -1857,6 +1873,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             filterText={atMention.filterText}
             issues={issueHits}
             onSelectIssue={insertIssueMention}
+            issuesOnly={mentionIssuesOnly}
             isLoading={isLoadingSuggestions}
             browsePath={browsePath}
             onEnterDirectory={enterDirectory}

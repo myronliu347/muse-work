@@ -399,6 +399,7 @@ function AssistantComposer({
       isStreaming={false}
       workdir={workdir}
       mentionIssues={mentionIssues}
+      mentionIssuesOnly
       placeholder="想让我做的事，写在这里"
       inputContent={initialDraft.text || undefined}
       initialAttachedImages={
@@ -742,7 +743,7 @@ export const AssistantPage: React.FC<{
   onOpenUrl?: (url: string) => void;
   /** 浏览器元素评论、diff 评论写进这个输入框。 */
   inputRef?: Ref<MessageInputHandle>;
-  /** 输入框 @ 可以点名这些进行中的 Issue。 */
+  /** 输入框 @ 只能点名这些进行中的 Issue（助手的输入框不列文件）。 */
   mentionIssues?: Array<{ id: string; title: string }>;
   /** 没有对话记录时替换「还没有消息」。有记录时不渲染。 */
   emptyState?: ReactNode;

@@ -18,6 +18,7 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
   onBrowseTo,
   issues = [],
   onSelectIssue,
+  issuesOnly = false,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const isBrowse = filterText === "";
@@ -79,7 +80,7 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
         left: `${position.left}px`,
       }}
     >
-      {isBrowse && !(issues.length > 0 && browsePath === "") && (
+      {isBrowse && !issuesOnly && !(issues.length > 0 && browsePath === "") && (
         <div className="suggestion-breadcrumb" data-testid="suggestion-breadcrumb">
           {breadcrumbCrumbs(browsePath).map((crumb, i) => (
             <span key={`${crumb.path}-${i}`} className="suggestion-crumb">
@@ -155,7 +156,7 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
         </div>
       ))}
 
-      {isLoading && suggestions.length === 0 && (
+      {!issuesOnly && isLoading && suggestions.length === 0 && (
         <div className="suggestion-item suggestion-empty">
           <span className="codicon codicon-loading"></span>
           <div className="suggestion-content">
@@ -163,19 +164,27 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
           </div>
         </div>
       )}
-      {!isLoading && suggestions.length === 0 && issues.length === 0 && !isBrowse && (
+      {!isLoading && suggestions.length === 0 && issues.length === 0 && (
         <div className="suggestion-item suggestion-empty">
-          <span className="codicon codicon-search"></span>
+          <span
+            className={`codicon ${
+              issuesOnly
+                ? "codicon-issues"
+                : isBrowse
+                  ? "codicon-folder"
+                  : "codicon-search"
+            }`}
+          ></span>
           <div className="suggestion-content">
-            <div className="suggestion-name">未找到匹配的文件</div>
-          </div>
-        </div>
-      )}
-      {!isLoading && suggestions.length === 0 && issues.length === 0 && isBrowse && (
-        <div className="suggestion-item suggestion-empty">
-          <span className="codicon codicon-folder"></span>
-          <div className="suggestion-content">
-            <div className="suggestion-name">此目录为空</div>
+            <div className="suggestion-name">
+              {issuesOnly
+                ? isBrowse
+                  ? "暂无可提及的 Issue"
+                  : "未找到匹配的 Issue"
+                : isBrowse
+                  ? "此目录为空"
+                  : "未找到匹配的文件"}
+            </div>
           </div>
         </div>
       )}
