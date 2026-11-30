@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Badge, Button } from "@radix-ui/themes";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -51,6 +51,26 @@ function humanize(name: string): string {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+/** Last path segment of a markdown href, ignoring query and fragment. */
+function linkFileName(href: string): string | null {
+  const raw = href.split(/[?#]/)[0].replace(/\\/g, "/");
+  if (!raw) return null;
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    // Keep the raw href when it is not valid percent-encoding.
+  }
+  const name = decoded.split("/").pop();
+  return name || null;
+}
+
+function openExternal(url: string): void {
+  // The desktop shell turns this into shell.openExternal via
+  // setWindowOpenHandler; an in-place location change would blank the app.
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
@@ -143,6 +163,45 @@ export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
   const changeTab = (next: Tab) => {
     setTab(next);
     setSelected(null);
+  };
+
+  /**
+   * Memory indexes link to sibling files (`feedback_x.md`). Follow those links
+   * inside the library instead of letting the browser navigate away.
+   */
+  const followLibraryLink = (name: string): boolean => {
+    if (!data) return false;
+    const groups: Array<[Tab, Array<{ name: string }>]> = [
+      ["memory", data.memory],
+      ["rules", data.rules],
+      ["skills", data.skills],
+    ];
+    for (const [nextTab, entries] of groups) {
+      const match = entries.find(
+        (entry) => entry.name === name || `${entry.name}.md` === name,
+      );
+      if (!match) continue;
+      // MEMORY.md is the hidden index for the memory tab.
+      if (nextTab === "memory" && match.name === "MEMORY.md") return false;
+      setTab(nextTab);
+      setSelected(match.name);
+      setQuery("");
+      return true;
+    }
+    return false;
+  };
+
+  const handlePreviewClick = (event: MouseEvent) => {
+    const anchor = (event.target as Element | null)?.closest?.("a");
+    const href = anchor?.getAttribute("href")?.trim();
+    if (!href || href.startsWith("#")) return;
+    event.preventDefault();
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+      if (/^https?:/i.test(href)) openExternal(href);
+      return;
+    }
+    const name = linkFileName(href);
+    if (name) followLibraryLink(name);
   };
 
   return (
@@ -239,6 +298,7 @@ export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
                 <MarkdownView
                   className="md-library-markdown"
                   html={toHtml(active.content)}
+                  onClick={handlePreviewClick}
                 />
               </>
             ) : (

@@ -42,7 +42,21 @@ export function MarkdownView({
   return React.createElement(as, {
     ref,
     className,
-    onClick,
+    onClick: (event: React.MouseEvent) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      const href = (event.target as Element | null)
+        ?.closest?.("a")
+        ?.getAttribute("href");
+      // A relative markdown link must never navigate the app window: it
+      // resolves against the webview document and would replace the whole SPA
+      // with a missing file page (blank screen). http(s) keeps the host
+      // behavior (the desktop shell opens it externally). Callers that know
+      // where the link goes prevent the default before this fallback runs.
+      if (href && !href.startsWith("#") && !/^https?:/i.test(href)) {
+        event.preventDefault();
+      }
+    },
     dangerouslySetInnerHTML: { __html: html },
   });
 }
