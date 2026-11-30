@@ -347,7 +347,14 @@ describe("skillDream digests", () => {
       },
     };
     const maxBytes = 2048;
-    expect(listPendingTranscripts({ home, workdir, cursors: legacy, maxBytes })).toHaveLength(1);
+    expect(
+      listPendingTranscripts({
+        home,
+        workdir,
+        cursors: legacy,
+        legacyBytes: maxBytes,
+      }),
+    ).toHaveLength(1);
     const exported = exportIncrementalSkillTranscripts({
       home,
       workdir,
@@ -355,6 +362,7 @@ describe("skillDream digests", () => {
       outDir: tempDir("muse-legacy-out-"),
       cursors: legacy,
       maxBytes,
+      legacyBytes: maxBytes,
     });
     expect(exported.files).toHaveLength(1);
     // Digest starts at the beginning, not at the tail the old run has seen.

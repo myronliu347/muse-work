@@ -16,9 +16,13 @@ import { getMuseHomeDir } from "@muse-work/provider";
 const MAX_SKILL_BYTES = 32 * 1024;
 /**
  * One analysed window of a transcript. Files larger than this are digested and
- * read in chunks instead of being cut down to their tail.
+ * read in chunks instead of being cut down to their tail. 1 MB of dialogue is
+ * roughly 200k tokens, which leaves the analyzer room to read memory and write
+ * without hitting its 800k context.
  */
-export const TRANSCRIPT_CHUNK_BYTES = 4 * 1024 * 1024;
+export const TRANSCRIPT_CHUNK_BYTES = 1024 * 1024;
+/** Files above this size that lack a digest offset were only tail-read. */
+export const LEGACY_TAIL_BYTES = 4 * 1024 * 1024;
 const MAX_DESCRIPTION_CHARS = 200;
 const MAX_CANDIDATES = 5;
 const MAX_TRANSCRIPTS = 6;
@@ -531,9 +535,9 @@ export function listPendingTranscripts(input: {
   workdir: string;
   cursors: SkillCursors;
   /** Files above this size without a digest cursor are legacy tail-reads. */
-  maxBytes?: number;
+  legacyBytes?: number;
 }): Array<{ file: string; mtimeMs: number }> {
-  const maxBytes = input.maxBytes ?? TRANSCRIPT_CHUNK_BYTES;
+  const legacyBytes = input.legacyBytes ?? LEGACY_TAIL_BYTES;
   const dir = transcriptDirForWorkdir(input.home, input.workdir);
   let entries: fs.Dirent[];
   try {
@@ -556,7 +560,9 @@ export function listPendingTranscripts(input: {
       // Older runs marked a huge transcript done after reading only its tail.
       // No digest offset means the file was never read in full: re-open it.
       const legacyTailRead =
-        cursor !== undefined && cursor.digestOffset === undefined && stat.size > maxBytes;
+        cursor !== undefined &&
+        cursor.digestOffset === undefined &&
+        stat.size > legacyBytes;
       if (changed || legacyTailRead) pending.push({ file, mtimeMs: stat.mtimeMs });
     } catch {
       // The file vanished between readdir and stat: nothing to read.
@@ -571,7 +577,7 @@ export function countPendingTranscripts(input: {
   home: string;
   workdir: string;
   cursors: SkillCursors;
-  maxBytes?: number;
+  legacyBytes?: number;
 }): number {
   return listPendingTranscripts(input).length;
 }
@@ -601,6 +607,8 @@ export function exportIncrementalSkillTranscripts(input: {
   maxBytes?: number;
   /** Batch number, so a file read across batches does not overwrite its slices. */
   batch?: number;
+  /** Tail-read threshold for cursors written before digests existed. */
+  legacyBytes?: number;
   /**
    * Apply the `since` cutoff to a file's first read. Off means a file no
    * cursor has seen yet is read in full (bounded by `maxBytes`), which is what
@@ -655,7 +663,7 @@ export function exportIncrementalSkillTranscripts(input: {
       const legacyTailRead =
         cursor !== undefined &&
         cursor.digestOffset === undefined &&
-        stat.size > maxBytes;
+        stat.size > (input.legacyBytes ?? LEGACY_TAIL_BYTES);
       // A window that would have to be truncated becomes a digest instead:
       // read the whole session as text, one chunk per pass, until it is done.
       if (legacyTailRead || (rewritten ? stat.size : remaining) > maxBytes) {
