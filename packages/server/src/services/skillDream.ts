@@ -591,7 +591,13 @@ export function listPendingTranscripts(input: {
         cursor !== undefined &&
         cursor.digestOffset === undefined &&
         stat.size > legacyBytes;
-      if (changed || legacyTailRead) pending.push({ file, mtimeMs: stat.mtimeMs });
+      const staleDigest =
+        cursor !== undefined &&
+        cursor.digestOffset !== undefined &&
+        cursor.digestVersion !== DIGEST_VERSION;
+      if (changed || legacyTailRead || staleDigest) {
+        pending.push({ file, mtimeMs: stat.mtimeMs });
+      }
     } catch {
       // The file vanished between readdir and stat: nothing to read.
     }
@@ -648,6 +654,8 @@ export function exportIncrementalSkillTranscripts(input: {
   files: Array<{ path: string; name: string; source: string }>;
   cursors: SkillCursors;
   total: number;
+  /** Pending bytes, so the caller can size the session budget. */
+  bytes: number;
 } {
   const cursors: SkillCursors = {
     version: 1,
@@ -656,6 +664,14 @@ export function exportIncrementalSkillTranscripts(input: {
   const limit = Math.max(0, input.limit ?? MAX_TRANSCRIPTS);
   const maxBytes = input.maxBytes ?? MAX_TRANSCRIPT_BYTES;
   const pending = listPendingTranscripts(input);
+  let pendingBytes = 0;
+  for (const item of pending) {
+    try {
+      pendingBytes += fs.statSync(item.file).size;
+    } catch {
+      // A vanished file adds nothing.
+    }
+  }
   const chosen = pending.slice(0, limit);
   const deferred = pending.slice(limit);
   const candidates = chosen.map((item) => item.file);
@@ -783,7 +799,7 @@ export function exportIncrementalSkillTranscripts(input: {
     }
   }
 
-  return { files, cursors, total: pending.length };
+  return { files, cursors, total: pending.length, bytes: pendingBytes };
 }
 
 export function readAssistantSkills(workdir: string): Array<{ name: string; description: string; content: string }> {

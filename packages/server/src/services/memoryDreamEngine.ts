@@ -645,6 +645,7 @@ export function createMemoryDreamEngine(options: {
         files: Array<{ path: string; name: string; source?: string }>;
         cursors?: SkillCursors;
         total: number;
+        bytes?: number;
       } =>
         cursors
           ? exportIncrementalSkillTranscripts({
@@ -677,13 +678,19 @@ export function createMemoryDreamEngine(options: {
       let cursorsState = cursorsBefore;
       let exported = exportBatch(cursorsState);
       const backlog = cursorsBefore ? exported.total : exported.files.length;
-      sessionBudgetLimit = Math.max(MAX_SESSIONS_PER_RUN, backlog + 24);
+      // One analyzer and one extractor per chunk, plus the organizer and
+      // repairs. Basing this on the file count alone stops a long digest after
+      // a handful of chunks.
+      sessionBudgetLimit =
+        Math.max(MAX_SESSIONS_PER_RUN, backlog + 24) +
+        2 * Math.ceil((exported.bytes ?? 0) / MAX_TRANSCRIPT_BYTES);
       const drainDeadline = startedAt + MAX_DRAIN_MS;
       let analyzed = 0;
       /** Distinct transcripts touched; retries must not inflate the count. */
       const analyzedFiles = new Set<string>();
       // With nothing to do the backlog is already zero, not "unknown".
       let pending: number | undefined = cursorsBefore ? backlog : undefined;
+      let stopReason: string | undefined;
       result.pending = pending;
       writeProgress(draftDir, {
         phase: "export",
@@ -723,6 +730,14 @@ export function createMemoryDreamEngine(options: {
           if (cancelRequested) return;
           if (analyzer.ok) {
             if (analyzer.text) result.summaries.push(analyzer.text);
+            return;
+          }
+          // Running out of sessions is a stop, not a transcript failure: the
+          // batch must not advance its cursors or every remaining chunk would
+          // be marked read without being analysed.
+          if ((analyzer.error ?? "").includes("budget")) {
+            stopReason = "已停止：会话预算用尽";
+            cancelRequested = true;
             return;
           }
           // Keep the failed transcript pending and retry it (the loop may pick

@@ -369,6 +369,32 @@ describe("skillDream digests", () => {
     expect(fs.readFileSync(exported.files[0]!.path, "utf-8")).toContain("EARLY-0 ");
   });
 
+  it("reopens a digest written by an older rendering", () => {
+    const home = tempDir("muse-stale-home-");
+    const workdir = tempDir("muse-stale-work-");
+    const dir = transcriptDirForWorkdir(home, workdir);
+    const file = writeTranscript(dir, "stale.jsonl", [
+      JSON.stringify({ role: "user", content: "hello" }),
+    ]);
+    const stat = fs.statSync(file);
+    const cursors = {
+      version: 1 as const,
+      transcripts: {
+        [file]: {
+          inode: stat.ino,
+          offset: stat.size,
+          size: stat.size,
+          mtimeMs: stat.mtimeMs,
+          digestOffset: 100,
+          // No digestVersion: written before the plain-text rendering.
+        },
+      },
+    };
+    expect(
+      listPendingTranscripts({ home, workdir, cursors, legacyBytes: 1_000_000 }),
+    ).toHaveLength(1);
+  });
+
   it("reads an oversized transcript in chunks without losing any text", () => {
     const home = tempDir("muse-digest-home-");
     const workdir = tempDir("muse-digest-work-");
