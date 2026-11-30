@@ -71,6 +71,8 @@ export interface BotListsProps {
   menu: "queue" | "todo" | null;
   /** Issue 会话只保留事项。缺省两边都显示。 */
   showQueue?: boolean;
+  /** Issue 列表在详情右侧栏里已有，Issue 会话不再重复显示入口。 */
+  showIssues?: boolean;
   onSelect: (panel: Exclude<PanelSelection, { kind: "none" }>) => void;
   onOpenIssue?: (issueId: string) => void;
   /** Double-click an issue row to open the right-hand dock. */
@@ -405,6 +407,7 @@ export function BotLists({
   wide,
   menu,
   showQueue = true,
+  showIssues = true,
   onSelect,
   onOpenIssue,
   onOpenDock,
@@ -424,7 +427,7 @@ export function BotLists({
   }, [wide, openMenu, onDismissMenu]);
   if (wide) {
     const showQueueCard = showQueue && queue.length > 0;
-    const showTodoCard = issues.length > 0;
+    const showTodoCard = showIssues && issues.length > 0;
     if (!showQueueCard && !showTodoCard) return null;
     return (
       <aside className="bot-lists" style={columnStyle} data-testid="bot-lists">
@@ -444,7 +447,7 @@ export function BotLists({
     );
   }
   const showQueueTool = showQueue && queue.length > 0;
-  const showTodoTool = issues.length > 0;
+  const showTodoTool = showIssues && issues.length > 0;
   if (!showQueueTool && !showTodoTool) return null;
 
   return (

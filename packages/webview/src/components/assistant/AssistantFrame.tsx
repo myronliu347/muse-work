@@ -187,7 +187,8 @@ export function AssistantFrame({
       selected={workspace.panel}
       wide={showCards}
       menu={botMenu}
-      showQueue={onBotHome}
+      showQueue={false}
+      showIssues={false}
       onSelect={selectBotPanel}
       onOpenIssue={(issueId) => {
         workspace.openIssueSession(issueId);

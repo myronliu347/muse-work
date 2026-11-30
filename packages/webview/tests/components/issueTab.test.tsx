@@ -687,7 +687,7 @@ describe("issue tab", () => {
     expect(screen.queryByText("今天想让我帮你做些什么？")).toBeNull();
     expect(within(frame).queryByTestId("bot-lists")).toBeNull();
     expect(within(frame).queryByRole("button", { name: "待处理" })).toBeNull();
-    expect(within(frame).getByRole("button", { name: "事项" })).toBeInTheDocument();
+    expect(within(frame).queryByRole("button", { name: "事项" })).toBeNull();
 
     await user.click(within(frame).getByRole("button", { name: "小盏" }));
     const lists = await expandAssistantIssueList(frame, user);
