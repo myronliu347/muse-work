@@ -74,7 +74,7 @@ const MAX_TRANSCRIPT_BYTES = TRANSCRIPT_CHUNK_BYTES;
  * triggered run keeps taking batches until the cursor backlog is empty, so
  * nothing is skipped and nobody has to press "continue".
  */
-const MAX_TRANSCRIPTS_PER_RUN = 6;
+const MAX_TRANSCRIPTS_PER_RUN = 8;
 const MAX_SESSIONS_PER_RUN = 12;
 /**
  * Ceiling for one drain. Only pathological model latency should reach it; the
@@ -695,7 +695,13 @@ export function createMemoryDreamEngine(options: {
       });
 
       while (exported.files.length > 0) {
-        for (const [index, transcript] of exported.files.entries()) {
+        // Analyzers of one batch run concurrently (8 at a time). They share the
+        // draft memory copy, which the analyzer prompt tells them to extend
+        // rather than overwrite; the organizer fixes any overlap afterwards.
+        const analyzeOne = async (
+          index: number,
+          transcript: (typeof exported.files)[number],
+        ): Promise<void> => {
           writeProgress(draftDir, {
             phase: "analyze",
             startedAt,
@@ -714,22 +720,22 @@ export function createMemoryDreamEngine(options: {
             task: buildAnalyzerTask(transcript.path),
             model: input.target.model,
           });
-          if (cancelRequested) break;
+          if (cancelRequested) return;
           if (analyzer.ok) {
             if (analyzer.text) result.summaries.push(analyzer.text);
-            continue;
+            return;
           }
           // Keep the failed transcript pending and retry it (the loop may pick
           // it up again); after a few attempts, move on and say so.
           const source = transcript.source;
-          if (!source || !exported.cursors) continue;
+          if (!source || !exported.cursors) return;
           const before = cursorsState?.transcripts[source];
           const attempts = (before?.attempts ?? 0) + 1;
           if (attempts >= MAX_ANALYZER_ATTEMPTS) {
             result.summaries.push(
               `（${path.basename(source)} 连续 ${attempts} 次分析失败，已跳过）`,
             );
-            continue;
+            return;
           }
           try {
             const stat = fs.statSync(source);
@@ -745,7 +751,10 @@ export function createMemoryDreamEngine(options: {
           } catch {
             // Unreadable now; the cursor stays advanced and the next run moves on.
           }
-        }
+        };
+        await Promise.all(
+          exported.files.map((transcript, index) => analyzeOne(index, transcript)),
+        );
         analyzed += exported.files.length;
         result.transcripts = analyzedFiles.size;
         // A cancelled batch must not advance its cursors: the analyzers that

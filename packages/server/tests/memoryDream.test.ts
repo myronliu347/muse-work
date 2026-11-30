@@ -704,7 +704,7 @@ describe("memoryDreamEngine", () => {
 
   it("extracts skills once per batch across a drain", async () => {
     const ctx = setup({
-      transcripts: 8,
+      transcripts: 10,
       skillPass: true,
       extractorTexts: [
         '{"candidates":[],"rules":[]}',
@@ -716,7 +716,7 @@ describe("memoryDreamEngine", () => {
       runId: "run-skill-batches",
       since: ctx.since,
     });
-    expect(result.transcripts).toBe(8);
+    expect(result.transcripts).toBe(10);
     expect(
       ctx.created.filter((session) => session.title?.includes("技能")),
     ).toHaveLength(2);

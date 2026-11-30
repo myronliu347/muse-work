@@ -23,6 +23,8 @@ const MAX_SKILL_BYTES = 32 * 1024;
 export const TRANSCRIPT_CHUNK_BYTES = 1024 * 1024;
 /** Files above this size that lack a digest offset were only tail-read. */
 export const LEGACY_TAIL_BYTES = 4 * 1024 * 1024;
+/** Bump when the digest rendering changes, so old offsets are discarded. */
+export const DIGEST_VERSION = 2;
 const MAX_DESCRIPTION_CHARS = 200;
 const MAX_CANDIDATES = 5;
 const MAX_TRANSCRIPTS = 6;
@@ -76,6 +78,8 @@ export interface SkillCursorEntry {
    * showing up as pending until the last chunk lands.
    */
   digestOffset?: number;
+  /** Digest rendering version; offsets from an older rendering are invalid. */
+  digestVersion?: number;
 }
 
 export interface SkillCursors {
@@ -301,7 +305,7 @@ function clipText(value: unknown, limit: number): string | undefined {
  * of the tail being all that fits.
  */
 export function digestTranscript(raw: string): string {
-  const lines: string[] = [];
+  const out: string[] = [];
   for (const line of raw.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -312,47 +316,48 @@ export function digestTranscript(raw: string): string {
       continue;
     }
     if (record.type === "metadata") {
-      lines.push(trimmed);
+      const workdir = typeof record.workdir === "string" ? record.workdir : "";
+      const createdAt = typeof record.createdAt === "string" ? record.createdAt : "";
+      out.push(`# 会话 ${workdir}${createdAt ? ` · 创建于 ${createdAt}` : ""}`);
       continue;
     }
     if (record.role !== "user" && record.role !== "assistant") continue;
     const blocks = Array.isArray(record.blocks) ? record.blocks : [];
-    const kept: Array<Record<string, unknown>> = [];
+    const parts: string[] = [];
+    // Older/test transcripts put the message body at the top level.
+    if (blocks.length === 0) {
+      const legacy = clipText(record.content, DIGEST_TEXT_CHARS);
+      if (legacy) parts.push(legacy);
+    }
     for (const block of blocks) {
       if (!isRecord(block)) continue;
       if (block.type === "text") {
         const content = clipText(block.content, DIGEST_TEXT_CHARS);
-        if (content) kept.push({ type: "text", content });
+        if (content) parts.push(content);
       } else if (block.type === "compact") {
-        // Rolling session summaries hold the established rules and division of
-        // labour; they are the opposite of noise and must survive the digest.
         const content = clipText(block.content, DIGEST_TEXT_CHARS);
-        if (content) kept.push({ type: "text", content: `【历史压缩摘要】\n${content}` });
+        if (content) parts.push(`[历史压缩摘要]\n${content}`);
       } else if (block.type === "tool") {
         const parameters = clipText(block.parameters, DIGEST_TOOL_PARAMS_CHARS);
         const result = clipText(block.result, DIGEST_TOOL_RESULT_CHARS);
         if (!parameters && !result) continue;
-        kept.push({
-          type: "tool",
-          ...(typeof block.name === "string" ? { name: block.name } : {}),
-          ...(parameters ? { parameters } : {}),
-          ...(result ? { result } : {}),
-        });
+        parts.push(
+          [
+            `[工具] ${typeof block.name === "string" ? block.name : ""}`,
+            parameters ? `调用: ${parameters}` : "",
+            result ? `结果: ${result}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
       }
     }
-    if (kept.length === 0) continue;
-    lines.push(
-      JSON.stringify({
-        ...(typeof record.timestamp === "string"
-          ? { timestamp: record.timestamp }
-          : {}),
-        ...(typeof record.id === "string" ? { id: record.id } : {}),
-        role: record.role,
-        blocks: kept,
-      }),
-    );
+    if (parts.length === 0) continue;
+    const timestamp = typeof record.timestamp === "string" ? record.timestamp : "";
+    const who = record.role === "user" ? "用户" : "助手";
+    out.push(`\n## ${timestamp} · ${who}\n${parts.join("\n")}`);
   }
-  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+  return out.length > 0 ? `${out.join("\n")}\n` : "";
 }
 
 function digestPath(outDir: string, source: string): string {
@@ -591,7 +596,8 @@ export function countPendingTranscripts(input: {
  * visibly "N of M" instead of looking like the store only holds N files.
  */
 function sliceName(batch: number | undefined, index: number, file: string): string {
-  const order = `${String(index + 1).padStart(2, "0")}-${path.basename(file)}`;
+  const base = path.basename(file).replace(/\.jsonl$/, ".txt");
+  const order = `${String(index + 1).padStart(2, "0")}-${base}`;
   return batch === undefined ? order : `${String(batch).padStart(2, "0")}-${order}`;
 }
 
@@ -668,8 +674,12 @@ export function exportIncrementalSkillTranscripts(input: {
       // read the whole session as text, one chunk per pass, until it is done.
       if (legacyTailRead || (rewritten ? stat.size : remaining) > maxBytes) {
         const digest = loadDigest(input.outDir, file, stat);
+        const staleDigest =
+          cursor !== undefined &&
+          cursor.digestOffset !== undefined &&
+          cursor.digestVersion !== DIGEST_VERSION;
         const start =
-          rewritten || legacyTailRead
+          rewritten || legacyTailRead || staleDigest
             ? 0
             : Math.min(cursor?.digestOffset ?? 0, digest.length);
         const slice = sliceDigest(digest, start, maxBytes);
@@ -680,6 +690,7 @@ export function exportIncrementalSkillTranscripts(input: {
             size: stat.size,
             mtimeMs: stat.mtimeMs,
             digestOffset: digest.length,
+            digestVersion: DIGEST_VERSION,
           };
           continue;
         }
@@ -695,6 +706,7 @@ export function exportIncrementalSkillTranscripts(input: {
           size: stat.size,
           mtimeMs: stat.mtimeMs,
           digestOffset: slice.next,
+          digestVersion: DIGEST_VERSION,
         };
         continue;
       }
@@ -722,9 +734,25 @@ export function exportIncrementalSkillTranscripts(input: {
         }
         continue;
       }
+      const rendered = digestTranscript(result.text);
+      if (!rendered.trim()) {
+        // The window had only non-dialogue blocks; mark it read and move on.
+        try {
+          const stat = fs.statSync(file);
+          cursors.transcripts[file] = {
+            inode: stat.ino,
+            offset: stat.size,
+            size: stat.size,
+            mtimeMs: stat.mtimeMs,
+          };
+        } catch {
+          // The next run will try again.
+        }
+        continue;
+      }
       const outName = sliceName(input.batch, index, file);
       const outPath = path.join(input.outDir, outName);
-      fs.writeFileSync(outPath, result.text, "utf-8");
+      fs.writeFileSync(outPath, rendered, "utf-8");
       files.push({ path: outPath, name: outName, source: file });
       cursors.transcripts[file] = result.next;
     } catch {
