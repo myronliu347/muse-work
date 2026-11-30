@@ -151,6 +151,17 @@ memoryDreamRoutes.post("/memory-dream/targets/:id/run", (c) => {
   return c.json({ ok: true, started: true });
 });
 
+memoryDreamRoutes.post("/memory-dream/targets/:id/stop", (c) => {
+  const ctx = c.get("ctx");
+  const id = c.req.param("id");
+  if (!ctx.memoryDreamStore.getTarget(id)) {
+    return c.json({ error: "target not found" }, 404);
+  }
+  const stopped = ctx.memoryDreamScheduler.cancel(id);
+  ctx.hub.broadcastAll({ type: "memory-dream:changed" });
+  return c.json({ ok: true, stopped });
+});
+
 memoryDreamRoutes.post(
   "/memory-dream/targets/:id/reset-learning",
   (c) => {

@@ -32,6 +32,8 @@ export interface MemoryDreamScheduler {
   stop(): void;
   runNow(targetId: string): Promise<MemoryDreamRun | undefined>;
   handleTurnSettled(sessionId: string, result: { ok: boolean; error?: string }): void;
+  /** Stop the run currently in flight for this target. */
+  cancel(targetId: string): boolean;
 }
 
 const TICK_MS = 15_000;
@@ -232,12 +234,19 @@ export function createMemoryDreamScheduler(options: {
       });
       if (finished) await autoAdopt(target, finished, trigger);
     } else {
-      const failures = target.consecutiveFailures + 1;
+      // A person stopping the run is not a failure: do not count it toward the
+      // auto-disable budget.
+      const cancelled = result.error === "已停止";
+      const failures = cancelled
+        ? target.consecutiveFailures
+        : target.consecutiveFailures + 1;
       options.store.patchTarget(target.id, {
         lastStatus: "failed",
         lastSummary: result.stats,
         consecutiveFailures: failures,
-        ...(failures >= MAX_CONSECUTIVE_FAILURES ? { enabled: false } : {}),
+        ...(!cancelled && failures >= MAX_CONSECUTIVE_FAILURES
+          ? { enabled: false }
+          : {}),
       });
     }
     notify();
@@ -341,6 +350,14 @@ export function createMemoryDreamScheduler(options: {
     runNow,
     handleTurnSettled(sessionId, result) {
       options.engine.handleTurnSettled(sessionId, result);
+    },
+    cancel(targetId) {
+      const running = options.store
+        .listRuns(targetId, 20)
+        .some((run) => run.status === "running");
+      if (!running) return false;
+      options.engine.cancel?.();
+      return true;
     },
   };
 }

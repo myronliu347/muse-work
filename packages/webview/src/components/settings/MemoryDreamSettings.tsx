@@ -76,6 +76,9 @@ function statusBadge(run: MemoryDreamRunView) {
   if (run.status === "failed" && run.fallbackIndex && run.draftReady) {
     return { color: "amber" as const, label: "索引未完成" };
   }
+  if (run.status === "failed" && run.error === "已停止") {
+    return { color: "gray" as const, label: "已停止" };
+  }
   if (run.status === "failed") return { color: "red" as const, label: "失败" };
   if (run.adoptedAt) return { color: "green" as const, label: "已替换" };
   if (run.discardedAt) return { color: "gray" as const, label: "已丢弃" };
@@ -624,6 +627,25 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
     }
   };
 
+  const stopRun = async () => {
+    if (!target) return;
+    setBusy("stop");
+    setNotice(null);
+    try {
+      const result = await client.stopMemoryDream(target.id);
+      setNotice(
+        result.stopped
+          ? "已请求停止：当前这一步会被中止，已跑完的批次保留。"
+          : "没有在跑的整理。",
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const toggleDraft = async (run: MemoryDreamRunView) => {
     if (expandedRun === run.id) {
       setExpandedRun(null);
@@ -1108,6 +1130,15 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
               <div className="md-progress-line">
                 <span>{phaseText(runningRun?.progress)}</span>
                 {elapsed ? <span>已用 {elapsed}</span> : null}
+                <Button
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  disabled={busy === "stop"}
+                  onClick={() => void stopRun()}
+                >
+                  停止
+                </Button>
               </div>
             </div>
           ) : (

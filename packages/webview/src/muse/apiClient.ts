@@ -1384,6 +1384,16 @@ export class MuseApiClient {
     return parseJson(res);
   }
 
+  async stopMemoryDream(
+    targetId: string,
+  ): Promise<{ ok: boolean; stopped: boolean }> {
+    const res = await this.request(
+      `/memory-dream/targets/${encodeURIComponent(targetId)}/stop`,
+      { method: "POST" },
+    );
+    return parseJson(res);
+  }
+
   async adoptMemoryDreamRun(
     runId: string,
     allowWarnings = false,

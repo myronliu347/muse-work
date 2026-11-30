@@ -72,6 +72,7 @@ function mockApi(next: MemoryDreamState) {
     listMemoryDreamBackups: vi.fn().mockResolvedValue({ backups: [] }),
     setMemoryDreamEnabled: vi.fn().mockResolvedValue({ ok: true, enabled: false }),
     runMemoryDream: vi.fn().mockResolvedValue({ ok: true, started: true }),
+    stopMemoryDream: vi.fn().mockResolvedValue({ ok: true, stopped: true }),
     adoptMemoryDreamRun: vi.fn().mockResolvedValue({ ok: true }),
     resetMemoryDreamLearning: vi.fn().mockResolvedValue({ ok: true, removed: true }),
     adoptMemoryDreamSkill: vi.fn().mockResolvedValue({ ok: true }),
@@ -200,6 +201,30 @@ describe("MemoryDreamSettings", () => {
     await userEvent.click(screen.getByRole("button", { name: "继续整理" }));
     await waitFor(() =>
       expect(api.runMemoryDream).toHaveBeenCalledWith("assistant"),
+    );
+  });
+
+  it("stops a running tidy", async () => {
+    const next = state();
+    next.runs = [
+      {
+        ...next.runs[0],
+        status: "running",
+        draftReady: false,
+        progress: {
+          phase: "analyze",
+          index: 9,
+          total: 9,
+          startedAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      },
+    ];
+    const api = mockApi(next);
+    renderPanel(api);
+    await userEvent.click(await screen.findByRole("button", { name: "停止" }));
+    await waitFor(() =>
+      expect(api.stopMemoryDream).toHaveBeenCalledWith("assistant"),
     );
   });
 

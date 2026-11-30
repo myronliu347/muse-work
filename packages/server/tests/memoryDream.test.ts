@@ -527,6 +527,8 @@ describe("memoryDreamEngine", () => {
     /** Run the assistant skill pass and script its extractor answers. */
     skillPass?: boolean;
     extractorTexts?: string[];
+    /** Leave analyzer turns running until the test cancels them. */
+    holdAnalyzers?: boolean;
   }) {
     const home = tempHome();
     const workdir = path.join(home, "assistant-chat");
@@ -606,10 +608,13 @@ describe("memoryDreamEngine", () => {
         order.push(organizer ? "organizer" : "analyzer");
         const fail = !organizer && failures > 0;
         if (fail) failures -= 1;
-        queueMicrotask(() => engine.handleTurnSettled(sessionId, { ok: !fail }));
+        if (!options?.holdAnalyzers) {
+          queueMicrotask(() => engine.handleTurnSettled(sessionId, { ok: !fail }));
+        }
         return { accepted: true as const };
       },
-      async abortMessage() {
+      async abortMessage(sessionId: string) {
+        engine.handleTurnSettled(sessionId, { ok: false, error: "aborted" });
         return { ok: true as const };
       },
       async getMessages(sessionId: string) {
@@ -732,6 +737,21 @@ describe("memoryDreamEngine", () => {
     expect(
       ctx.created.filter((session) => session.title?.includes("技能")),
     ).toHaveLength(2);
+  });
+
+  it("stops the run when a person cancels it", async () => {
+    const ctx = setup({ transcripts: 2, holdAnalyzers: true });
+    const running = ctx.engine.run({
+      target: ctx.target,
+      runId: "run-cancel",
+      since: ctx.since,
+    });
+    // Let the first analyzer start, then stop the run.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    ctx.engine.cancel();
+    const result = await running;
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("已停止");
   });
 
   it("retries a failed analyzer inside the same run", async () => {

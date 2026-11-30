@@ -136,6 +136,8 @@ export interface DreamEngine {
   }): Promise<DreamRunResult>;
   /** Wire into the runner's single turn-settled callback. */
   handleTurnSettled(sessionId: string, result: { ok: boolean; error?: string }): void;
+  /** Stop the current run after the batch in flight; aborts its live session. */
+  cancel?(): void;
 }
 
 interface PendingTurn {
@@ -156,6 +158,8 @@ export function createMemoryDreamEngine(options: {
 }): DreamEngine {
   const { home, sessions, runner, draftRoot } = options;
   const pending = new Map<string, PendingTurn>();
+  const activeSessions = new Set<string>();
+  let cancelRequested = false;
   let sessionBudget = 0;
   /** Grows with the backlog so one run can drain it; see `run`. */
   let sessionBudgetLimit = MAX_SESSIONS_PER_RUN;
@@ -228,6 +232,7 @@ export function createMemoryDreamEngine(options: {
       disallowedTools: [...(input.disallowedTools ?? DENIED_TOOLS)],
       model: input.model || options.model || DEFAULT_ACTIVE_MODEL_ID,
     });
+    activeSessions.add(session.id);
     try {
       const turn = await waitForTurn(session.id, input.task);
       let text = "";
@@ -241,6 +246,7 @@ export function createMemoryDreamEngine(options: {
       }
       return { ok: turn.ok, text, error: turn.error };
     } finally {
+      activeSessions.delete(session.id);
       try {
         await runner.disposeSession(session.id);
       } catch {
@@ -596,6 +602,7 @@ export function createMemoryDreamEngine(options: {
   }): Promise<DreamRunResult> {
     sessionBudget = 0;
     sessionBudgetLimit = MAX_SESSIONS_PER_RUN;
+    cancelRequested = false;
     const draftDir = dreamDraftDir(draftRoot, input.target.id, input.runId);
     const draftMemory = path.join(draftDir, "memory");
     const result: DreamRunResult = {
@@ -667,7 +674,8 @@ export function createMemoryDreamEngine(options: {
       // One triggered run drains the whole backlog: analyze a batch, persist
       // the cursors, then take the next batch, until nothing is left. The
       // per-batch cap bounds a single LLM call, not the coverage of the run.
-      let exported = exportBatch(cursorsBefore);
+      let cursorsState = cursorsBefore;
+      let exported = exportBatch(cursorsState);
       const backlog = cursorsBefore ? exported.total : exported.files.length;
       sessionBudgetLimit = Math.max(MAX_SESSIONS_PER_RUN, backlog + 24);
       const drainDeadline = startedAt + MAX_DRAIN_MS;
@@ -706,6 +714,7 @@ export function createMemoryDreamEngine(options: {
             task: buildAnalyzerTask(transcript.path),
             model: input.target.model,
           });
+          if (cancelRequested) break;
           if (analyzer.ok) {
             if (analyzer.text) result.summaries.push(analyzer.text);
             continue;
@@ -714,7 +723,7 @@ export function createMemoryDreamEngine(options: {
           // it up again); after a few attempts, move on and say so.
           const source = transcript.source;
           if (!source || !exported.cursors) continue;
-          const before = cursorsBefore?.transcripts[source];
+          const before = cursorsState?.transcripts[source];
           const attempts = (before?.attempts ?? 0) + 1;
           if (attempts >= MAX_ANALYZER_ATTEMPTS) {
             result.summaries.push(
@@ -739,10 +748,14 @@ export function createMemoryDreamEngine(options: {
         }
         analyzed += exported.files.length;
         result.transcripts = analyzedFiles.size;
+        // A cancelled batch must not advance its cursors: the analyzers that
+        // already ran would otherwise be marked read with no draft to show for
+        // it. Leaving the cursors alone redoes at most this batch next run.
+        if (cancelRequested) break;
 
         // Skills/rules read this batch's slices. One extractor per batch keeps
         // the 5+5 candidate cap scoped to a batch instead of one call for 52.
-        try {
+        if (!cancelRequested) try {
           const skillPass = await runLearningPass({
             target: input.target,
             runId: input.runId,
@@ -778,9 +791,23 @@ export function createMemoryDreamEngine(options: {
           // Failing to persist the cursor only repeats this batch next run.
           break;
         }
+        if (cancelRequested) break;
         if ((pending ?? 0) === 0) break;
         if (Date.now() > drainDeadline) break;
-        exported = exportBatch(exported.cursors);
+        cursorsState = exported.cursors;
+        exported = exportBatch(cursorsState);
+      }
+
+      if (cancelRequested) {
+        writeProgress(draftDir, {
+          phase: "done",
+          startedAt,
+          index: Math.min(backlog, analyzed),
+          total: backlog,
+          pending: result.pending ?? backlog,
+          detail: "已停止",
+        });
+        return { ...result, ok: false, error: "已停止" };
       }
 
       writeProgress(draftDir, {
@@ -901,5 +928,14 @@ export function createMemoryDreamEngine(options: {
     }
   }
 
-  return { run, handleTurnSettled };
+  function cancel(): void {
+    cancelRequested = true;
+    for (const sessionId of activeSessions) {
+      void runner.abortMessage(sessionId).catch((error) => {
+        /* the turn settles anyway */
+      });
+    }
+  }
+
+  return { run, handleTurnSettled, cancel };
 }
