@@ -202,6 +202,26 @@ describe("skillDream candidates", () => {
     expect(prompt).toContain("不要把 SKILL.md 写成手册");
   });
 
+  it("explains what makes a rule and how to write it", () => {
+    const prompt = buildSkillExtractorPrompt({
+      transcriptPaths: ["/tmp/transcript.jsonl"],
+      existingSkills: [],
+      existingRules: [],
+      agentsMd: "",
+      memoryIndex: "",
+      memoryDir: "/tmp/assistant-chat/memory",
+      observations: "",
+      workdir: "/tmp/assistant-chat",
+      skillRoot: "/tmp/assistant-chat/.muse-work/skills",
+      maxCandidates: 5,
+      ignored: [],
+    });
+    expect(prompt).toContain("规则是每一轮都生效的行为指令");
+    expect(prompt).toContain("祈使句");
+    expect(prompt).toContain("提炼成一条 always-on 规则");
+    expect(prompt).toContain("不要提成规则");
+  });
+
   it("forces create to update when the live skill exists, and downgrades a missing update", () => {
     const draftDir = tempDir("muse-skill-action-");
     const existing = [
