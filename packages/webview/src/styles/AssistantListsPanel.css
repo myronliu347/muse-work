@@ -4,7 +4,7 @@
   width: 100%;
   max-width: var(--bot-column-max, 800px);
   box-sizing: border-box;
-  margin: var(--space-3) auto 9px;
+  margin: var(--space-3) auto;
 }
 
 .assistant-panels-capsules {
