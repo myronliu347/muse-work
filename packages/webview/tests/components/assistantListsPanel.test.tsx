@@ -130,6 +130,25 @@ describe("AssistantListsPanel", () => {
     expect(screen.queryByTestId("assistant-lists-progress-toggle")).toBeNull();
   });
 
+  it("shows a loading icon while a queue item or Issue is running", () => {
+    renderPanel({
+      queue: [{ id: "ty", kind: "聊天", title: "回复 Ty", active: true }],
+      issues: [{ issueId: "radii", title: "圆角还没对齐", priority: "p1", presence: "running" }],
+    });
+    const panel = screen.getByTestId("assistant-lists-panel");
+
+    expect(within(panel).getByTestId("assistant-lists-queue-busy")).toBeInTheDocument();
+    expect(within(panel).getByTestId("assistant-lists-issues-busy")).toBeInTheDocument();
+    expect(within(panel).queryByTestId("assistant-lists-progress-busy")).toBeNull();
+  });
+
+  it("does not show a loading icon when everything is idle", () => {
+    renderPanel();
+    const panel = screen.getByTestId("assistant-lists-panel");
+    expect(within(panel).queryByTestId("assistant-lists-queue-busy")).toBeNull();
+    expect(within(panel).queryByTestId("assistant-lists-issues-busy")).toBeNull();
+  });
+
   it("renders nothing when every list is empty", () => {
     render(
       <AssistantListsPanel

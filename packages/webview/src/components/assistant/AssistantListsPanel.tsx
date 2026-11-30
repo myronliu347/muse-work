@@ -59,6 +59,8 @@ export function AssistantListsPanel({
   const hasProgress = progressItems.length > 0;
   const hasQueue = queue.length > 0;
   const hasIssues = issues.length > 0;
+  const queueBusy = queue.some((item) => item.active);
+  const issuesBusy = issues.some((item) => item.presence === "running");
 
   // A row can mark the open section read/empty (e.g. progress seen after
   // opening an issue). Drop the stale popover instead of showing "0 件".
@@ -90,7 +92,12 @@ export function AssistantListsPanel({
   const toggle = (key: PanelKey) =>
     setOpen((current) => (current === key ? null : key));
 
-  const capsule = (key: PanelKey, title: string, count: number) => (
+  const capsule = (
+    key: PanelKey,
+    title: string,
+    count: number,
+    busy = false,
+  ) => (
     <button
       type="button"
       className={`assistant-capsule${open === key ? " is-open" : ""}`}
@@ -98,6 +105,13 @@ export function AssistantListsPanel({
       onClick={() => toggle(key)}
       data-testid={`assistant-lists-${key}-toggle`}
     >
+      {busy ? (
+        <i
+          className="codicon codicon-loading codicon-modifier-spin assistant-capsule-spinner"
+          aria-hidden="true"
+          data-testid={`assistant-lists-${key}-busy`}
+        />
+      ) : null}
       {title} <span className="assistant-capsule-count">{count}</span>
     </button>
   );
@@ -183,8 +197,8 @@ export function AssistantListsPanel({
       ) : null}
       <div className="assistant-panels-capsules">
         {hasProgress ? capsule("progress", "进展", progressItems.length) : null}
-        {hasQueue ? capsule("queue", "处理中消息", queue.length) : null}
-        {hasIssues ? capsule("issues", "事项", issues.length) : null}
+        {hasQueue ? capsule("queue", "处理中消息", queue.length, queueBusy) : null}
+        {hasIssues ? capsule("issues", "事项", issues.length, issuesBusy) : null}
       </div>
     </div>
   );

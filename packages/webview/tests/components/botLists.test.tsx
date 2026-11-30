@@ -8,6 +8,7 @@ import {
   BOT_LISTS_WIDE_MIN_WIDTH,
   botListsWideForPanel,
   BotLists,
+  readBotQueue,
 } from "../../src/components/desktop/BotLists";
 import { DesktopShell } from "../../src/components/desktop/DesktopShell";
 import type { PanelSelection } from "../../src/components/desktop/botWorkspace";
@@ -215,6 +216,12 @@ function ControlledLists({
 }
 
 describe("BotLists", () => {
+  it("keeps the active flag from the assistant queue", () => {
+    expect(
+      readBotQueue([{ type: "chat", title: "回复 Ty", active: true }])[0].active,
+    ).toBe(true);
+    expect(readBotQueue([{ type: "chat", title: "等待中" }])[0].active).toBeUndefined();
+  });
   afterEach(() => {
     cleanup();
   });

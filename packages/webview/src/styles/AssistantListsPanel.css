@@ -53,6 +53,12 @@
   font-weight: 500;
 }
 
+.assistant-capsule-spinner {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
 .assistant-panels-popover {
   position: absolute;
   left: 0;

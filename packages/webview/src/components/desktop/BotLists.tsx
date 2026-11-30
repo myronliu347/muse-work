@@ -41,6 +41,8 @@ export type BotListQueueItem = {
   title: string;
   /** 毫秒时间戳。缺省时行上仍留出空时间。 */
   time?: number;
+  /** 这一条正在被助手处理。 */
+  active?: boolean;
 };
 
 export type BotListIssue = {
@@ -112,9 +114,11 @@ export function readBotQueue(items: readonly unknown[]): BotListQueueItem[] {
       type?: unknown;
       title?: unknown;
       timestamp?: unknown;
+      active?: unknown;
     };
     if (typeof item.title !== "string" || item.title.length === 0) return [];
     const type = queueTypeKey(item.type);
+    const active = item.active === true;
     const bucket = `${type}\0${item.title}`;
     const occurrence = seen.get(bucket) ?? 0;
     seen.set(bucket, occurrence + 1);
@@ -125,6 +129,7 @@ export function readBotQueue(items: readonly unknown[]): BotListQueueItem[] {
       kind: queueKindLabel(kindType),
       title: item.title,
       ...(time !== undefined ? { time } : {}),
+      ...(active ? { active: true } : {}),
     }];
   });
 }
