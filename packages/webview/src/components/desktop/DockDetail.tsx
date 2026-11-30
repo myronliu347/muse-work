@@ -174,7 +174,7 @@ const CHECK_STATUS_LABEL: Record<string, string> = {
 };
 
 const UPDATE_KIND_LABEL: Record<DesktopIssueUpdate["kind"], string> = {
-  assistant: "助手",
+  assistant: "小盏",
   turn: "回合",
   status: "状态",
   checklist: "清单",

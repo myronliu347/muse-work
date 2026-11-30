@@ -1820,6 +1820,33 @@ describe("assistant dock detail", () => {
     expect(screen.getByText("2 个文件")).toBeInTheDocument();
   });
 
+  it("labels assistant updates with the assistant name in the timeline", () => {
+    const now = Date.now();
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        { id: "u-1", at: now - 60_000, kind: "assistant", summary: "第一条" },
+        { id: "u-2", at: now, kind: "assistant", summary: "第二条" },
+      ],
+      updateCount: 2,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+        />
+      </MuseTheme>,
+    );
+
+    const timeline = screen.getByTestId("dock-detail-timeline");
+    expect(within(timeline).getAllByText("小盏").length).toBeGreaterThan(0);
+    expect(within(timeline).queryByText("助手")).toBeNull();
+  });
+
   it("shows progress, changed files and artifacts", async () => {
     const user = userEvent.setup();
     const onOpenChangedFile = vi.fn();
