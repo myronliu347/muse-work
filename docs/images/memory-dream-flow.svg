@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1600" viewBox="0 0 1500 1600">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/></marker></defs>
+<rect width="1500" height="1600" fill="#ffffff"/>
+<text x="30" y="52" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="30" fill="#0f172a" font-weight="700" text-anchor="start">记忆整理（memory dream）完整流程</text>
+<text x="30" y="84" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="16" fill="#64748b" font-weight="normal" text-anchor="start">点一次「立即整理」，或每晚定时触发后发生的事</text>
+<rect x="410" y="100" width="680" height="96" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+<rect x="426" y="112" width="44" height="24" rx="6" fill="#3b82f6" opacity="0.18"/>
+<text x="435" y="129" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#3b82f6" font-weight="600" text-anchor="start">触发</text>
+<text x="482" y="132" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">开始</text>
+<text x="434" y="158" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">手动「立即整理」  ·  定时任务到点（默认 04:00，按每天/周/月）</text>
+<rect x="410" y="222" width="680" height="96" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<rect x="426" y="234" width="44" height="24" rx="6" fill="#d97706" opacity="0.18"/>
+<text x="435" y="251" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#d97706" font-weight="600" text-anchor="start">判断</text>
+<text x="482" y="254" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">判断：要不要跑</text>
+<text x="434" y="280" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">还有待整理会话？记忆有变化？issue 有进展？  ——否 → 记一条 skipped 结束</text>
+<rect x="410" y="344" width="680" height="96" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+<rect x="426" y="356" width="44" height="24" rx="6" fill="#64748b" opacity="0.18"/>
+<text x="435" y="373" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#64748b" font-weight="600" text-anchor="start">准备</text>
+<text x="482" y="376" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">准备</text>
+<text x="434" y="402" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">建草稿目录  ·  快照游标（供丢弃回滚）  ·  把 live 记忆复制成草稿</text>
+<rect x="410" y="466" width="680" height="96" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+<rect x="426" y="478" width="44" height="24" rx="6" fill="#64748b" opacity="0.18"/>
+<text x="435" y="495" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#64748b" font-weight="600" text-anchor="start">循环</text>
+<text x="482" y="498" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">取一批</text>
+<text x="434" y="524" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">扫会话，挑游标落后的；按文件修改时间旧→新，取 8 个</text>
+<rect x="410" y="588" width="680" height="96" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<rect x="426" y="600" width="44" height="24" rx="6" fill="#16a34a" opacity="0.18"/>
+<text x="435" y="617" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#16a34a" font-weight="600" text-anchor="start">分析</text>
+<text x="482" y="620" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">并行分析 × 8</text>
+<text x="434" y="646" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">每个分析器读 1 MB 纯文本；读/改同一份草稿记忆（先看再追加，不覆盖）</text>
+<rect x="410" y="710" width="680" height="96" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<rect x="426" y="722" width="44" height="24" rx="6" fill="#16a34a" opacity="0.18"/>
+<text x="435" y="739" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#16a34a" font-weight="600" text-anchor="start">分析</text>
+<text x="482" y="742" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">技能 / 规则提取（每批 1 次）</text>
+<text x="434" y="768" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">读本批 8 段切片 + 现有技能/规则 + AGENTS.md + 记忆索引</text>
+<text x="434" y="789" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">→ 规则/技能候选 → 写草稿；提取失败重试 1 次</text>
+<rect x="410" y="832" width="680" height="96" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<rect x="426" y="844" width="44" height="24" rx="6" fill="#16a34a" opacity="0.18"/>
+<text x="435" y="861" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#16a34a" font-weight="600" text-anchor="start">分析</text>
+<text x="482" y="864" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">每批收尾</text>
+<text x="434" y="890" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">保存游标（每个会话读到哪）；分析失败重试 3 次后跳过</text>
+<rect x="410" y="954" width="680" height="96" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<rect x="426" y="966" width="44" height="24" rx="6" fill="#d97706" opacity="0.18"/>
+<text x="435" y="983" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#d97706" font-weight="600" text-anchor="start">判断</text>
+<text x="482" y="986" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">继续？</text>
+<text x="434" y="1012" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">还有待整理 → 回到「取一批」；6 小时兜底或手动「停止」才中断</text>
+<rect x="410" y="1076" width="680" height="96" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+<rect x="426" y="1088" width="44" height="24" rx="6" fill="#7c3aed" opacity="0.18"/>
+<text x="435" y="1105" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#7c3aed" font-weight="600" text-anchor="start">汇总</text>
+<text x="482" y="1108" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">汇总 organizer</text>
+<text x="434" y="1134" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">全部读完后串行跑一次：去重、合并、修索引</text>
+<rect x="410" y="1198" width="680" height="96" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+<rect x="426" y="1210" width="44" height="24" rx="6" fill="#7c3aed" opacity="0.18"/>
+<text x="435" y="1227" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#7c3aed" font-weight="600" text-anchor="start">校验</text>
+<text x="482" y="1230" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">校验 lint</text>
+<text x="434" y="1256" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">断链 / 孤儿 / 单文件超 4 KB / 索引超限 → 修复最多 2 次 → 仍不行代码重建索引</text>
+<rect x="410" y="1320" width="680" height="96" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+<rect x="426" y="1332" width="44" height="24" rx="6" fill="#7c3aed" opacity="0.18"/>
+<text x="435" y="1349" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#7c3aed" font-weight="600" text-anchor="start">产出</text>
+<text x="482" y="1352" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">产出</text>
+<text x="434" y="1378" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">草稿（memory / skills / rules）+ DREAM.md + 运行记录（成功 / 失败 / 已停止）</text>
+<rect x="410" y="1442" width="680" height="96" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"/>
+<rect x="426" y="1454" width="44" height="24" rx="6" fill="#0f766e" opacity="0.18"/>
+<text x="435" y="1471" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="13" fill="#0f766e" font-weight="600" text-anchor="start">落地</text>
+<text x="482" y="1474" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">人工确认</text>
+<text x="434" y="1500" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">查看草稿 → 采纳规则/技能 → 确认替换记忆（先备份，可回滚）  ·  或丢弃</text>
+<line x1="750.0" y1="200" x2="750.0" y2="216" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="322" x2="750.0" y2="338" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="444" x2="750.0" y2="460" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="566" x2="750.0" y2="582" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="688" x2="750.0" y2="704" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="810" x2="750.0" y2="826" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="932" x2="750.0" y2="948" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="1054" x2="750.0" y2="1070" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="1176" x2="750.0" y2="1192" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="1298" x2="750.0" y2="1314" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="750.0" y1="1420" x2="750.0" y2="1436" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="30" y="140" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="17" fill="#0f172a" font-weight="600" text-anchor="start">游标（读完没读完的依据）</text>
+<rect x="30" y="160" width="340" height="110" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+<text x="54" y="192" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">cursors.json</text>
+<text x="54" y="218" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">每个会话一条：读到哪个字节</text>
+<text x="54" y="239" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">（offset / digestOffset / attempts）</text>
+<text x="54" y="260" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">每批结束落盘，重启接着走</text>
+<rect x="30" y="310" width="340" height="110" rx="12" fill="#fef2f2" stroke="#fca5a5" stroke-width="2"/>
+<text x="54" y="342" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">丢弃草稿</text>
+<text x="54" y="368" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">回滚到这次运行前的游标快照</text>
+<text x="54" y="389" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">并删除草稿目录</text>
+<text x="54" y="410" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">（本轮读过的会话会重读）</text>
+<rect x="30" y="460" width="340" height="110" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="2"/>
+<text x="54" y="492" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">停止</text>
+<text x="54" y="518" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">中止当前 8 个分析会话</text>
+<text x="54" y="539" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">已跑完的批次保留</text>
+<text x="54" y="560" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">不计入连续失败自动停用</text>
+<path d="M 406 1002 L 380 1002 L 380 514 L 404 514" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+<text x="300" y="758.0" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#64748b" font-weight="normal" text-anchor="middle">还有待整理</text>
+<text x="1120" y="140" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="17" fill="#0f172a" font-weight="600" text-anchor="start">一个会话是怎么被读的</text>
+<rect x="1120" y="160" width="350" height="96" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+<text x="1144" y="192" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">原始 .jsonl</text>
+<text x="1144" y="218" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">最多 133 MB，几万条消息</text>
+<rect x="1120" y="290" width="350" height="96" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+<text x="1144" y="322" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">纯文本 digest</text>
+<text x="1144" y="348" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">只留对话 + 工具调用 + 历史摘要</text>
+<text x="1144" y="369" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">去掉 reasoning / usage，约原始体积 1/4</text>
+<rect x="1120" y="430" width="350" height="96" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+<text x="1144" y="462" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">切成 1 MB 一段</text>
+<text x="1144" y="488" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">按时间顺序，逐段交给分析器</text>
+<rect x="1120" y="550" width="350" height="96" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+<text x="1144" y="582" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="19" fill="#0f172a" font-weight="600" text-anchor="start">一段 = 一个分析器</text>
+<text x="1144" y="608" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#475569" font-weight="normal" text-anchor="start">读完 → 改草稿记忆</text>
+<line x1="1295.0" y1="260" x2="1295.0" y2="284" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="1295.0" y1="390" x2="1295.0" y2="424" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="1295.0" y1="530" x2="1295.0" y2="544" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M 1120 600 L 1100 636" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+<text x="30" y="1570" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif" font-size="14" fill="#94a3b8" font-weight="normal" text-anchor="start">说明：绿色=分析阶段；紫色=汇总/校验/产出；琥珀色=判断；灰色虚线=回环。</text>
+</svg>
