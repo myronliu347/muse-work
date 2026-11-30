@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>小盏 · 胶囊触发浮层</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f2f0;
+    --canvas: #fbfaf9;
+    --card: #fffdfc;
+    --panel: #f7f4f2;
+    --line: #e6e1dd;
+    --line-strong: #d8d1cb;
+    --text: #1d1a18;
+    --muted: #756e69;
+    --faint: #a19892;
+    --accent: #b2443a;
+    --accent-soft: #fbeeec;
+    --accent-line: #e8c9c5;
+    --hover: #f1ece8;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--page);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    padding: 34px 28px 80px;
+  }
+  button { font-family: inherit; }
+
+  .page-head { max-width: 960px; margin: 0 auto 22px; }
+  .page-head h1 { margin: 0 0 8px; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+  .page-head p { margin: 0; max-width: 760px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+  .page-head code { padding: 1px 5px; border-radius: 5px; background: #eae5e1; color: var(--text); font-size: 12px; }
+
+  .views { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+  .view {
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--card);
+    box-shadow: 0 12px 36px rgba(64, 45, 35, 0.07);
+    overflow: hidden;
+  }
+  .view-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .view-tag {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .view-head h2 { margin: 0; font-size: 14px; font-weight: 650; }
+  .view-head p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .view-head .hint { margin-left: auto; color: var(--faint); font-size: 11px; }
+
+  .stage {
+    position: relative;
+    height: 470px;
+    overflow: hidden;
+    background: var(--canvas);
+    padding: 0 32px;
+  }
+  .stage::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(90% 70% at 50% 105%, rgba(178, 68, 58, 0.035), transparent 60%);
+    pointer-events: none;
+  }
+
+  .convo { max-width: 800px; margin: 0 auto; padding-top: 20px; display: flex; flex-direction: column; gap: 9px; }
+  .msg-row { display: flex; align-items: flex-end; gap: 10px; min-width: 0; }
+  .msg-row.right { justify-content: flex-end; }
+  .bubble { max-width: 72%; padding: 8px 12px; border-radius: 12px; background: #f1ede9; color: var(--text); font-size: 13px; line-height: 1.5; }
+  .bubble.user { background: #fbeae8; }
+  .stamp { flex: none; color: var(--faint); font-size: 11px; }
+  .para {
+    margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.7;
+    -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  }
+
+  .composer-zone {
+    position: absolute;
+    left: 32px;
+    right: 32px;
+    bottom: 26px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .sender-card {
+    position: relative;
+    z-index: 2;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: 0 2px 8px rgba(75, 54, 43, 0.04);
+  }
+  .input-wrap { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 12px; }
+  .input-line { min-height: 30px; color: var(--faint); font-size: 13px; line-height: 30px; }
+  .tools { display: flex; align-items: center; }
+  .plus { width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+  .plus:hover { color: var(--text); }
+  .spacer { flex: 1; }
+  .send { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 999px; background: #eeeae7; color: var(--muted); cursor: pointer; }
+  .send svg { width: 16px; height: 16px; }
+
+  .floating {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 9px);
+    z-index: 3;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .floating > * { pointer-events: auto; }
+
+  .capsules { display: flex; align-items: center; gap: 6px; }
+  .capsule {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow: 0 2px 6px rgba(65, 46, 35, 0.06);
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background .15s ease;
+  }
+  .capsule:hover { border-color: var(--line-strong); color: var(--text); }
+  .capsule.is-active { color: var(--text); border-color: var(--line-strong); background: var(--hover); }
+  .capsule .count { color: var(--faint); font-size: 11px; font-weight: 500; }
+
+  .progress-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 14px 9px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .progress-head .total { color: var(--muted); font-weight: 400; }
+  .progress-head .read {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .progress-head .read:hover { text-decoration: underline; }
+  .progress-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .row-icon .progress-dot { width: 7px; height: 7px; }
+  .unread {
+    height: 18px;
+    padding: 0 7px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .popover {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 18px 50px rgba(51, 36, 28, 0.16), 0 2px 8px rgba(51, 36, 28, 0.05);
+    overflow: hidden;
+    display: none;
+  }
+  .popover.is-open { display: block; animation: pop-in .15s ease; }
+  @keyframes pop-in { from { opacity: 0; transform: translateY(4px); } }
+
+  .rows { padding-bottom: 2px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 7px 13px; border-top: 1px solid var(--line); background: var(--card); }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--panel); }
+  .row.selected { background: var(--panel); box-shadow: inset 2px 0 0 var(--accent); }
+  .row-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--muted); }
+  .row-icon svg { width: 17px; height: 17px; }
+  .row-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .row-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 500; line-height: 1.35; }
+  .row-sub { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .row-meta { display: flex; align-items: center; gap: 10px; flex: none; }
+  .status { color: var(--muted); font-size: 11px; }
+  .priority { padding: 0 6px; height: 17px; line-height: 17px; border-radius: 999px; background: #efebe7; color: var(--muted); font-size: 10px; font-weight: 700; }
+  .time { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  .view-note { padding: 9px 20px 11px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; }
+</style>
+</head>
+<body>
+  <header class="page-head">
+    <h1>小盏 · 胶囊触发浮层</h1>
+    <p>
+      在和 sender 留一点距离的上方放一组小胶囊；点胶囊才展开浮层，输入框不被撑高。
+      收起时只有胶囊和 sender；展开时列表浮在消息上方。原型省略了聚焦红框。
+    </p>
+  </header>
+
+  <main class="views">
+    <section class="view" id="collapsed">
+      <header class="view-head">
+        <span class="view-tag">收起</span>
+        <div>
+          <h2>默认状态</h2>
+          <p>只有胶囊和 sender，列表不占高度。</p>
+        </div>
+        <span class="hint">点胶囊可展开</span>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="floating" data-floating="collapsed">
+            <div class="capsules">
+              <button class="capsule" data-toggle="c-progress" data-active="c-progress">
+                进展 <span class="count">2</span>
+              </button>
+              <button class="capsule" data-toggle="c-queue" data-active="c-queue">
+                处理中消息 <span class="count">1</span>
+              </button>
+              <button class="capsule" data-toggle="c-issues" data-active="c-issues">
+                事项 <span class="count">3</span>
+              </button>
+            </div>
+            <div class="popover" id="c-issues">
+              <div class="rows">
+                <div class="row selected">
+                  <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div><div class="row-sub">三天里真正新写的是 23 条提交；另外 24 条是 caiyan 的…</div></div>
+                  <div class="row-meta"><span class="status">空闲</span><span class="priority">P1</span><span class="time">12:49</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：再建一条验证用</div><div class="row-sub">回合结束</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">16:01</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：只读小任务</div><div class="row-sub">清出来了，六条，核心就一件事：评分评价这块整体还…</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">14:25</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="popover" id="c-queue">
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">回复 Ty</div><div class="row-sub">聊天 · 等待助手处理</div></div>
+                  <div class="row-meta"><span class="status">等待</span><span class="time">刚刚</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="popover" id="c-progress">
+              <div class="progress-head">
+                <span class="progress-dot"></span>
+                <span>有 2 件事有新进展</span>
+                <span class="total">共 5 条</span>
+                <button class="read" type="button">全部已读</button>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon"><span class="progress-dot"></span></span>
+                  <div class="row-main"><div class="row-title">同页一致性</div><div class="row-sub">圆角已对齐，剩余列表空状态…</div></div>
+                  <div class="row-meta"><span class="unread">2 条</span><span class="time">12:30</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon"><span class="progress-dot"></span></span>
+                  <div class="row-main"><div class="row-title">壳规范</div><div class="row-sub">顶栏标签改好了，现在生成…</div></div>
+                  <div class="row-meta"><span class="unread">3 条</span><span class="time">12:28</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="sender-card">
+            <div class="input-wrap">
+              <div class="input-line">想让我做的事，写在这里</div>
+              <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="view-note">胶囊浮在 sender 上方 9px；默认收起时不显示任何列表。</div>
+    </section>
+
+    <section class="view" id="expanded">
+      <header class="view-head">
+        <span class="view-tag">展开</span>
+        <div>
+          <h2>点「事项」后</h2>
+          <p>浮层出现在胶囊上方，输入框位置和高度完全不变。</p>
+        </div>
+        <span class="hint">再点胶囊可收起</span>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="floating" data-floating="expanded">
+            <div class="capsules">
+              <button class="capsule" data-toggle="e-progress" data-active="e-progress">
+                进展 <span class="count">2</span>
+              </button>
+              <button class="capsule" data-toggle="e-queue" data-active="e-queue">
+                处理中消息 <span class="count">1</span>
+              </button>
+              <button class="capsule is-active" data-toggle="e-issues" data-active="e-issues">
+                事项 <span class="count">3</span>
+              </button>
+            </div>
+            <div class="popover is-open" id="e-issues">
+              <div class="rows">
+                <div class="row selected">
+                  <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div><div class="row-sub">三天里真正新写的是 23 条提交；另外 24 条是 caiyan 的…</div></div>
+                  <div class="row-meta"><span class="status">空闲</span><span class="priority">P1</span><span class="time">12:49</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：再建一条验证用</div><div class="row-sub">回合结束</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">16:01</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：只读小任务</div><div class="row-sub">清出来了，六条，核心就一件事：评分评价这块整体还…</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">14:25</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="popover" id="e-queue">
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">回复 Ty</div><div class="row-sub">聊天 · 等待助手处理</div></div>
+                  <div class="row-meta"><span class="status">等待</span><span class="time">刚刚</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="popover" id="e-progress">
+              <div class="progress-head">
+                <span class="progress-dot"></span>
+                <span>有 2 件事有新进展</span>
+                <span class="total">共 5 条</span>
+                <button class="read" type="button">全部已读</button>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon"><span class="progress-dot"></span></span>
+                  <div class="row-main"><div class="row-title">同页一致性</div><div class="row-sub">圆角已对齐，剩余列表空状态…</div></div>
+                  <div class="row-meta"><span class="unread">2 条</span><span class="time">12:30</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon"><span class="progress-dot"></span></span>
+                  <div class="row-main"><div class="row-title">壳规范</div><div class="row-sub">顶栏标签改好了，现在生成…</div></div>
+                  <div class="row-meta"><span class="unread">3 条</span><span class="time">12:28</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="sender-card">
+            <div class="input-wrap">
+              <div class="input-line">想让我做的事，写在这里</div>
+              <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="view-note">进展、处理中消息、事项都在同一行胶囊里；点进展看每件事的新进展。</div>
+    </section>
+    <section class="view" id="progress">
+      <header class="view-head">
+        <span class="view-tag">进展</span>
+        <div>
+          <h2>点「进展」后</h2>
+          <p>进展也收进胶囊；点开是每件事的新进展，可以全部已读。</p>
+        </div>
+        <span class="hint">再点胶囊可收起</span>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="floating" data-floating="progress">
+            <div class="capsules">
+              <button class="capsule is-active" data-toggle="p-progress" data-active="p-progress">
+                进展 <span class="count">2</span>
+              </button>
+              <button class="capsule" data-toggle="p-queue" data-active="p-queue">
+                处理中消息 <span class="count">1</span>
+              </button>
+              <button class="capsule" data-toggle="p-issues" data-active="p-issues">
+                事项 <span class="count">3</span>
+              </button>
+            </div>
+            <div class="popover" id="p-issues">
+              <div class="rows">
+                <div class="row selected">
+                  <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div><div class="row-sub">三天里真正新写的是 23 条提交；另外 24 条是 caiyan 的…</div></div>
+                  <div class="row-meta"><span class="status">空闲</span><span class="priority">P1</span><span class="time">12:49</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：再建一条验证用</div><div class="row-sub">回合结束</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">16:01</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：只读小任务</div><div class="row-sub">清出来了，六条，核心就一件事：评分评价这块整体还…</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">14:25</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="popover" id="p-queue">
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">回复 Ty</div><div class="row-sub">聊天 · 等待助手处理</div></div>
+                  <div class="row-meta"><span class="status">等待</span><span class="time">刚刚</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="popover is-open" id="p-progress">
+              <div class="progress-head">
+                <span class="progress-dot"></span>
+                <span>有 2 件事有新进展</span>
+                <span class="total">共 5 条</span>
+                <button class="read" type="button">全部已读</button>
+              </div>
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon"><span class="progress-dot"></span></span>
+                  <div class="row-main"><div class="row-title">同页一致性</div><div class="row-sub">圆角已对齐，剩余列表空状态…</div></div>
+                  <div class="row-meta"><span class="unread">2 条</span><span class="time">12:30</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon"><span class="progress-dot"></span></span>
+                  <div class="row-main"><div class="row-title">壳规范</div><div class="row-sub">顶栏标签改好了，现在生成…</div></div>
+                  <div class="row-meta"><span class="unread">3 条</span><span class="time">12:28</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="sender-card">
+            <div class="input-wrap">
+              <div class="input-line">想让我做的事，写在这里</div>
+              <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="view-note">进展、处理中消息、事项都在同一行胶囊里；点进展看每件事的新进展。</div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll("[data-toggle]").forEach((capsule) => {
+      capsule.addEventListener("click", () => {
+        const floating = capsule.closest(".floating");
+        const target = document.getElementById(capsule.dataset.toggle);
+        const isOpen = target.classList.contains("is-open");
+        floating.querySelectorAll(".popover.is-open").forEach((pop) => pop.classList.remove("is-open"));
+        if (!isOpen) target.classList.add("is-open");
+        floating.querySelectorAll(".capsule").forEach((c) => {
+          c.classList.toggle("is-active", c === capsule && !isOpen);
+        });
+      });
+    });
+  </script>
+</body>
+</html>

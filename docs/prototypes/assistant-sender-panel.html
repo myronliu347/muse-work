@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>小盏 · sender 面板方案</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f2f0;
+    --canvas: #fbfaf9;
+    --card: #fffdfc;
+    --panel: #f7f4f2;
+    --line: #e6e1dd;
+    --line-strong: #d8d1cb;
+    --text: #1d1a18;
+    --muted: #756e69;
+    --faint: #a19892;
+    --accent: #b2443a;
+    --accent-soft: #fbeeec;
+    --accent-line: #e8c9c5;
+    --hover: #f1ece8;
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--page);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    padding: 34px 28px 80px;
+  }
+  button { font-family: inherit; }
+
+  .page-head {
+    max-width: 960px;
+    margin: 0 auto 22px;
+  }
+  .page-head h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .page-head p {
+    margin: 0;
+    max-width: 760px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .page-head code {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #eae5e1;
+    color: var(--text);
+    font-size: 12px;
+  }
+
+  .variants { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 30px; }
+
+  .variant {
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--card);
+    box-shadow: 0 12px 36px rgba(64, 45, 35, 0.07);
+    overflow: hidden;
+  }
+  .variant-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px 20px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .vtag {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--text);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .variant-head h2 { margin: 0; font-size: 14px; font-weight: 650; }
+  .variant-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .recommend {
+    margin-left: auto;
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .stage {
+    position: relative;
+    height: 500px;
+    overflow: hidden;
+    background: var(--canvas);
+    padding: 0 32px;
+  }
+
+  .convo {
+    max-width: 800px;
+    margin: 0 auto;
+    padding-top: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg-row { display: flex; align-items: flex-end; gap: 10px; min-width: 0; }
+  .msg-row.right { justify-content: flex-end; }
+  .bubble {
+    max-width: 72%;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #f1ede9;
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .bubble.user { background: #fbeae8; }
+  .stamp { flex: none; color: var(--faint); font-size: 11px; }
+  .para {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.7;
+    -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+  }
+
+  .composer-zone {
+    position: absolute;
+    left: 32px;
+    right: 32px;
+    bottom: 30px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .sender-card {
+    position: relative;
+    z-index: 2;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: 0 2px 8px rgba(75, 54, 43, 0.04);
+    overflow: hidden;
+  }
+  .sender-card.is-attached { border-top-left-radius: 16px; border-top-right-radius: 16px; }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 5px 10px;
+  }
+  .bar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .bar-btn:hover { background: var(--hover); color: var(--text); }
+  .bar-btn.is-active { color: var(--text); }
+  .bar-btn .chev { transition: transform .18s ease; }
+  .bar-btn.is-active .chev.down { transform: rotate(90deg); }
+  .bar-btn.is-active .chev.up { transform: rotate(-90deg); }
+  .chev { width: 13px; height: 13px; flex: none; color: var(--faint); }
+  .count { color: var(--faint); font-size: 11px; font-weight: 500; }
+
+  .input-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 2px 14px 12px;
+  }
+  .input-line {
+    min-height: 32px;
+    color: var(--faint);
+    font-size: 13px;
+    line-height: 32px;
+  }
+  .tools { display: flex; align-items: center; }
+  .plus {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .plus:hover { color: var(--text); }
+  .spacer { flex: 1; }
+  .send {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: #eeeae7;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .send svg { width: 16px; height: 16px; }
+
+  .divider { height: 1px; background: var(--line); }
+
+  /* rows */
+  .rows { padding-bottom: 2px; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 54px;
+    padding: 7px 13px;
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--panel); }
+  .row.selected {
+    background: var(--panel);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .row-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+  }
+  .row-icon svg { width: 17px; height: 17px; }
+  .row-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .row-title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .row-sub {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .row-meta { display: flex; align-items: center; gap: 10px; flex: none; }
+  .status { color: var(--muted); font-size: 11px; }
+  .priority {
+    padding: 0 6px;
+    height: 17px;
+    line-height: 17px;
+    border-radius: 999px;
+    background: #efebe7;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .time { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  /* A: popover */
+  .popover {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 3;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 18px 50px rgba(51, 36, 28, 0.16), 0 2px 8px rgba(51, 36, 28, 0.05);
+    overflow: hidden;
+    display: none;
+  }
+  .popover.is-open { display: block; animation: pop-in .16s ease; }
+  @keyframes pop-in { from { opacity: 0; transform: translateY(4px); } }
+  .pop-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pop-head .count { font-weight: 500; }
+  .pop-head .hint { margin-left: auto; color: var(--faint); font-size: 11px; font-weight: 400; }
+
+  /* B: inline list */
+  .inline-list { display: none; }
+  .inline-list.is-open { display: block; }
+  .inline-list .row { min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
+  .inline-list .row-sub { display: none; }
+
+  /* C: detached card */
+  .detached {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 3;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 16px 44px rgba(51, 36, 28, 0.14), 0 2px 7px rgba(51, 36, 28, 0.05);
+    overflow: hidden;
+    display: none;
+  }
+  .detached.is-open { display: block; }
+  .detached .bar { border-bottom: 1px solid var(--line); }
+
+  .stack { display: flex; flex-direction: column; gap: 9px; position: relative; z-index: 2; }
+  .standalone-sender {
+    position: relative;
+    z-index: 1;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: 0 2px 8px rgba(75, 54, 43, 0.04);
+  }
+
+  /* D: combined pill */
+  .pill-card {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    text-align: left;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+    background: var(--card);
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .pill-card strong { color: var(--text); font-weight: 600; }
+  .pill-card .sep { color: var(--line-strong); }
+  .pill-card .pill-chev {
+    margin-left: auto;
+    color: var(--faint);
+    transition: transform .18s ease;
+  }
+  .pill-card.is-open .pill-chev { transform: rotate(90deg); }
+  .seg-pop { display: none; }
+  .seg-pop.is-open { display: block; }
+  .seg-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .seg-tab {
+    height: 26px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .seg-tab.is-active { background: var(--hover); color: var(--text); }
+  .seg-tab .count { margin-left: 3px; }
+  .seg-panel { display: none; }
+  .seg-panel.is-active { display: block; }
+
+  .variant-note {
+    padding: 9px 20px 11px;
+    border-top: 1px solid var(--line);
+    color: var(--faint);
+    font-size: 11px;
+  }
+
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(90% 70% at 50% 105%, rgba(178, 68, 58, 0.035), transparent 60%);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <header class="page-head">
+    <h1>小盏 · sender 上方面板方案</h1>
+    <p>
+      四版都保持「默认收起、点开看列表」。原型里默认展开方便对比；聚焦红框按中性边框画，实际沿用现有 sender 聚焦态。
+      直接点每版里的 <code>事项</code> / <code>处理中消息</code> 可以切换展开收起。
+    </p>
+  </header>
+
+  <main class="variants">
+    <!-- A -->
+    <section class="variant" id="variant-a">
+      <header class="variant-head">
+        <span class="vtag">A</span>
+        <div>
+          <h2>浮层下拉</h2>
+          <p>输入卡只保留一行工具条；列表浮在消息上方，不撑高输入框，展开时不顶动布局。</p>
+        </div>
+        <span class="recommend">推荐</span>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="popover" id="a-queue">
+            <div class="pop-head">处理中消息 <span class="count">1</span><span class="hint">等待助手处理</span></div>
+            <div class="rows">
+              <div class="row">
+                <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                <div class="row-main"><div class="row-title">回复 Ty</div><div class="row-sub">聊天 · 等待助手处理</div></div>
+                <div class="row-meta"><span class="status">等待</span><span class="time">刚刚</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="popover is-open" id="a-pop">
+            <div class="pop-head">事项 <span class="count">3</span><span class="hint">最近更新 · 点击行打开</span></div>
+            <div class="rows">
+              <div class="row selected">
+                <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                <div class="row-main">
+                  <div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div>
+                  <div class="row-sub">三天里真正新写的是 23 条提交；另外 24 条是 caiyan 的…</div>
+                </div>
+                <div class="row-meta"><span class="status">空闲</span><span class="priority">P1</span><span class="time">12:49</span></div>
+              </div>
+              <div class="row">
+                <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                <div class="row-main">
+                  <div class="row-title">测试事项：再建一条验证用</div>
+                  <div class="row-sub">回合结束</div>
+                </div>
+                <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">16:01</span></div>
+              </div>
+              <div class="row">
+                <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                <div class="row-main">
+                  <div class="row-title">测试事项：只读小任务</div>
+                  <div class="row-sub">清出来了，六条，核心就一件事：评分评价这块整体还…</div>
+                </div>
+                <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">14:25</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="sender-card is-attached">
+            <div class="bar">
+              <button class="bar-btn" data-toggle="a-queue">处理中消息 <span class="count">1</span></button>
+              <button class="bar-btn is-active" data-toggle="a-pop">事项 <span class="count">3</span><svg class="chev down" viewBox="0 0 16 16"><path d="M5.2 3.3 9.9 8l-4.7 4.7" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
+            <div class="input-wrap">
+              <div class="input-line">想让我做的事，写在这里</div>
+              <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="variant-note">列表在上方浮层内滚动；点工具条收起；不改变 sender 高度。</div>
+    </section>
+
+    <!-- B -->
+    <section class="variant" id="variant-b">
+      <header class="variant-head">
+        <span class="vtag">B</span>
+        <div>
+          <h2>内联紧凑列表</h2>
+          <p>列表仍然在 sender 上方展开，但每行压成单行，去掉摘要和优先级，只留标题、状态、时间。</p>
+        </div>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="sender-card">
+            <div class="bar">
+              <button class="bar-btn" data-toggle="b-queue">处理中消息 <span class="count">1</span><svg class="chev down" viewBox="0 0 16 16"><path d="M5.2 3.3 9.9 8l-4.7 4.7" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <button class="bar-btn is-active" data-toggle="b-list">事项 <span class="count">3</span><svg class="chev down" viewBox="0 0 16 16"><path d="M5.2 3.3 9.9 8l-4.7 4.7" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
+            <div class="inline-list is-open" id="b-list">
+              <div class="row selected">
+                <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                <div class="row-main"><div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div></div>
+                <div class="row-meta"><span class="status">空闲</span><span class="time">12:49</span></div>
+              </div>
+              <div class="row">
+                <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                <div class="row-main"><div class="row-title">测试事项：再建一条验证用</div></div>
+                <div class="row-meta"><span class="status">待关闭</span><span class="time">16:01</span></div>
+              </div>
+              <div class="row">
+                <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                <div class="row-main"><div class="row-title">测试事项：只读小任务</div></div>
+                <div class="row-meta"><span class="status">待关闭</span><span class="time">14:25</span></div>
+              </div>
+            </div>
+            <div class="inline-list" id="b-queue">
+              <div class="row">
+                <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                <div class="row-main"><div class="row-title">回复 Ty</div></div>
+                <div class="row-meta"><span class="status">聊天</span><span class="time">刚刚</span></div>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <div class="input-wrap">
+              <div class="input-line">想让我做的事，写在这里</div>
+              <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="variant-note">展开时输入卡会变高、消息区平滑收缩；行高更矮，信息密度低。</div>
+    </section>
+
+    <!-- C -->
+    <section class="variant" id="variant-c">
+      <header class="variant-head">
+        <span class="vtag">C</span>
+        <div>
+          <h2>独立卡片</h2>
+          <p>面板和 sender 不连成一张卡，面板单独一张小卡停在 sender 上方，留 9px 间距，有阴影。</p>
+        </div>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="stack">
+            <div class="detached is-open">
+              <div class="bar">
+                <button class="bar-btn is-active">事项 <span class="count">3</span><svg class="chev down" viewBox="0 0 16 16"><path d="M5.2 3.3 9.9 8l-4.7 4.7" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button class="bar-btn">处理中消息 <span class="count">1</span></button>
+              </div>
+              <div class="rows">
+                <div class="row selected">
+                  <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div><div class="row-sub">三天里真正新写的是 23 条提交；另外 24 条是 caiyan 的…</div></div>
+                  <div class="row-meta"><span class="status">空闲</span><span class="priority">P1</span><span class="time">12:49</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：再建一条验证用</div><div class="row-sub">回合结束</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">16:01</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：只读小任务</div><div class="row-sub">清出来了，六条，核心就一件事：评分评价这块整体还…</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">14:25</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="standalone-sender">
+              <div class="input-wrap">
+                <div class="input-line">想让我做的事，写在这里</div>
+                <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="variant-note">两件独立的东西：面板有完整圆角和阴影；输入框不承受面板的边框。</div>
+    </section>
+
+    <!-- D -->
+    <section class="variant" id="variant-d">
+      <header class="variant-head">
+        <span class="vtag">D</span>
+        <div>
+          <h2>合并状态条 + 分段弹层</h2>
+          <p>收起时只有一行汇总「处理中 1 · 事项 3」；点开是浮层，里面用分段 tab 切换两类列表。</p>
+        </div>
+      </header>
+      <div class="stage">
+        <div class="convo">
+          <div class="msg-row right"><span class="bubble user">hi</span><span class="stamp">11:21:56</span></div>
+          <div class="msg-row"><span class="bubble">收到啦，是在测我回不回吗？</span><span class="stamp">11:21:57</span></div>
+          <p class="para">零碎三处：原型静态路由加了 gzip 和缓存头，对话入口按 Jev 判断做模型分流；deploy contract 去掉了 application classification。跟月报那条链是延续。</p>
+        </div>
+        <div class="composer-zone">
+          <div class="popover is-open" id="d-pop">
+            <div class="seg-tabs">
+              <button class="seg-tab" data-seg="d-queue">处理中 <span class="count">1</span></button>
+              <button class="seg-tab is-active" data-seg="d-issues">事项 <span class="count">3</span></button>
+            </div>
+            <div class="seg-panel is-active" id="d-issues">
+              <div class="rows">
+                <div class="row selected">
+                  <span class="row-icon chart"><svg viewBox="0 0 16 16" fill="none"><path d="M3 12V8.5M6.5 12V5.5M10 12V7M13.5 12V3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">hicode-sandbox 近一周功能更新分析（2026-11）</div><div class="row-sub">三天里真正新写的是 23 条提交；另外 24 条是 caiyan 的…</div></div>
+                  <div class="row-meta"><span class="status">空闲</span><span class="priority">P1</span><span class="time">12:49</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：再建一条验证用</div><div class="row-sub">回合结束</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">16:01</span></div>
+                </div>
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">测试事项：只读小任务</div><div class="row-sub">清出来了，六条，核心就一件事：评分评价这块整体还…</div></div>
+                  <div class="row-meta"><span class="status">待关闭</span><span class="priority">P2</span><span class="time">14:25</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="seg-panel" id="d-queue">
+              <div class="rows">
+                <div class="row">
+                  <span class="row-icon doc"><svg viewBox="0 0 16 16" fill="none"><rect x="3.2" y="2.4" width="9.6" height="11.2" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M5.4 5.6h5.2M5.4 8h5.2M5.4 10.4h3.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+                  <div class="row-main"><div class="row-title">回复 Ty</div><div class="row-sub">聊天 · 等待助手处理</div></div>
+                  <div class="row-meta"><span class="status">等待</span><span class="time">刚刚</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="sender-card is-attached">
+            <button class="pill-card is-open" id="d-pill" aria-expanded="true">
+              <span><strong>事项 3</strong></span>
+              <span class="sep">·</span>
+              <span>处理中 1</span>
+              <svg class="pill-chev down" width="13" height="13" viewBox="0 0 16 16"><path d="M5.2 3.3 9.9 8l-4.7 4.7" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="input-wrap">
+              <div class="input-line">想让我做的事，写在这里</div>
+              <div class="tools"><button class="plus">+</button><span class="spacer"></span><button class="send"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12.2V4.2M4.6 7.6 8 4.2l3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="variant-note">收起态最轻；展开后是一个浮层，带两个 tab；不改变输入框高度。</div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll("[data-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.getElementById(btn.dataset.toggle);
+        const scope = btn.closest(".composer-zone") || btn.closest(".variant");
+        scope
+          .querySelectorAll(".popover.is-open, .inline-list.is-open, .detached.is-open")
+          .forEach((open) => {
+            if (open !== target) open.classList.remove("is-open");
+          });
+        target?.classList.toggle("is-open");
+      });
+    });
+
+    document.querySelectorAll(".bar-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".bar-btn").forEach((b) => {
+          if (b.closest(".sender-card, .detached") === btn.closest(".sender-card, .detached")) {
+            b.classList.toggle("is-active", b === btn);
+          }
+        });
+      });
+    });
+
+    document.querySelectorAll(".seg-tab[data-seg]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const pop = tab.closest(".popover");
+        pop.querySelectorAll(".seg-tab").forEach((t) => t.classList.toggle("is-active", t === tab));
+        pop.querySelectorAll(".seg-panel").forEach((panel) => {
+          panel.classList.toggle("is-active", panel.id === tab.dataset.seg);
+        });
+      });
+    });
+
+    const dPill = document.getElementById("d-pill");
+    if (dPill) {
+      dPill.addEventListener("click", () => {
+        dPill.classList.toggle("is-open");
+        toggle(document.getElementById("d-pop"));
+      });
+    }
+  </script>
+</body>
+</html>
