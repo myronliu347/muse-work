@@ -591,10 +591,13 @@ export function listPendingTranscripts(input: {
         cursor !== undefined &&
         cursor.digestOffset === undefined &&
         stat.size > legacyBytes;
+      // Only an unfinished digest needs re-reading after a rendering change;
+      // a file already marked done (offset === size) stays done.
       const staleDigest =
         cursor !== undefined &&
         cursor.digestOffset !== undefined &&
-        cursor.digestVersion !== DIGEST_VERSION;
+        cursor.digestVersion !== DIGEST_VERSION &&
+        cursor.offset !== cursor.size;
       if (changed || legacyTailRead || staleDigest) {
         pending.push({ file, mtimeMs: stat.mtimeMs });
       }

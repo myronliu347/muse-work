@@ -382,7 +382,8 @@ describe("skillDream digests", () => {
       transcripts: {
         [file]: {
           inode: stat.ino,
-          offset: stat.size,
+          // Mid-digest when the rendering changed: offset stays 0.
+          offset: 0,
           size: stat.size,
           mtimeMs: stat.mtimeMs,
           digestOffset: 100,
@@ -393,6 +394,22 @@ describe("skillDream digests", () => {
     expect(
       listPendingTranscripts({ home, workdir, cursors, legacyBytes: 1_000_000 }),
     ).toHaveLength(1);
+    // A file already marked done stays done after the rendering change.
+    const done = {
+      version: 1 as const,
+      transcripts: {
+        [file]: {
+          inode: stat.ino,
+          offset: stat.size,
+          size: stat.size,
+          mtimeMs: stat.mtimeMs,
+          digestOffset: 100,
+        },
+      },
+    };
+    expect(
+      listPendingTranscripts({ home, workdir, cursors: done, legacyBytes: 1_000_000 }),
+    ).toHaveLength(0);
   });
 
   it("reads an oversized transcript in chunks without losing any text", () => {
