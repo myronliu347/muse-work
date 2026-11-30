@@ -1847,6 +1847,88 @@ describe("assistant dock detail", () => {
     expect(within(timeline).queryByText("助手")).toBeNull();
   });
 
+  it("shows the session task list for a single-agent issue", async () => {
+    const onLoadTasks = vi.fn().mockResolvedValue([
+      {
+        id: "1",
+        subject: "先改工具参数",
+        description: "",
+        status: "completed",
+        blocks: [],
+        blockedBy: [],
+        metadata: {},
+      },
+      {
+        id: "2",
+        subject: "再改规则表格",
+        description: "",
+        status: "in_progress",
+        blocks: [],
+        blockedBy: [],
+        metadata: {},
+      },
+      {
+        id: "3",
+        subject: "补设计文档",
+        description: "",
+        status: "pending",
+        blocks: [],
+        blockedBy: [],
+        metadata: {},
+      },
+    ]);
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      items: [],
+    });
+    radii.sessions[0].running = true;
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+          onLoadTasks={onLoadTasks}
+        />
+      </MuseTheme>,
+    );
+
+    const tasks = await screen.findByTestId("dock-detail-task-list");
+    expect(within(tasks).getByText("任务清单")).toBeInTheDocument();
+    expect(within(tasks).getByText("先改工具参数")).toBeInTheDocument();
+    expect(within(tasks).getByText("再改规则表格")).toBeInTheDocument();
+    expect(within(tasks).getByText("补设计文档")).toBeInTheDocument();
+    expect(onLoadTasks).toHaveBeenCalledWith("plan-radii");
+    expect(screen.queryByTestId("dock-detail-checklist")).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            command: "sessionTasks",
+            sessionId: "plan-radii",
+            tasks: [
+              {
+                id: "1",
+                subject: "新的任务",
+                description: "",
+                status: "in_progress",
+                blocks: [],
+                blockedBy: [],
+                metadata: {},
+              },
+            ],
+          },
+        }),
+      );
+    });
+
+    expect(await screen.findByText("新的任务")).toBeInTheDocument();
+    expect(screen.queryByText("先改工具参数")).toBeNull();
+  });
+
   it("shows progress, changed files and artifacts", async () => {
     const user = userEvent.setup();
     const onOpenChangedFile = vi.fn();

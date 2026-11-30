@@ -25,6 +25,7 @@ import type {
   DesktopIssueUpdate,
   DesktopPanelKind,
   DiffViewState,
+  Task,
   VsCodeApi,
 } from "../types";
 
@@ -117,6 +118,8 @@ export function useChatDock(input: {
     description?: string;
     items?: DesktopIssueGroup["items"];
   }>;
+  /** single 模式没有任何 Issue 清单，详情改读这条会话的 taskList。 */
+  loadIssueTasks?: (sessionId: string) => Promise<Task[]>;
   loadClosedIssuePage?: (
     offset: number,
     limit: number,
@@ -226,6 +229,7 @@ export function useChatDock(input: {
     openChangedFile,
     openArtifact,
     loadIssue,
+    loadIssueTasks,
     loadClosedIssuePage,
     loadIssueUpdates,
     completeIssue,
@@ -402,6 +406,7 @@ export function useChatDock(input: {
         onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
         onLoadClosedIssues={onLoadClosedIssues}
         onLoadIssue={loadIssue}
+        onLoadTasks={loadIssueTasks}
         onOpenChangedFile={openChangedFile}
         onOpenArtifact={openArtifact}
         onLoadUpdates={loadIssueUpdates}

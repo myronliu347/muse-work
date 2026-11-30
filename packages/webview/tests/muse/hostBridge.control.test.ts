@@ -150,6 +150,42 @@ describe("hostBridge control plane", () => {
     await flush();
 
     expect(messages).toContainEqual({ command: "updateTasks", tasks });
+    expect(messages).toContainEqual({
+      command: "sessionTasks",
+      sessionId: "sess-active",
+      tasks,
+    });
+  });
+
+  it("forwards task updates for a non-active session as sessionTasks", async () => {
+    let handler: ((e: unknown) => void) | undefined;
+    const ws = stubWs((h) => {
+      handler = h;
+    });
+    const bridge = createHostBridge({
+      api: stubApi(),
+      ws,
+      workdir: "/tmp",
+    });
+
+    bridge.postMessage({ command: "desktopReady" });
+    await flush();
+    messages.length = 0;
+
+    const tasks = [{ id: "t1", subject: "do it", status: "in_progress" }];
+    handler!({
+      type: "tasks:update",
+      sessionId: "sess-other",
+      tasks,
+    });
+    await flush();
+
+    expect(messages).toContainEqual({
+      command: "sessionTasks",
+      sessionId: "sess-other",
+      tasks,
+    });
+    expect(messages).not.toContainEqual({ command: "updateTasks", tasks });
   });
 
   it("requestSlashCommands returns host commands", async () => {

@@ -55,7 +55,7 @@ import {
 import { useDesktopSidebarCollapsed } from "../hooks/useDesktopSidebarCollapsed";
 import { useDesktopSessionListWidth } from "../hooks/useDesktopSidebarWidth";
 import "../styles/WelcomeView.css";
-import type { ChatAppProps, DesktopPanelKind } from "../types";
+import type { ChatAppProps, DesktopPanelKind, Task } from "../types";
 import { chatReducer, initialState } from "../reducers/chatReducer";
 import { emptyFileTreeState, usePaneUi, usePanelGroupStore } from "../stores";
 import { useBotIssueBoard } from "../hooks/useBotIssueBoard";
@@ -993,6 +993,13 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     },
     [museApi],
   );
+  const loadIssueTasks = useCallback(
+    async (sessionId: string) => {
+      const result = await museApi.getTasks(sessionId);
+      return result.tasks as Task[];
+    },
+    [museApi],
+  );
   const loadClosedIssuePage = useCallback(
     async (offset: number, limit: number) =>
       museApi.listClosedIssues(offset, limit),
@@ -1065,6 +1072,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       handleOpenFile(path);
     },
     loadIssue,
+    loadIssueTasks,
     loadClosedIssuePage,
     loadIssueUpdates: (issueId, opts) => museApi.listIssueUpdates(issueId, opts),
     completeIssue: async (issueId, note) => {

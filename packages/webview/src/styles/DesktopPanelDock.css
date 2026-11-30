@@ -1099,25 +1099,37 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.dock-detail-check-list li {
-  padding: 8px 10px;
+  gap: 0;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: var(--surface-panel);
+  overflow: hidden;
+}
+
+.dock-detail-check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.dock-detail-check-list li:first-child {
+  border-top: 0;
 }
 
 .dock-detail-check-list li[data-status="running"] {
-  border-color: var(--border-selected);
+  background: color-mix(in srgb, var(--status-progress-solid) 8%, var(--surface-panel));
+  box-shadow: inset 2px 0 0 var(--border-selected);
 }
 
-.dock-detail-check-list li[data-status="done"] {
-  border-color: var(--status-success-border);
-}
 
 .dock-detail-check-badge {
+  flex: 0 0 auto;
+  min-width: 42px;
   margin-top: 2px;
   font-size: 11px;
   line-height: 1.2;
@@ -1134,6 +1146,11 @@
   color: var(--status-success-text);
 }
 
+.dock-detail-check-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .dock-detail-check-body.is-collapsed {
   max-height: calc(1.55em * 2);
   overflow: hidden;
@@ -1148,7 +1165,9 @@
 }
 
 .dock-detail-check-more {
-  margin-top: 4px;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-top: 0;
   padding: 0;
   border: 0;
   background: none;

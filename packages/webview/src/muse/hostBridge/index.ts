@@ -260,6 +260,15 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
       return;
     }
 
+    if (event.type === "tasks:update") {
+      // The dock detail watches tasks for an Issue session that is not the
+      // active chat session; ChatApp still gets its own updateTasks below.
+      postToWebview({
+        command: "sessionTasks",
+        sessionId: event.sessionId,
+        tasks: event.tasks,
+      });
+    }
     if (event.type === "background-tasks:update") {
       ctx.setRunningWork(event.sessionId, "tasks", event.tasks);
     }

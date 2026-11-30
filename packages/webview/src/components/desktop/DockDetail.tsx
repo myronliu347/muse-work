@@ -10,7 +10,7 @@ import {
 } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import type { DesktopIssueGroup, DesktopIssueUpdate } from "../../types";
+import type { DesktopIssueGroup, DesktopIssueUpdate, Task } from "../../types";
 import { issueSidebarStatusLabel } from "../../utils/issueStatusLabel";
 import { FileChip } from "../shared/FileChip";
 import { IssueRowContent, type BotListIssue } from "./BotLists";
@@ -291,6 +291,8 @@ export interface DockDetailProps {
     description?: string;
     items?: DesktopIssueGroup["items"];
   }>;
+  /** single 模式没有 Issue 清单，详情里展示这条会话的 taskList。 */
+  onLoadTasks?: (sessionId: string) => Promise<Task[]>;
   /** 加载这个 Issue 的完整进展（详情默认只拿到最近 8 条）。 */
   onLoadUpdates?: (
     issueId: string,
@@ -666,6 +668,7 @@ export function DockDetail({
   onOpenChangedFile,
   onOpenArtifact,
   onLoadIssue,
+  onLoadTasks,
   onLoadUpdates,
   pendingPermissionIds,
   currentSessionId,
@@ -786,6 +789,18 @@ export function DockDetail({
 
   const selectedIssue = selection.kind === "issue" ? selection.issue : undefined;
   const selectedIssueId = selectedIssue?.issueId ?? "";
+  const selectedSingleMode = selectedIssue?.agentMode === "single";
+  const selectedTaskSessionId = selectedSingleMode
+    ? issueTabSessionId(selectedIssue)
+    : undefined;
+  const selectedTasksRunning = Boolean(
+    selectedIssue?.sessions.some(
+      (session) =>
+        session.sessionId === selectedTaskSessionId && session.running,
+    ),
+  );
+  const [sessionTasks, setSessionTasks] = useState<Task[]>([]);
+  const tasksRevisionRef = useRef(0);
   // Open and closed issues both arrive without their body now; short
   // descriptions may still ride in older payloads, so only fetch when blank.
   const selectedNeedsBody = selectedIssue
@@ -801,6 +816,65 @@ export function DockDetail({
     setLoadedIssue(null);
     setClosedLoading(false);
   }, [selectedIssueId]);
+
+  useEffect(() => {
+    tasksRevisionRef.current += 1;
+    setSessionTasks([]);
+  }, [selectedTaskSessionId]);
+
+  // Task changes arrive as sessionTasks events for any Issue session, so the
+  // detail does not need to poll /tasks.
+  useEffect(() => {
+    if (!selectedTaskSessionId) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        command?: string;
+        sessionId?: string;
+        tasks?: unknown;
+      };
+      if (data?.command !== "sessionTasks" || data.sessionId !== selectedTaskSessionId) {
+        return;
+      }
+      tasksRevisionRef.current += 1;
+      setSessionTasks(Array.isArray(data.tasks) ? (data.tasks as Task[]) : []);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [selectedTaskSessionId]);
+
+  useEffect(() => {
+    if (
+      !selectedSingleMode ||
+      !selectedTaskSessionId ||
+      !onLoadTasks ||
+      !visible ||
+      !selectedTasksRunning
+    ) {
+      return;
+    }
+    const revision = tasksRevisionRef.current;
+    let cancelled = false;
+    void onLoadTasks(selectedTaskSessionId)
+      .then((tasks) => {
+        if (!cancelled && tasksRevisionRef.current === revision) {
+          setSessionTasks(tasks);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && tasksRevisionRef.current === revision) {
+          setSessionTasks([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    onLoadTasks,
+    selectedSingleMode,
+    selectedTaskSessionId,
+    selectedTasksRunning,
+    visible,
+  ]);
 
   useEffect(() => {
     if (!selectedNeedsBody || !selectedIssueId || !onLoadIssue) return;
@@ -983,6 +1057,18 @@ export function DockDetail({
   const description =
     loadedForIssue?.description?.trim() || issue.description?.trim() || "";
   const checklistItems = loadedForIssue?.items ?? issue.items;
+  const sessionTaskItems: DesktopIssueGroup["items"] = (sessionTasks ?? []).map(
+    (task) => ({
+      id: task.id,
+      content: task.subject,
+      status:
+        task.status === "completed"
+          ? "done"
+          : task.status === "in_progress"
+            ? "running"
+            : "pending",
+    }),
+  );
   const descriptionPreview = description
     .split("\n")
     .map((line) => line.trim())
@@ -1037,7 +1123,7 @@ export function DockDetail({
   const timelineUpdates = displayUpdates.filter(
     (update) => update.id !== primaryUpdate?.id && update.kind !== "turn",
   );
-  const visibleUpdates = timelineUpdates.slice(0, updatesExpanded ? 30 : 8);
+  const visibleUpdates = timelineUpdates.slice(0, updatesExpanded ? 30 : 4);
   const latestHasMore =
     Boolean(primaryUpdate) &&
     (primaryUpdate!.summary.length > 180 || Boolean(primaryUpdate!.detail));
@@ -1410,6 +1496,16 @@ export function DockDetail({
               </section>
             ) : null}
 
+            {checklistItems.length > 0 ? (
+              <Checklist items={checklistItems} />
+            ) : issue.agentMode === "single" && sessionTaskItems.length > 0 ? (
+              <Checklist
+                items={sessionTaskItems}
+                title="任务清单"
+                testId="dock-detail-task-list"
+              />
+            ) : null}
+
             {changedFiles.length > 0 ? (
               <section className="dock-detail-changes" data-testid="dock-detail-changes">
                 <div className="dock-detail-progress-head">
@@ -1529,9 +1625,6 @@ export function DockDetail({
                 </div>
               ) : null}
             </dl>
-            {checklistItems.length > 0 ? (
-              <Checklist items={checklistItems} />
-            ) : null}
           </div>
         </div>
         {columnVisible ? renderRail("column", effectiveRailWidth, showColumn) : null}
@@ -1669,8 +1762,12 @@ function CheckItem({
 
 function Checklist({
   items,
+  title = "执行清单",
+  testId = "dock-detail-checklist",
 }: {
   items: DesktopIssueGroup["items"];
+  title?: string;
+  testId?: string;
 }) {
   const ranked = [...items].sort((a, b) => {
     const ai = CHECK_STATUS_ORDER.indexOf(a.status as (typeof CHECK_STATUS_ORDER)[number]);
@@ -1686,9 +1783,9 @@ function Checklist({
   )].filter((status) => counts[status]);
 
   return (
-    <section className="dock-detail-checks" data-testid="dock-detail-checklist">
+    <section className="dock-detail-checks" data-testid={testId}>
       <div className="dock-detail-check-head">
-        <h3 className="dock-detail-section">执行清单</h3>
+        <h3 className="dock-detail-section">{title}</h3>
         <div className="dock-detail-check-summary">
           {summary.map((status) => (
             <span key={status} data-status={status}>
