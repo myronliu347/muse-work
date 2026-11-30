@@ -65,11 +65,27 @@ describe("AssistantHandoffSettings", () => {
 
   it("runs a manual handoff after confirmation", async () => {
     const api = mockApi(state());
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     renderPanel(api);
     await screen.findByRole("button", { name: "立即收工" });
     await userEvent.click(screen.getByRole("button", { name: "立即收工" }));
+
+    expect(await screen.findByTestId("confirm-dialog-overlay")).toBeTruthy();
+    expect(api.runAssistantHandoff).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId("confirm-dialog-confirm"));
     await waitFor(() => expect(api.runAssistantHandoff).toHaveBeenCalled());
     expect(await screen.findByText(/已换好上下文/)).toBeTruthy();
+  });
+
+  it("does not run a manual handoff when the confirmation is cancelled", async () => {
+    const api = mockApi(state());
+    renderPanel(api);
+    await screen.findByRole("button", { name: "立即收工" });
+    await userEvent.click(screen.getByRole("button", { name: "立即收工" }));
+    await screen.findByTestId("confirm-dialog-overlay");
+
+    await userEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+    expect(screen.queryByTestId("confirm-dialog-overlay")).toBeNull();
+    expect(api.runAssistantHandoff).not.toHaveBeenCalled();
   });
 });

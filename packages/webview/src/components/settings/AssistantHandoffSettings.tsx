@@ -5,12 +5,20 @@ import {
   type AssistantHandoffState,
 } from "../../muse/apiClient";
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
+import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import "../../styles/AssistantHandoffSettings.css";
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => ({
   value: String(hour),
   label: `${String(hour).padStart(2, "0")}:00`,
 }));
+
+type PendingConfirm = {
+  title: string;
+  description?: string;
+  confirmText?: string;
+  resolve: (value: boolean) => void;
+};
 
 function formatWhen(at: number | undefined | null): string {
   if (!at) return "还没收工过";
@@ -34,6 +42,20 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
   );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
+    null,
+  );
+
+  const askConfirm = (options: Omit<PendingConfirm, "resolve">) =>
+    new Promise<boolean>((resolve) =>
+      setPendingConfirm({ ...options, resolve }),
+    );
+
+  const finishConfirm = (value: boolean) => {
+    const current = pendingConfirm;
+    setPendingConfirm(null);
+    current?.resolve(value);
+  };
 
   const refresh = useCallback(async () => {
     try {
@@ -67,9 +89,11 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
   const runNow = async () => {
     if (!state) return;
     if (
-      !window.confirm(
-        "收工只换掉助手的内部上下文，聊天记录保留。现在收工？",
-      )
+      !(await askConfirm({
+        title: "现在收工？",
+        description: "收工只换掉助手的内部上下文，聊天记录保留。",
+        confirmText: "收工",
+      }))
     ) {
       return;
     }
@@ -218,6 +242,16 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
           <p className="ah-muted">还没有交接。下次收工时会生成。</p>
         )}
       </div>
+
+      {pendingConfirm ? (
+        <ConfirmDialog
+          title={pendingConfirm.title}
+          description={pendingConfirm.description}
+          confirmText={pendingConfirm.confirmText}
+          onConfirm={() => finishConfirm(true)}
+          onCancel={() => finishConfirm(false)}
+        />
+      ) : null}
     </div>
   );
 }
