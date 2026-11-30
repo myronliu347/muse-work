@@ -916,3 +916,75 @@
   font-size: var(--font-size-1);
   line-height: 1.6;
 }
+
+/* Draft review drawer */
+.md-draft-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--overlay-scrim);
+}
+
+.md-draft-drawer {
+  width: min(760px, 96vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-canvas);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: -12px 0 40px var(--shadow-glow);
+  animation: md-draft-drawer-in 0.2s ease;
+}
+
+.md-draft-drawer-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-draft-drawer-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--font-size-2);
+  font-weight: 600;
+}
+
+.md-draft-drawer-when {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-1);
+  font-weight: 400;
+}
+
+.md-draft-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.md-draft-drawer-body .md-review {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+@keyframes md-draft-drawer-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-draft-drawer {
+    animation: none;
+  }
+}

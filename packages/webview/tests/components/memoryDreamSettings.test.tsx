@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Theme } from "@radix-ui/themes";
 import { MemoryDreamSettings } from "../../src/components/settings/MemoryDreamSettings";
@@ -246,6 +246,23 @@ describe("MemoryDreamSettings", () => {
     await userEvent.click(screen.getByRole("button", { name: "确认替换" }));
     await confirmDialog(false);
     expect(api.adoptMemoryDreamRun).not.toHaveBeenCalled();
+  });
+
+  it("opens the draft in a drawer and closes it", async () => {
+    const api = mockApi(state());
+    renderPanel(api);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "查看草稿" }),
+    );
+
+    const drawer = await screen.findByTestId("memory-draft-drawer");
+    expect(within(drawer).getByText("新增 1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "收起草稿" }),
+    ).toBeNull();
+
+    await userEvent.click(within(drawer).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByTestId("memory-draft-drawer")).toBeNull();
   });
 
   it("shows the draft diff and report before confirming", async () => {

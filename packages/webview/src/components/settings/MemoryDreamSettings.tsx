@@ -13,6 +13,7 @@ import {
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
 import { MuseModelSelect } from "../shared/MuseModelSelect";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
+import { bodyPortal } from "../../utils/bodyPortal";
 import "../../styles/MemoryDreamSettings.css";
 
 function formatWhen(at: number | undefined): string {
@@ -593,6 +594,9 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
   // A capped backlog produces one draft per batch: keep earlier drafts reachable
   // so their skill/rule candidates can still be reviewed and adopted.
   const latestRuns = runs.slice(0, showAllRuns ? 20 : 6);
+  const expandedRunView = expandedRun
+    ? runs.find((run) => run.id === expandedRun) ?? null
+    : null;
   const runningRun = runs.find((run) => run.status === "running");
 
   const toggle = async (enabled: boolean) => {
@@ -646,14 +650,10 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
     }
   };
 
-  const toggleDraft = async (run: MemoryDreamRunView) => {
-    if (expandedRun === run.id) {
-      setExpandedRun(null);
-      setReport(null);
-      return;
-    }
+  const openDraft = async (run: MemoryDreamRunView) => {
     setExpandedRun(run.id);
     setReportOpen(false);
+    if (report?.runId === run.id) return;
     setBusy(`draft:${run.id}`);
     try {
       const data = await client.getMemoryDreamReport(run.id);
@@ -665,6 +665,20 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
       setBusy(null);
     }
   };
+
+  const closeDraft = () => {
+    setExpandedRun(null);
+    setReportOpen(false);
+  };
+
+  useEffect(() => {
+    if (!expandedRun) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeDraft();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expandedRun]);
 
   const adoptRule = async (runId: string, name: string) => {
     const first = report?.runId === runId
@@ -1186,7 +1200,6 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
               (run.status === "succeeded" || run.status === "failed") &&
               !run.adoptedAt &&
               !run.discardedAt;
-            const isOpen = expandedRun === run.id;
             const isLatest = run.id === latestRuns[0]?.id;
             const learning = run.learning ?? { rules: 0, skills: 0 };
             const learningTotal = learning.rules + learning.skills;
@@ -1227,11 +1240,11 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                         继续整理
                       </Button>
                     ) : null}
-                    {run.draftReady && learningTotal > 0 && !isOpen ? (
+                    {run.draftReady && learningTotal > 0 ? (
                       <Button
                         size="1"
                         color="amber"
-                        onClick={() => void toggleDraft(run)}
+                        onClick={() => void openDraft(run)}
                       >
                         处理规则/技能 {learningTotal}
                       </Button>
@@ -1240,9 +1253,9 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                       <Button
                         size="1"
                         variant="soft"
-                        onClick={() => void toggleDraft(run)}
+                        onClick={() => void openDraft(run)}
                       >
-                        {isOpen ? "收起草稿" : "查看草稿"}
+                        查看草稿
                       </Button>
                     ) : null}
                     {canAdopt ? (
@@ -1316,30 +1329,79 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                   </p>
                 ) : null}
 
-                {isOpen && report?.runId === run.id ? (
-                  <DraftReview
-                    data={report.data}
-                    open
-                    reportOpen={reportOpen}
-                    onToggleReport={() => setReportOpen((value) => !value)}
-                    onAdoptSkill={(name) => void adoptSkill(run.id, name)}
-                    onAdoptRule={(name) => void adoptRule(run.id, name)}
-                    onRejectSkill={(name) => void rejectDraft(run.id, "skill", name)}
-                    onRejectRule={(name) => void rejectDraft(run.id, "rule", name)}
-                    onAdoptAllSafe={() => void adoptAllSafe(run.id)}
-                    busySkill={busy?.startsWith("skill:") ? busy.slice(6) : null}
-                    busyRule={busy?.startsWith("rule:") ? busy.slice(5) : null}
-                    busyReject={busy?.startsWith("reject:") ? busy.slice(7) : null}
-                  />
-                ) : null}
-                {isOpen && busy === `draft:${run.id}` ? (
-                  <p className="md-empty">读取草稿…</p>
-                ) : null}
               </div>
             );
           })}
         </section>
       ) : null}
+
+      {expandedRun && expandedRunView
+        ? bodyPortal(
+            <div
+              className="md-draft-drawer-overlay"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) closeDraft();
+              }}
+            >
+              <aside
+                className="md-draft-drawer"
+                role="dialog"
+                aria-modal="true"
+                aria-label="草稿"
+                data-testid="memory-draft-drawer"
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <div className="md-draft-drawer-head">
+                  <div className="md-draft-drawer-title">
+                    <span>草稿</span>
+                    <span className="md-draft-drawer-when">
+                      {formatWhen(expandedRunView.startedAt)}
+                    </span>
+                  </div>
+                  <Button size="1" variant="soft" onClick={closeDraft}>
+                    关闭
+                  </Button>
+                </div>
+                <div className="md-draft-drawer-body">
+                  {report?.runId === expandedRun ? (
+                    <DraftReview
+                      data={report.data}
+                      open
+                      reportOpen={reportOpen}
+                      onToggleReport={() => setReportOpen((value) => !value)}
+                      onAdoptSkill={(name) =>
+                        void adoptSkill(expandedRun, name)
+                      }
+                      onAdoptRule={(name) =>
+                        void adoptRule(expandedRun, name)
+                      }
+                      onRejectSkill={(name) =>
+                        void rejectDraft(expandedRun, "skill", name)
+                      }
+                      onRejectRule={(name) =>
+                        void rejectDraft(expandedRun, "rule", name)
+                      }
+                      onAdoptAllSafe={() => void adoptAllSafe(expandedRun)}
+                      busySkill={
+                        busy?.startsWith("skill:") ? busy.slice(6) : null
+                      }
+                      busyRule={
+                        busy?.startsWith("rule:") ? busy.slice(5) : null
+                      }
+                      busyReject={
+                        busy?.startsWith("reject:") ? busy.slice(7) : null
+                      }
+                    />
+                  ) : busy === `draft:${expandedRun}` ? (
+                    <p className="md-empty">读取草稿…</p>
+                  ) : (
+                    <p className="md-empty">没有读到草稿。</p>
+                  )}
+                </div>
+              </aside>
+            </div>,
+          )
+        : null}
 
       {pendingConfirm ? (
         <ConfirmDialog
