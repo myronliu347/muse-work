@@ -228,7 +228,7 @@ function TodoIcon() {
   );
 }
 
-function QueueRows({
+export function QueueRows({
   queue,
   selected,
   onSelect,
@@ -297,7 +297,7 @@ export function IssueRowContent({ issue }: { issue: BotListIssue }) {
   );
 }
 
-function IssueRows({
+export function IssueRows({
   issues,
   selected,
   onSelect,

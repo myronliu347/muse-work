@@ -75,14 +75,6 @@ export type AssistantQueueItem = {
   active?: true;
 };
 
-export type AssistantProgressItem = {
-  issueId: string;
-  title: string;
-  unread: number;
-  summary?: string;
-  at?: number;
-};
-
 type AssistantDisplayRow =
   | { kind: "line"; id: string; line: AssistantLine }
   | { kind: "receipt"; id: string; turnId: string; lines: AssistantLine[] };
@@ -745,25 +737,23 @@ export const AssistantPage: React.FC<{
   inputRef?: Ref<MessageInputHandle>;
   /** 输入框 @ 只能点名这些进行中的 Issue（助手的输入框不列文件）。 */
   mentionIssues?: Array<{ id: string; title: string }>;
+  /** 待处理 / 事项面板，挂到 sender 上方。轨迹页不传。 */
+  composerLead?: ReactNode;
   /** 没有对话记录时替换「还没有消息」。有记录时不渲染。 */
   emptyState?: ReactNode;
-  /** 桌面 Muse Bot 已在旁边挂上待处理列表时，不再在消息列里重复一份。 */
+  /** 桌面 Muse Bot 已在 sender 上方挂上待处理列表时，不再在消息列里重复一份。 */
   hideQueue?: boolean;
   /**
    * 桌面标签栏上的挂点。传入后「对话 / 轨迹」画到这里，
    * 不再在消息列顶上另起一行「Muse Bot」标题。
    */
   viewSwitchHost?: HTMLElement | null;
-  /** Muse Bot 轨迹页要收起右上角的待处理和事项。 */
+  /** Muse Bot 轨迹页要收起待处理和事项面板。 */
   onViewModeChange?: (mode: "chat" | "transcript") => void;
   /** 分栏时左侧输入框聚焦，用来清掉离开主页期间攒下的未读和通知。 */
   onComposerFocusChange?: (focused: boolean) => void;
   /** 点击回复里的事项标题，切到这条 Issue。 */
   onSelectIssue?: (issueId: string) => void;
-  /** 顶部未读进展条。 */
-  progressItems?: AssistantProgressItem[];
-  onOpenProgressIssue?: (issueId: string) => void;
-  onMarkAllProgressRead?: () => void;
 }> = ({
   api,
   vscode = noopHost,
@@ -773,15 +763,13 @@ export const AssistantPage: React.FC<{
   onOpenUrl,
   inputRef,
   mentionIssues,
+  composerLead,
   emptyState,
   hideQueue = false,
   viewSwitchHost,
   onViewModeChange,
   onComposerFocusChange,
   onSelectIssue,
-  progressItems,
-  onOpenProgressIssue,
-  onMarkAllProgressRead,
 }) => {
   // Seed from the last visit so coming back from 会话 paints the conversation
   // immediately; the mount fetch below still refreshes it in the background.
@@ -1409,52 +1397,6 @@ export const AssistantPage: React.FC<{
         </div>
       </section>
       )}
-      {mode === "chat" && progressItems && progressItems.length > 0 ? (
-        <section
-          className="assistant-catchup"
-          data-testid="assistant-catchup"
-          aria-label="未读进展"
-        >
-          <div
-            className={`assistant-catchup-inner${progressItems.length > 1 ? " is-stacked" : ""}`}
-          >
-            <span className="assistant-catchup-dot" aria-hidden="true" />
-            <span className="assistant-catchup-label">
-              有 {progressItems.length} 件事有新进展
-              {progressItems.reduce((sum, item) => sum + item.unread, 0) >
-              progressItems.length
-                ? ` · 共 ${progressItems.reduce((sum, item) => sum + item.unread, 0)} 条`
-                : ""}
-            </span>
-            <div className="assistant-catchup-items">
-              {progressItems.map((item) => (
-                <button
-                  key={item.issueId}
-                  type="button"
-                  className="assistant-catchup-item"
-                  title={item.summary}
-                  onClick={() => onOpenProgressIssue?.(item.issueId)}
-                >
-                  <span>{item.title}</span>
-                  <span
-                    className="assistant-catchup-count"
-                    title={`${item.unread} 条未读进展`}
-                  >
-                    {item.unread} 条
-                  </span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="assistant-catchup-read"
-              onClick={onMarkAllProgressRead}
-            >
-              全部已读
-            </button>
-          </div>
-        </section>
-      ) : null}
       {mode === "transcript" ? (
         <div className="assistant-transcript">
           {agentError ? <p className="assistant-error">{agentError}</p> : null}
@@ -1579,6 +1521,7 @@ export const AssistantPage: React.FC<{
           onComposerFocusChange?.(false);
         }}
       >
+        {composerLead}
         <AssistantComposer
           vscode={vscode}
           workdir={agentWorkdir}

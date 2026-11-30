@@ -29,6 +29,18 @@ HTMLElement.prototype.hasPointerCapture ??= () => false;
 HTMLElement.prototype.setPointerCapture ??= () => {};
 HTMLElement.prototype.releasePointerCapture ??= () => {};
 
+async function expandAssistantIssueList(
+  scope: HTMLElement,
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<HTMLElement> {
+  const panel = await within(scope).findByTestId("assistant-lists-panel");
+  const toggle = within(panel).getByTestId("assistant-lists-issues-toggle");
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    await user.click(toggle);
+  }
+  return panel;
+}
+
 async function ensureAssistantDock(
   scope: HTMLElement,
   user: ReturnType<typeof userEvent.setup>,
@@ -678,7 +690,7 @@ describe("issue tab", () => {
     expect(within(frame).getByRole("button", { name: "事项" })).toBeInTheDocument();
 
     await user.click(within(frame).getByRole("button", { name: "小盏" }));
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
     expect(within(frame).queryByTestId("issue-session-title")).toBeNull();
     expect(within(dock).getByRole("heading", { name: A11Y })).toBeInTheDocument();
@@ -894,7 +906,7 @@ describe("issue tab", () => {
 
       await user.click(screen.getByTestId("desktop-assistant-menu"));
       const frame = await screen.findByTestId("assistant-frame");
-      const lists = within(frame).getByTestId("bot-lists");
+      const lists = await expandAssistantIssueList(frame, user);
       await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
       await user.click(screen.getByTestId("desktop-sessions-menu"));
 
@@ -1148,7 +1160,7 @@ describe("issue tab", () => {
     const frame = await screen.findByTestId("assistant-frame");
     const dock = await ensureAssistantDock(frame, user);
     await openDiffTab(dock, user);
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(RADII) }));
     await user.click(
       within(dock).getByTestId("desktop-panel-tab-diff").querySelector("button")!,
@@ -1248,7 +1260,7 @@ describe("issue tab", () => {
     expect(previewUrls()).toEqual(["http://radii.test/"]);
     expect(usePanelGroupStore.getState().groups["/work/radii"]?.previewUrl ?? null).toBeNull();
 
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
     expect(dock.querySelector('[title="http://radii.test/"]')).toBeTruthy();
     expect(previewUrls()).toEqual(["http://radii.test/"]);
@@ -1298,7 +1310,7 @@ describe("issue tab", () => {
     expect(terminalWorkdirs()).toEqual(["/work/radii"]);
     expect(dock.querySelector('[title="/work/radii"]')).toBeTruthy();
 
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
     expect(terminalWorkdirs()).toEqual(["/work/radii"]);
     expect(dock.querySelector('[title="/work/radii"]')).toBeTruthy();
@@ -1500,7 +1512,7 @@ describe("issue tab", () => {
       configurable: true,
       value: 1400,
     });
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(RADII) }));
     const dock = await ensureAssistantDock(frame, user);
     const width = `${defaultDockWidth(1400)}px`;
@@ -1534,7 +1546,7 @@ describe("issue tab", () => {
       configurable: true,
       value: 1800,
     });
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(RADII) }));
     const dock = await ensureAssistantDock(frame, user);
     const resized = { preview: 640, diff: 640, terminal: 640, file: 640 };
@@ -1589,7 +1601,7 @@ describe("issue tab", () => {
     const dock = await ensureAssistantDock(frame, user);
     expect(dock).toHaveStyle({ "--dock-width": "640px" });
 
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
     expect(within(frame).getByTestId("desktop-panel-dock")).toHaveStyle({
       "--dock-width": "640px",
@@ -2383,7 +2395,7 @@ describe("issue tab", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    const lists = await within(frame).findByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     expect(within(lists).queryByTestId("desktop-session-unread-dot")).toBeNull();
     await user.click(within(lists).getByRole("button", { name: new RegExp(RADII) }));
     expect(vscode.postMessage).toHaveBeenCalledWith({
@@ -2393,7 +2405,9 @@ describe("issue tab", () => {
     expect(within(frame).getAllByRole("button", { name: "小盏" })).toHaveLength(1);
 
     const dock = await ensureAssistantDock(frame, user);
-    await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
+    // Opening the dock means clicking outside the popover, which closes it.
+    const listsAgain = await expandAssistantIssueList(frame, user);
+    await user.click(within(listsAgain).getByRole("button", { name: new RegExp(A11Y) }));
     await user.click(within(dock).getByRole("button", { name: "打开会话" }));
     await waitFor(() => {
       expect(vscode.postMessage).toHaveBeenCalledWith({
@@ -2434,7 +2448,7 @@ describe("issue tab", () => {
     expect(within(frame).queryByTestId("bot-tab-unread-dot")).toBeNull();
 
     const dock = await ensureAssistantDock(frame, user);
-    const lists = within(frame).getByTestId("bot-lists");
+    const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
     await user.click(within(dock).getByRole("button", { name: "打开会话" }));
     expect(botTab(frame, A11Y)).toHaveClass("active");

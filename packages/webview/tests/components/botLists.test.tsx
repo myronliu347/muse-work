@@ -304,7 +304,7 @@ describe("ChatApp pending and issue lists", () => {
     resetWebviewStores();
   });
 
-  it("follows the matchMedia threshold where the column hits its minimum", async () => {
+  it("keeps the composer panels at both widths and selects rows in place", async () => {
     expect(BOT_LISTS_WIDE_MIN_WIDTH).toBe(1176);
     resetWebviewStores();
     stubAssistant(QUEUE);
@@ -320,35 +320,37 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    const lists = await within(frame).findByTestId("bot-lists");
-    expect(lists.parentElement).toHaveClass("desktop-chat-main");
-    const main = frame.querySelector(".desktop-chat-main");
-    expect(main).not.toBeNull();
-    expect(main!.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(getComputedStyle(lists).width).toBe("268px");
-    expect(getComputedStyle(lists).position).toBe("absolute");
+    expect(await within(frame).findByTestId("assistant-lists-panel")).toBeInTheDocument();
+    expect(within(frame).queryByTestId("bot-lists")).toBeNull();
+    expect(within(frame).getByTestId("assistant-lists-queue-toggle")).toHaveTextContent(
+      "处理中消息",
+    );
+    expect(within(frame).getByTestId("assistant-lists-issues-toggle")).toHaveTextContent(
+      "事项",
+    );
 
-    expect(await within(lists).findByText("聊天")).toBeInTheDocument();
-    expect(within(lists).getByText("自动化")).toBeInTheDocument();
-    expect(within(lists).getByText("权限")).toBeInTheDocument();
-    const issueKind = within(lists).getByRole("button", { name: /分析 wave-agent/ });
+    await user.click(within(frame).getByTestId("assistant-lists-queue-toggle"));
+    expect(await within(frame).findByText("聊天")).toBeInTheDocument();
+    expect(within(frame).getByText("自动化")).toBeInTheDocument();
+    expect(within(frame).getByText("权限")).toBeInTheDocument();
+    const issueKind = within(frame).getByRole("button", { name: /分析 wave-agent/ });
     expect(within(issueKind).getByText("Issue")).toHaveClass("bot-list-kind");
-    const untyped = within(lists).getByRole("button", { name: /没有类型的事件/ });
+    const untyped = within(frame).getByRole("button", { name: /没有类型的事件/ });
     expect(within(untyped).getByText("待处理")).toHaveClass("bot-list-kind");
-    expect(within(lists).getByRole("button", { name: new RegExp(RADII) })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
-    expect(within(lists).queryByText(CLOSED)).toBeNull();
 
-    await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
+    await user.click(within(frame).getByTestId("assistant-lists-issues-toggle"));
+    expect(
+      await within(frame).findByRole("button", { name: new RegExp(RADII) }),
+    ).toHaveAttribute("aria-current", "true");
+    expect(within(frame).queryByText(CLOSED)).toBeNull();
+
+    await user.click(within(frame).getByRole("button", { name: new RegExp(A11Y) }));
     expect(onSelectSession).not.toHaveBeenCalled();
-    expect(within(lists).getByRole("heading", { name: /事项/ })).toBeInTheDocument();
-    expect(within(lists).getByRole("button", { name: new RegExp(A11Y) })).toHaveAttribute(
+    expect(within(frame).getByRole("button", { name: new RegExp(A11Y) })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    expect(within(lists).getByRole("button", { name: new RegExp(RADII) })).not.toHaveAttribute(
+    expect(within(frame).getByRole("button", { name: new RegExp(RADII) })).not.toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -358,9 +360,11 @@ describe("ChatApp pending and issue lists", () => {
     await user.click(within(frame).getByTestId("panel-toggle-btn"));
     expect(screen.getByTestId("desktop-panel-tab-detail")).toBeInTheDocument();
 
-    await user.click(within(lists).getByRole("button", { name: /回复 Ty/ }));
+    const panel = within(frame).getByTestId("assistant-lists-panel");
+    await user.click(within(frame).getByTestId("assistant-lists-queue-toggle"));
+    await user.click(within(panel).getByRole("button", { name: /回复 Ty/ }));
     expect(onSelectSession).not.toHaveBeenCalled();
-    expect(within(lists).getByRole("button", { name: /回复 Ty/ })).toHaveAttribute(
+    expect(within(panel).getByRole("button", { name: /回复 Ty/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -368,29 +372,9 @@ describe("ChatApp pending and issue lists", () => {
 
     media.setWidth(1100);
     await waitFor(() => {
-      expect(within(frame).queryByTestId("bot-lists")).toBeNull();
+      expect(within(frame).getByTestId("assistant-lists-panel")).toBeInTheDocument();
     });
-    const todo = within(frame).getByRole("button", { name: "事项" });
-    expect(todo).toHaveAttribute("aria-label", "事项");
-    expect(todo.querySelector(".bot-lists-badge")).toHaveTextContent("2");
-    expect(within(frame).getByRole("button", { name: "待处理" }).querySelector(".bot-lists-badge")).toHaveTextContent("5");
-
-    await user.click(todo);
-    const row = await within(frame).findByRole("button", { name: new RegExp(A11Y) });
-    await user.click(row);
-    await waitFor(() => {
-      expect(within(frame).queryByTestId("bot-lists-menu")).toBeNull();
-    });
-    expect(within(frame).getByTestId("desktop-panel-tab-detail")).toHaveTextContent(A11Y);
-    expect(onSelectSession).not.toHaveBeenCalled();
-    expect(frame.querySelectorAll(".bot-tab")).toHaveLength(1);
-
-    media.setWidth(1400);
-    const wideAgain = await within(frame).findByTestId("bot-lists");
-    expect(within(wideAgain).getByRole("button", { name: new RegExp(A11Y) })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    expect(within(frame).queryByTestId("bot-lists")).toBeNull();
   });
 
   it("does not render lists on sessions, automations, or settings without a shell provider", async () => {
@@ -405,25 +389,23 @@ describe("ChatApp pending and issue lists", () => {
       </MuseTheme>,
     );
 
-    expect(await screen.findByTestId("bot-lists")).toBeInTheDocument();
+    expect(await screen.findByTestId("assistant-lists-panel")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("desktop-sessions-menu"));
-    expect(screen.queryByTestId("bot-lists")).toBeNull();
-    expect(screen.queryByRole("button", { name: "事项" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: /事项/ })).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-queue-toggle")).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-issues-toggle")).toBeNull();
 
     await user.click(screen.getByTestId("desktop-automations-menu"));
     expect(await screen.findByTestId("automations-page")).toBeInTheDocument();
-    expect(screen.queryByTestId("bot-lists")).toBeNull();
-    expect(screen.queryByRole("button", { name: "事项" })).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
 
     await user.click(screen.getByTestId("desktop-settings-btn"));
     expect(await screen.findByTestId("desktop-settings-page")).toBeInTheDocument();
-    expect(screen.queryByTestId("bot-lists")).toBeNull();
-    expect(screen.queryByRole("button", { name: "事项" })).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
 
     await user.click(screen.getByTestId("desktop-assistant-menu"));
-    expect(await screen.findByTestId("bot-lists")).toBeInTheDocument();
+    expect(await screen.findByTestId("assistant-lists-panel")).toBeInTheDocument();
   });
 
   it("shows the lists on the focused pane assistant frame and hides them on other surfaces", async () => {
@@ -449,26 +431,28 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    expect(await within(frame).findByTestId("bot-lists")).toBeInTheDocument();
-    expect(within(frame).getByRole("heading", { name: /事项/ })).toBeInTheDocument();
+    expect(await within(frame).findByTestId("assistant-lists-panel")).toBeInTheDocument();
+    expect(within(frame).getByTestId("assistant-lists-issues-toggle")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("desktop-sessions-menu"));
-    expect(screen.queryByTestId("bot-lists")).toBeNull();
-    expect(screen.queryByRole("heading", { name: /事项/ })).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-issues-toggle")).toBeNull();
 
     await user.click(screen.getByTestId("desktop-automations-menu"));
-    expect(screen.queryByTestId("bot-lists")).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
 
     await user.click(screen.getByTestId("desktop-settings-btn"));
-    expect(screen.queryByTestId("bot-lists")).toBeNull();
+    expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
 
     await user.click(screen.getByTestId("desktop-assistant-menu"));
     expect(
-      await within(await screen.findByTestId("assistant-frame")).findByTestId("bot-lists"),
+      await within(await screen.findByTestId("assistant-frame")).findByTestId(
+        "assistant-lists-panel",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("shows the pending queue once beside the desktop assistant frame", async () => {
+  it("shows the pending queue once above the desktop assistant sender", async () => {
     resetWebviewStores();
     stubAssistant(QUEUE);
     const media = installMatchMedia();
@@ -480,18 +464,23 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    const lists = await within(frame).findByTestId("bot-lists");
-    expect(within(lists).getByRole("heading", { name: /待处理/ })).toBeInTheDocument();
+    const panel = await within(frame).findByTestId("assistant-lists-panel");
+    const composer = frame.querySelector(".assistant-composer");
+    expect(composer).not.toBeNull();
+    expect(composer!.contains(panel)).toBe(true);
+    expect(within(frame).getByTestId("assistant-lists-queue-toggle")).toHaveTextContent(
+      "5",
+    );
     expect(within(frame).queryByRole("region", { name: "待处理队列" })).toBeNull();
 
     media.setWidth(1100);
     await waitFor(() => {
-      expect(within(frame).getByRole("button", { name: "待处理" })).toBeInTheDocument();
+      expect(within(frame).getByTestId("assistant-lists-panel")).toBeInTheDocument();
     });
     expect(within(frame).queryByRole("region", { name: "待处理队列" })).toBeNull();
   });
 
-  it("gives the narrow list tools a single right inset when the dock is open", async () => {
+  it("keeps the composer panel while the dock is open and leaves no title-bar tools", async () => {
     resetWebviewStores();
     stubAssistant(QUEUE);
     const media = installMatchMedia();
@@ -504,19 +493,14 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    const todo = await within(frame).findByRole("button", { name: "事项" });
-    const bar = todo.closest(".bot-frame-bar");
-    expect(bar).not.toBeNull();
-    // Dock closed: the end group holds the toggle and owns the 8px inset.
-    expect(bar!.querySelector(".bot-frame-end")).not.toBeNull();
+    expect(await within(frame).findByTestId("assistant-lists-panel")).toBeInTheDocument();
+    expect(frame.querySelector(".bot-lists-tools")).toBeNull();
 
     await user.click(within(frame).getByTestId("panel-toggle-btn"));
     await within(frame).findByTestId("desktop-panel-dock");
 
-    // Dock open: an empty end group would add a second 8px after the tools,
-    // pushing the icons off the edge they share with every other title bar.
-    expect(bar!.querySelector(".bot-frame-end")).toBeNull();
-    expect(bar!.querySelector(".bot-lists-tools")).not.toBeNull();
+    expect(within(frame).getByTestId("assistant-lists-panel")).toBeInTheDocument();
+    expect(frame.querySelector(".bot-lists-tools")).toBeNull();
   });
 
   it("keeps the selected pending row when a different item is inserted at the front", async () => {
@@ -531,10 +515,12 @@ describe("ChatApp pending and issue lists", () => {
       </MuseTheme>,
     );
 
-    const lists = await screen.findByTestId("bot-lists");
-    const pending = await within(lists).findByRole("region", { name: "待处理" });
-    const first = within(pending).getAllByRole("button")[0];
-    expect(first).toHaveTextContent("回复 Ty");
+    const frame = await screen.findByTestId("assistant-frame");
+    await user.click(
+      await within(frame).findByTestId("assistant-lists-queue-toggle"),
+    );
+    const pending = await within(frame).findByTestId("assistant-lists-panel");
+    const first = within(pending).getByRole("button", { name: /回复 Ty/ });
     await user.click(first);
     expect(first).toHaveAttribute("aria-current", "true");
 
@@ -548,15 +534,15 @@ describe("ChatApp pending and issue lists", () => {
       }),
     );
 
-    const inserted = await within(lists).findByRole("button", { name: /先处理这个/ });
+    const inserted = await within(pending).findByRole("button", { name: /先处理这个/ });
     expect(inserted).not.toHaveAttribute("aria-current", "true");
-    expect(within(lists).getByRole("button", { name: /回复 Ty/ })).toHaveAttribute(
+    expect(within(pending).getByRole("button", { name: /回复 Ty/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
   });
 
-  it("hides pending and issue cards while the assistant dock is fullscreen", async () => {
+  it("hides the composer panel while the assistant dock is fullscreen", async () => {
     resetWebviewStores();
     stubAssistant(QUEUE);
     const media = installMatchMedia();
@@ -569,23 +555,20 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    expect(await within(frame).findByRole("region", { name: "待处理" })).toBeInTheDocument();
-    expect(within(frame).getByRole("region", { name: "事项" })).toBeInTheDocument();
+    expect(await within(frame).findByTestId("assistant-lists-panel")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("panel-toggle-btn"));
     await user.click(await screen.findByTestId("desktop-panel-fullscreen-btn"));
 
     await waitFor(() => {
-      expect(screen.queryByRole("region", { name: "待处理" })).toBeNull();
-      expect(screen.queryByRole("region", { name: "事项" })).toBeNull();
+      expect(screen.queryByTestId("assistant-lists-panel")).toBeNull();
     });
 
     await user.click(screen.getByRole("button", { name: "退出全屏" }));
-    expect(await screen.findByRole("region", { name: "待处理" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "事项" })).toBeInTheDocument();
+    expect(await screen.findByTestId("assistant-lists-panel")).toBeInTheDocument();
   });
 
-  it("hides the corner lists on the transcript view", async () => {
+  it("hides the composer panel on the transcript view", async () => {
     resetWebviewStores();
     stubAssistant(QUEUE);
     const media = installMatchMedia();
@@ -598,17 +581,17 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    expect(await within(frame).findByTestId("bot-lists")).toBeInTheDocument();
+    expect(await within(frame).findByTestId("assistant-lists-panel")).toBeInTheDocument();
 
     await user.click(within(frame).getByRole("button", { name: "轨迹" }));
     await waitFor(() => {
-      expect(within(frame).queryByTestId("bot-lists")).toBeNull();
-      expect(within(frame).queryByRole("button", { name: "待处理" })).toBeNull();
-      expect(within(frame).queryByRole("button", { name: "事项" })).toBeNull();
+      expect(within(frame).queryByTestId("assistant-lists-panel")).toBeNull();
+      expect(within(frame).queryByTestId("assistant-lists-queue-toggle")).toBeNull();
+      expect(within(frame).queryByTestId("assistant-lists-issues-toggle")).toBeNull();
     });
 
     await user.click(within(frame).getByRole("button", { name: "对话" }));
-    expect(await within(frame).findByTestId("bot-lists")).toBeInTheDocument();
+    expect(await within(frame).findByTestId("assistant-lists-panel")).toBeInTheDocument();
   });
 
   it("keeps the cards until the centered column hits its minimum", () => {
@@ -631,7 +614,10 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    const lists = await within(frame).findByTestId("bot-lists");
+    await user.click(
+      await within(frame).findByTestId("assistant-lists-issues-toggle"),
+    );
+    const lists = await within(frame).findByTestId("assistant-lists-panel");
     const row = within(lists).getByRole("button", { name: new RegExp(A11Y) });
     await user.hover(row);
     await user.click(within(row.parentElement as HTMLElement).getByRole("button", { name: "打开会话" }));
@@ -657,7 +643,10 @@ describe("ChatApp pending and issue lists", () => {
 
     const frame = await screen.findByTestId("assistant-frame");
     await user.click(within(frame).getByTestId("panel-toggle-btn"));
-    const lists = await within(frame).findByTestId("bot-lists");
+    await user.click(
+      await within(frame).findByTestId("assistant-lists-issues-toggle"),
+    );
+    const lists = await within(frame).findByTestId("assistant-lists-panel");
     const row = within(lists).getByRole("button", { name: new RegExp(A11Y) });
     await user.hover(row);
     await user.click(
@@ -708,7 +697,10 @@ describe("ChatApp pending and issue lists", () => {
 
     const frame = await screen.findByTestId("assistant-frame");
     await user.click(within(frame).getByTestId("panel-toggle-btn"));
-    const lists = await within(frame).findByTestId("bot-lists");
+    await user.click(
+      await within(frame).findByTestId("assistant-lists-issues-toggle"),
+    );
+    const lists = await within(frame).findByTestId("assistant-lists-panel");
     const row = within(lists).getByRole("button", { name: new RegExp(A11Y) });
     await user.hover(row);
     await user.click(
@@ -771,6 +763,9 @@ describe("ChatApp pending and issue lists", () => {
     const frame = await screen.findByTestId("assistant-frame");
     expect(within(frame).queryByTestId("desktop-panel-dock")).toBeNull();
 
+    await user.click(
+      await within(frame).findByTestId("assistant-lists-issues-toggle"),
+    );
     await user.dblClick(within(frame).getByRole("button", { name: new RegExp(A11Y) }));
     const dock = await within(frame).findByTestId("desktop-panel-dock");
     const tab = within(dock).getByRole("button", { name: A11Y });

@@ -1,12 +1,11 @@
 import type React from "react";
 import { AssistantPage } from "./AssistantPage";
+import { AssistantListsPanel } from "./AssistantListsPanel";
 import {
   BOT_MESSAGE_COLUMN_MAX,
   botListsColumnWidth,
   botListsWideForPanel,
   BotLists,
-  type BotListIssue,
-  type BotListQueueItem,
 } from "../desktop/BotLists";
 import { BotTabs } from "../desktop/BotTabs";
 import type { BotWorkspaceContextValue } from "../desktop/BotTabs";
@@ -158,13 +157,18 @@ export function AssistantFrame({
   const showWideCards =
     leftPanelWidth > 0 ? botListsWideForPanel(leftPanelWidth) : botListsWide;
   const onBotHome = workspace.active === "bot";
-  const showCards = onBotHome && showWideCards;
   const showBotLists =
     assistantVisible &&
     !dockFullscreen &&
     !(onBotHome && assistantView === "transcript");
+  // The assistant home keeps the queue/issues above the sender; only issue
+  // sessions still use the corner cards or title-bar tools.
+  const showComposerLists =
+    showBotLists && !shownIssueGroup && assistantView === "chat";
+  const showCornerLists = showBotLists && Boolean(shownIssueGroup);
+  const showCards = showCornerLists && onBotHome && showWideCards;
   const botColumnMax =
-    showCards && showBotLists && leftPanelWidth > 0
+    showCards && leftPanelWidth > 0
       ? Math.min(BOT_MESSAGE_COLUMN_MAX, Math.floor(botListsColumnWidth(leftPanelWidth)))
       : undefined;
   const progressUnread = botIssues.some((issue) => (issue.unreadCount ?? 0) > 0);
@@ -176,7 +180,7 @@ export function AssistantFrame({
       unread: issue.unreadCount ?? 0,
       ...(issue.latestUpdate ? { summary: issue.latestUpdate.summary, at: issue.latestUpdate.at } : {}),
     }));
-  const botLists = showBotLists ? (
+  const botLists = showCornerLists ? (
     <BotLists
       queue={botQueue}
       issues={botIssues}
@@ -194,6 +198,28 @@ export function AssistantFrame({
       onOpenDock={() => setAssistantDockOpen(true)}
       onToggleMenu={(next) => setBotMenu((current) => (current === next ? null : next))}
       onDismissMenu={() => setBotMenu(null)}
+    />
+  ) : null;
+
+  const composerLists = showComposerLists ? (
+    <AssistantListsPanel
+      queue={botQueue}
+      issues={botIssues}
+      progress={progressItems}
+      selected={workspace.panel}
+      onSelect={selectBotPanel}
+      onOpenIssue={(issueId) => {
+        workspace.openIssueSession(issueId);
+        workspace.selectPanel({ kind: "issue", issueId });
+        clearIssueUnreadRef.current(issueId);
+      }}
+      onOpenDock={() => setAssistantDockOpen(true)}
+      onOpenProgressIssue={(issueId) => {
+        selectBotPanel({ kind: "issue", issueId });
+        workspace.selectDock(DOCK_DETAIL_TAB);
+        setAssistantDockOpen(true);
+      }}
+      onMarkAllProgressRead={markAllProgressSeen}
     />
   ) : null;
 
@@ -317,6 +343,7 @@ export function AssistantFrame({
               onOpenUrl={handleOpenPreview}
               hideQueue={assistantVisible}
               inputRef={messageInputRef}
+              composerLead={composerLists}
               mentionIssues={(host?.issueGroups ?? []).map((group) => ({
                 id: group.issueId,
                 title: group.title,
@@ -324,13 +351,6 @@ export function AssistantFrame({
               onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
               emptyState={<AssistantWelcome />}
               viewSwitchHost={botSwitchHost}
-              progressItems={progressItems}
-              onOpenProgressIssue={(issueId) => {
-                selectBotPanel({ kind: "issue", issueId });
-                workspace.selectDock(DOCK_DETAIL_TAB);
-                setAssistantDockOpen(true);
-              }}
-              onMarkAllProgressRead={markAllProgressSeen}
             />
           )}
           {showCards ? botLists : null}

@@ -1050,40 +1050,6 @@ describe("classifyAssistantHref", () => {
   });
 });
 
-  it("shows unread progress and lets the user open or clear it", async () => {
-    const api = {
-      listAssistantMessages: vi
-        .fn()
-        .mockResolvedValue({ messages: [], hasMore: false }),
-    };
-    const onOpenProgressIssue = vi.fn();
-    const onMarkAllProgressRead = vi.fn();
-    render(
-      <AssistantPage
-        api={api as never}
-        progressItems={[
-          { issueId: "radii", title: "同页一致性", unread: 2 },
-          { issueId: "shell", title: "壳规范", unread: 1 },
-        ]}
-        onOpenProgressIssue={onOpenProgressIssue}
-        onMarkAllProgressRead={onMarkAllProgressRead}
-      />,
-    );
-
-    const catchup = screen.getByTestId("assistant-catchup");
-    expect(catchup.querySelector(".assistant-catchup-inner")).not.toBeNull();
-    expect(
-      within(catchup.querySelector(".assistant-catchup-inner") as HTMLElement).getByText(
-        "全部已读",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/有 2 件事有新进展/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("同页一致性"));
-    expect(onOpenProgressIssue).toHaveBeenCalledWith("radii");
-    fireEvent.click(screen.getByText("全部已读"));
-    expect(onMarkAllProgressRead).toHaveBeenCalledTimes(1);
-  });
-
   it("groups a multi-issue assistant turn into one receipt", async () => {
     const api = {
       listAssistantMessages: vi.fn().mockResolvedValue({
