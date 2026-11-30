@@ -54,9 +54,20 @@
 }
 
 .assistant-capsule-spinner {
-  font-size: 12px;
-  line-height: 1;
-  color: var(--text-tertiary);
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  border: 1.5px solid var(--border-subtle);
+  border-top-color: var(--accent-text);
+  border-radius: 999px;
+  animation: assistant-capsule-spin 700ms linear infinite;
+}
+
+@keyframes assistant-capsule-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .assistant-panels-popover {
@@ -204,6 +215,9 @@
   .assistant-capsule,
   .assistant-panels-popover {
     transition: none;
+    animation: none;
+  }
+  .assistant-capsule-spinner {
     animation: none;
   }
 }

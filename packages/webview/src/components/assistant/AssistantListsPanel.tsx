@@ -106,8 +106,8 @@ export function AssistantListsPanel({
       data-testid={`assistant-lists-${key}-toggle`}
     >
       {busy ? (
-        <i
-          className="codicon codicon-loading codicon-modifier-spin assistant-capsule-spinner"
+        <span
+          className="assistant-capsule-spinner"
           aria-hidden="true"
           data-testid={`assistant-lists-${key}-busy`}
         />

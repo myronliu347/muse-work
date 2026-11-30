@@ -396,6 +396,21 @@ function loadDigest(outDir: string, source: string, stat: fs.Stats): Buffer {
 }
 
 /** Next whole-line window of the digest, at most `maxBytes`. */
+/** Last "## <ISO timestamp> · 角色" boundary inside the window, as a byte offset. */
+function lastMessageBoundary(digest: Buffer, from: number, end: number): number {
+  const marker = Buffer.from("\n## ");
+  let pos = digest.lastIndexOf(marker, end - 1);
+  while (pos >= from) {
+    const at = pos + marker.length;
+    const head = digest.subarray(at, Math.min(at + 5, digest.length)).toString("utf-8");
+    if (/^\d{4}-/.test(head)) return pos + 1;
+    if (pos <= from) break;
+    pos = digest.lastIndexOf(marker, pos - 1);
+  }
+  return -1;
+}
+
+/** Next whole-message window of the digest, at most `maxBytes`. */
 function sliceDigest(
   digest: Buffer,
   start: number,
@@ -409,8 +424,16 @@ function sliceDigest(
   }
   let end = Math.min(digest.length, from + maxBytes);
   if (end < digest.length) {
-    const newline = digest.lastIndexOf(0x0a, end - 1);
-    if (newline >= from) end = newline + 1;
+    // End on a message boundary so the next chunk starts with a header
+    // instead of half a message; a single oversized message falls back to a
+    // line boundary.
+    const boundary = lastMessageBoundary(digest, from, end);
+    if (boundary > from) {
+      end = boundary;
+    } else {
+      const newline = digest.lastIndexOf(0x0a, end - 1);
+      if (newline >= from) end = newline + 1;
+    }
   }
   if (end <= from) return undefined;
   const text = digest.subarray(from, end).toString("utf-8");

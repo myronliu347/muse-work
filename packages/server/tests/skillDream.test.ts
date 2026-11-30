@@ -406,6 +406,10 @@ describe("skillDream digests", () => {
       cursors = exported.cursors;
     }
     const joined = seen.join("\n");
+    // Every chunk after the first starts on a message header, never mid-message.
+    seen.slice(1).forEach((slice) => {
+      expect(slice.startsWith("## ")).toBe(true);
+    });
     for (let i = 0; i < 120; i += 1) {
       expect(joined).toContain(`MESSAGE-${i} `);
     }
