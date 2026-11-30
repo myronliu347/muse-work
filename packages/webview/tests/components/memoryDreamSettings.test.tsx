@@ -148,8 +148,11 @@ describe("MemoryDreamSettings", () => {
     expect(screen.getByTestId("memory-dream-model")).toBeTruthy();
     expect(screen.getByRole("button", { name: "立即整理" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "处理规则/技能 2" }),
+      screen.getByRole("button", { name: "查看草稿" }),
     ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /处理规则\/技能/ }),
+    ).toBeNull();
   });
 
   it("clears the learning cursor after two confirmations", async () => {
@@ -229,7 +232,9 @@ describe("MemoryDreamSettings", () => {
   });
 
   it("adopts a finished draft after confirmation", async () => {
-    const api = mockApi(state());
+    const ready = state();
+    ready.runs[0] = { ...ready.runs[0], learning: { rules: 0, skills: 0 } };
+    const api = mockApi(ready);
     renderPanel(api);
     await screen.findByRole("button", { name: "确认替换" });
     await userEvent.click(screen.getByRole("button", { name: "确认替换" }));
@@ -240,7 +245,9 @@ describe("MemoryDreamSettings", () => {
   });
 
   it("does not adopt when the confirmation is declined", async () => {
-    const api = mockApi(state());
+    const ready = state();
+    ready.runs[0] = { ...ready.runs[0], learning: { rules: 0, skills: 0 } };
+    const api = mockApi(ready);
     renderPanel(api);
     await screen.findByRole("button", { name: "确认替换" });
     await userEvent.click(screen.getByRole("button", { name: "确认替换" }));
@@ -265,6 +272,61 @@ describe("MemoryDreamSettings", () => {
     expect(screen.queryByTestId("memory-draft-drawer")).toBeNull();
   });
 
+  it("requires pending rules/skills to be handled before replacing memory", async () => {
+    const api = mockApi(state());
+    renderPanel(api);
+    expect(
+      await screen.findByRole("button", { name: "确认替换" }),
+    ).toBeDisabled();
+  });
+
+  it("does not offer rule/skill actions for a discarded draft", async () => {
+    const discarded = state();
+    discarded.runs[0] = { ...discarded.runs[0], discardedAt: Date.now() };
+    const report = await (mockApi(discarded).getMemoryDreamReport as ReturnType<typeof vi.fn>)();
+    (report as { rules: unknown[] }).rules = [
+      {
+        name: "report-timing",
+        description: "只在需要拍板时主动发消息。",
+        text: "只有失败、卡住或需要用户拍板时才主动发消息。",
+        evidence: [{ day: "2026-11-20" }],
+        confidence: 0.8,
+        occurrenceDays: 2,
+        exists: false,
+        adopted: false,
+        lint: { ok: true, issues: [] },
+      },
+    ];
+    (report as { counts: { rules: number } }).counts.rules = 1;
+    const api = mockApi(discarded);
+    (api.getMemoryDreamReport as ReturnType<typeof vi.fn>).mockResolvedValue(report);
+    renderPanel(api);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "查看草稿" }),
+    );
+    const drawer = await screen.findByTestId("memory-draft-drawer");
+    expect(within(drawer).getAllByText("已丢弃").length).toBeGreaterThan(0);
+    await userEvent.click(
+      within(drawer).getByRole("tab", { name: "规则 1" }),
+    );
+    expect(within(drawer).queryByRole("button", { name: "采纳" })).toBeNull();
+    expect(within(drawer).queryByRole("button", { name: "忽略" })).toBeNull();
+  });
+
+  it("switches tabs without moving the tab bar", async () => {
+    const api = mockApi(state());
+    renderPanel(api);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "查看草稿" }),
+    );
+    const drawer = await screen.findByTestId("memory-draft-drawer");
+    await userEvent.click(
+      within(drawer).getByRole("tab", { name: "修改 1" }),
+    );
+    expect(within(drawer).getAllByText("MEMORY.md").length).toBeGreaterThan(0);
+  });
+
   it("shows the draft diff and report before confirming", async () => {
     const api = mockApi(state());
     renderPanel(api);
@@ -275,11 +337,11 @@ describe("MemoryDreamSettings", () => {
     );
     await screen.findByText("新增 1");
     expect(screen.getByText(/合并后的复核规则/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "查看详细报告" }));
-    await screen.findByText(/记忆整理报告/);
-    expect(
-      screen.getByRole("button", { name: "收起详细报告" }),
-    ).toBeTruthy();
+    const drawer = screen.getByTestId("memory-draft-drawer");
+    await userEvent.click(
+      within(drawer).getByRole("tab", { name: "详细报告" }),
+    );
+    expect(await screen.findByText(/记忆整理报告/)).toBeTruthy();
   });
 
   it("adopts an assistant skill draft after confirmation", async () => {
@@ -303,6 +365,10 @@ describe("MemoryDreamSettings", () => {
     renderPanel(api);
     await screen.findByRole("button", { name: "查看草稿" });
     await userEvent.click(screen.getByRole("button", { name: "查看草稿" }));
+    const skillDrawer = await screen.findByTestId("memory-draft-drawer");
+    await userEvent.click(
+      within(skillDrawer).getByRole("tab", { name: "技能 1" }),
+    );
     await screen.findByText("progress-review");
     await userEvent.click(screen.getByRole("button", { name: "采纳" }));
     await confirmDialog();
@@ -334,6 +400,10 @@ describe("MemoryDreamSettings", () => {
     renderPanel(api);
     await screen.findByRole("button", { name: "查看草稿" });
     await userEvent.click(screen.getByRole("button", { name: "查看草稿" }));
+    const ruleDrawer = await screen.findByTestId("memory-draft-drawer");
+    await userEvent.click(
+      within(ruleDrawer).getByRole("tab", { name: "规则 1" }),
+    );
     await screen.findByText("report-timing");
     await userEvent.click(screen.getByRole("button", { name: "采纳" }));
     await confirmDialog();
@@ -380,6 +450,10 @@ describe("MemoryDreamSettings", () => {
     renderPanel(api);
     await screen.findByRole("button", { name: "查看草稿" });
     await userEvent.click(screen.getByRole("button", { name: "查看草稿" }));
+    const allDrawer = await screen.findByTestId("memory-draft-drawer");
+    await userEvent.click(
+      within(allDrawer).getByRole("tab", { name: "规则 1" }),
+    );
     await screen.findByRole("button", { name: "采纳全部安全项" });
     await userEvent.click(screen.getByRole("button", { name: "采纳全部安全项" }));
     await confirmDialog();
@@ -415,6 +489,10 @@ describe("MemoryDreamSettings", () => {
     renderPanel(api);
     await screen.findByRole("button", { name: "查看草稿" });
     await userEvent.click(screen.getByRole("button", { name: "查看草稿" }));
+    const skillDrawer = await screen.findByTestId("memory-draft-drawer");
+    await userEvent.click(
+      within(skillDrawer).getByRole("tab", { name: "技能 1" }),
+    );
     await screen.findByText("progress-review");
     await userEvent.click(screen.getByRole("button", { name: "忽略" }));
     await confirmDialog();
@@ -442,6 +520,7 @@ describe("MemoryDreamSettings", () => {
         indexLines: 139,
       },
     };
+    failed.runs[0].learning = { rules: 0, skills: 0 };
     const api = mockApi(failed);
     renderPanel(api);
     await screen.findByText(/草稿校验：孤儿 213/);

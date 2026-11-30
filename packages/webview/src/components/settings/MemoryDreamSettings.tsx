@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { marked } from "marked";
+import DOMPurify from "dompurify";
 import { Badge, Button, Progress, Select, Switch } from "@radix-ui/themes";
 import {
   MuseApiClient,
@@ -11,6 +13,7 @@ import {
   type MemoryFileMeta,
 } from "../../muse/apiClient";
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
+import { MarkdownView } from "../message/MarkdownView";
 import { MuseModelSelect } from "../shared/MuseModelSelect";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import { bodyPortal } from "../../utils/bodyPortal";
@@ -155,42 +158,6 @@ function ChangedRow({
   );
 }
 
-function FileGroup({
-  title,
-  tone,
-  count,
-  children,
-}: {
-  title: string;
-  tone: "add" | "change" | "remove";
-  count: number;
-  children: React.ReactNode;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  if (count === 0) return null;
-  return (
-    <div className="md-group">
-      <div className="md-group-head">
-        <span className={`md-group-dot is-${tone}`} />
-        <span className="md-group-title">{title}</span>
-        <span className="md-group-count">{count}</span>
-        {count > 6 ? (
-          <button
-            type="button"
-            className="md-link-btn"
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? "收起" : `展开全部 ${count}`}
-          </button>
-        ) : null}
-      </div>
-      <div className="md-group-body">
-        {expanded ? children : React.Children.toArray(children).slice(0, 6)}
-      </div>
-    </div>
-  );
-}
-
 function isFirstOccurrence(item: {
   explicit?: boolean;
   occurrenceDays?: number;
@@ -201,11 +168,13 @@ function isFirstOccurrence(item: {
 function SkillRow({
   skill,
   busy,
+  readOnly = false,
   onAdopt,
   onReject,
 }: {
   skill: MemoryDreamSkillView;
   busy: boolean;
+  readOnly?: boolean;
   onAdopt: () => void;
   onReject: () => void;
 }) {
@@ -225,22 +194,30 @@ function SkillRow({
         <span className="md-skill-confidence">
           置信度 {Math.round(skill.confidence * 100)}%
         </span>
-        <Button
-          size="1"
-          disabled={busy || skill.adopted || !skill.lint.ok}
-          onClick={onAdopt}
-        >
-          {skill.adopted ? "已采纳" : "采纳"}
-        </Button>
-        <Button
-          size="1"
-          variant="ghost"
-          color="gray"
-          disabled={busy || skill.adopted}
-          onClick={onReject}
-        >
-          忽略
-        </Button>
+        {readOnly ? (
+          <Badge size="1" variant="soft" color="gray">
+            已丢弃
+          </Badge>
+        ) : (
+          <>
+            <Button
+              size="1"
+              disabled={busy || skill.adopted || !skill.lint.ok}
+              onClick={onAdopt}
+            >
+              {skill.adopted ? "已采纳" : "采纳"}
+            </Button>
+            <Button
+              size="1"
+              variant="ghost"
+              color="gray"
+              disabled={busy || skill.adopted}
+              onClick={onReject}
+            >
+              忽略
+            </Button>
+          </>
+        )}
       </div>
       <div className="md-skill-desc">{skill.description}</div>
       <div className="md-skill-meta">
@@ -269,11 +246,13 @@ function SkillRow({
 function RuleRow({
   rule,
   busy,
+  readOnly = false,
   onAdopt,
   onReject,
 }: {
   rule: MemoryDreamRuleView;
   busy: boolean;
+  readOnly?: boolean;
   onAdopt: () => void;
   onReject: () => void;
 }) {
@@ -296,22 +275,30 @@ function RuleRow({
         <span className="md-skill-confidence">
           置信度 {Math.round(rule.confidence * 100)}%
         </span>
-        <Button
-          size="1"
-          disabled={busy || rule.adopted || !rule.lint.ok}
-          onClick={onAdopt}
-        >
-          {rule.adopted ? "已采纳" : "采纳"}
-        </Button>
-        <Button
-          size="1"
-          variant="ghost"
-          color="gray"
-          disabled={busy || rule.adopted}
-          onClick={onReject}
-        >
-          忽略
-        </Button>
+        {readOnly ? (
+          <Badge size="1" variant="soft" color="gray">
+            已丢弃
+          </Badge>
+        ) : (
+          <>
+            <Button
+              size="1"
+              disabled={busy || rule.adopted || !rule.lint.ok}
+              onClick={onAdopt}
+            >
+              {rule.adopted ? "已采纳" : "采纳"}
+            </Button>
+            <Button
+              size="1"
+              variant="ghost"
+              color="gray"
+              disabled={busy || rule.adopted}
+              onClick={onReject}
+            >
+              忽略
+            </Button>
+          </>
+        )}
       </div>
       <div className="md-skill-desc">{rule.text}</div>
       <div className="md-skill-meta">
@@ -332,9 +319,7 @@ function RuleRow({
 
 function DraftReview({
   data,
-  open,
-  onToggleReport,
-  reportOpen,
+  readOnly = false,
   onAdoptSkill,
   onAdoptRule,
   onRejectSkill,
@@ -345,9 +330,7 @@ function DraftReview({
   busyReject,
 }: {
   data: MemoryDreamReport;
-  open: boolean;
-  onToggleReport: () => void;
-  reportOpen: boolean;
+  readOnly?: boolean;
   onAdoptSkill: (name: string) => void;
   onAdoptRule: (name: string) => void;
   onRejectSkill: (name: string) => void;
@@ -359,144 +342,167 @@ function DraftReview({
 }) {
   const skills = data.skills ?? [];
   const rules = data.rules ?? [];
-  const reportRef = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    if (!reportOpen) return;
-    reportRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [reportOpen]);
+  type DraftTab = "added" | "changed" | "removed" | "rules" | "skills" | "report";
+  const tabs: Array<{ key: DraftTab; label: string; count?: number }> = [
+    { key: "added", label: "新增", count: data.counts.added },
+    { key: "changed", label: "修改", count: data.counts.changed },
+    { key: "removed", label: "移除", count: data.counts.removed },
+    { key: "rules", label: "规则", count: rules.length },
+    { key: "skills", label: "技能", count: skills.length },
+    { key: "report", label: "详细报告" },
+  ];
+  const [tab, setTab] = useState<DraftTab>(() => {
+    if (data.counts.added > 0) return "added";
+    if (data.counts.changed > 0) return "changed";
+    if (data.counts.removed > 0) return "removed";
+    if (rules.length > 0) return "rules";
+    if (skills.length > 0) return "skills";
+    return "report";
+  });
+  const reportHtml = useMemo(
+    () =>
+      DOMPurify.sanitize(
+        marked.parse(data.report || "（没有报告）", {
+          gfm: true,
+          breaks: true,
+        }) as string,
+      ),
+    [data.report],
+  );
+  const canAdoptAll =
+    !readOnly &&
+    (rules.some(
+      (rule) => rule.lint.ok && !rule.adopted && !isFirstOccurrence(rule),
+    ) ||
+      skills.some(
+        (skill) =>
+          skill.lint.ok && !skill.adopted && !isFirstOccurrence(skill),
+      ));
+  const adoptAllButton = canAdoptAll ? (
+    <button
+      type="button"
+      className="md-link-btn md-review-adopt-all"
+      onClick={onAdoptAllSafe}
+    >
+      采纳全部安全项
+    </button>
+  ) : null;
+  const lintWarning =
+    data.draftLint && !data.draftLint.ok ? (
+      <p className="md-run-lint">
+        草稿仍有 {data.draftLint.orphans} 个文件未进索引、
+        {data.draftLint.overCap} 个超过 4 KB
+        {data.liveLint
+          ? `（现有记忆 ${data.liveLint.orphans} / ${data.liveLint.overCap}）`
+          : ""}
+        。校验未过不等于不能用；替换前会备份，可回滚。
+      </p>
+    ) : null;
 
   return (
     <div className="md-review">
-      <div className="md-review-summary">
-        <span className="md-chip is-add">新增 {data.counts.added}</span>
-        <span className="md-chip is-change">修改 {data.counts.changed}</span>
-        <span className="md-chip is-remove">移除 {data.counts.removed}</span>
-        {data.counts.conflicts > 0 ? (
-          <span className="md-chip is-conflict">
-            冲突 {data.counts.conflicts}
-          </span>
-        ) : null}
-        <span className="md-chip is-change">规则 {rules.length}</span>
-        <span className="md-chip is-add">技能 {skills.length}</span>
-        <span className="md-chip">会话 {data.transcripts ?? 0}</span>
-        {rules.some(
-          (rule) => rule.lint.ok && !rule.adopted && !isFirstOccurrence(rule),
-        ) ||
-        skills.some(
-          (skill) => skill.lint.ok && !skill.adopted && !isFirstOccurrence(skill),
-        ) ? (
+      <div className="md-draft-tabs" role="tablist" aria-label="草稿内容">
+        {tabs.map((item) => (
           <button
+            key={item.key}
             type="button"
-            className="md-link-btn md-review-adopt-all"
-            onClick={onAdoptAllSafe}
+            role="tab"
+            aria-selected={tab === item.key}
+            className={
+              tab === item.key ? "md-draft-tab is-active" : "md-draft-tab"
+            }
+            onClick={() => setTab(item.key)}
           >
-            采纳全部安全项
+            {item.label}
+            {item.count !== undefined ? ` ${item.count}` : ""}
           </button>
-        ) : null}
-        {typeof data.durationMs === "number" ? (
-          <span className="md-review-duration">
-            耗时 {formatDuration(data.durationMs)}
-          </span>
-        ) : null}
-        <button
-          type="button"
-          className="md-link-btn md-review-report-toggle"
-          onClick={onToggleReport}
-        >
-          {reportOpen ? "收起详细报告" : "查看详细报告"}
-        </button>
+        ))}
       </div>
+      <div className="md-draft-tab-content" role="tabpanel">
+        {lintWarning}
 
-      {reportOpen ? (
-        <pre ref={reportRef} className="md-report-text">
-          {data.report || "（没有报告）"}
-        </pre>
-      ) : null}
-
-      {data.draftLint && !data.draftLint.ok ? (
-        <p className="md-run-lint">
-          草稿仍有 {data.draftLint.orphans} 个文件未进索引、
-          {data.draftLint.overCap} 个超过 4 KB
-          {data.liveLint
-            ? `（现有记忆 ${data.liveLint.orphans} / ${data.liveLint.overCap}）`
-            : ""}
-          。校验未过不等于不能用；替换前会备份，可回滚。
-        </p>
-      ) : null}
-
-      {open ? (
-        <>
-          <FileGroup title="新增记忆" tone="add" count={data.counts.added}>
-            {data.added.map((meta) => (
-              <MetaRow key={meta.file} meta={meta} />
-            ))}
-          </FileGroup>
-          <FileGroup title="修改记忆" tone="change" count={data.counts.changed}>
-            {data.changed.map((meta) => (
-              <ChangedRow key={meta.file} meta={meta} />
-            ))}
-          </FileGroup>
-          <FileGroup title="移除记忆" tone="remove" count={data.counts.removed}>
-            {data.removed.map((meta) => (
-              <MetaRow key={meta.file} meta={meta} />
-            ))}
-          </FileGroup>
-          {data.counts.added + data.counts.changed + data.counts.removed ===
-          0 ? (
-            <p className="md-empty">这次草稿和当前记忆没有文件级差异。</p>
-          ) : null}
-
-          {rules.length === 0 && skills.length === 0 ? (
-            <p className="md-empty">
-              {data.transcripts === 0
-                ? "这次没有新的助手会话记录，所以没有规则/技能候选。先到助手（小盏）页对话一次，再重新整理。"
-                : "这次没有规则或技能草稿。旧版本生成的整理不会补生成；重启应用后重新整理一次。"}
-            </p>
-          ) : null}
-
-          {rules.length > 0 ? (
-            <div className="md-group">
-              <div className="md-group-head">
-                <span className="md-group-dot is-change" />
-                <span className="md-group-title">助手规则</span>
-                <span className="md-group-count">{rules.length}</span>
-              </div>
-              <div className="md-group-body">
-                {rules.map((rule) => (
-                  <RuleRow
-                    key={rule.name}
-                    rule={rule}
-                    busy={busyRule === rule.name || busyReject === rule.name}
-                    onAdopt={() => onAdoptRule(rule.name)}
-                    onReject={() => onRejectRule(rule.name)}
-                  />
-                ))}
-              </div>
+        {tab === "added" ? (
+          data.added.length > 0 ? (
+            <div className="md-tab-list">
+              {data.added.map((meta) => (
+                <MetaRow key={meta.file} meta={meta} />
+              ))}
             </div>
-          ) : null}
+          ) : (
+            <p className="md-empty">没有新增记忆。</p>
+          )
+        ) : null}
 
-          {skills.length > 0 ? (
-            <div className="md-group">
-              <div className="md-group-head">
-                <span className="md-group-dot is-add" />
-                <span className="md-group-title">助手技能</span>
-                <span className="md-group-count">{skills.length}</span>
-              </div>
-              <div className="md-group-body">
-                {skills.map((skill) => (
-                  <SkillRow
-                    key={skill.name}
-                    skill={skill}
-                    busy={busySkill === skill.name || busyReject === skill.name}
-                    onAdopt={() => onAdoptSkill(skill.name)}
-                    onReject={() => onRejectSkill(skill.name)}
-                  />
-                ))}
-              </div>
+        {tab === "changed" ? (
+          data.changed.length > 0 ? (
+            <div className="md-tab-list">
+              {data.changed.map((meta) => (
+                <ChangedRow key={meta.file} meta={meta} />
+              ))}
             </div>
-          ) : null}
-        </>
-      ) : null}
+          ) : (
+            <p className="md-empty">没有修改记忆。</p>
+          )
+        ) : null}
+
+        {tab === "removed" ? (
+          data.removed.length > 0 ? (
+            <div className="md-tab-list">
+              {data.removed.map((meta) => (
+                <MetaRow key={meta.file} meta={meta} />
+              ))}
+            </div>
+          ) : (
+            <p className="md-empty">没有移除记忆。</p>
+          )
+        ) : null}
+
+        {tab === "rules" ? (
+          rules.length > 0 ? (
+            <div className="md-tab-list">
+              {adoptAllButton}
+              {rules.map((rule) => (
+                <RuleRow
+                  key={rule.name}
+                  rule={rule}
+                  readOnly={readOnly}
+                  busy={busyRule === rule.name || busyReject === rule.name}
+                  onAdopt={() => onAdoptRule(rule.name)}
+                  onReject={() => onRejectRule(rule.name)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="md-empty">这次没有规则草稿。</p>
+          )
+        ) : null}
+
+        {tab === "skills" ? (
+          skills.length > 0 ? (
+            <div className="md-tab-list">
+              {adoptAllButton}
+              {skills.map((skill) => (
+                <SkillRow
+                  key={skill.name}
+                  skill={skill}
+                  readOnly={readOnly}
+                  busy={busySkill === skill.name || busyReject === skill.name}
+                  onAdopt={() => onAdoptSkill(skill.name)}
+                  onReject={() => onRejectSkill(skill.name)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="md-empty">这次没有技能草稿。</p>
+          )
+        ) : null}
+
+        {tab === "report" ? (
+          <div className="md-report-markdown">
+            <MarkdownView className="md-report-body" html={reportHtml} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -527,7 +533,6 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
   const [report, setReport] = useState<
     { runId: string; data: MemoryDreamReport } | null
   >(null);
-  const [reportOpen, setReportOpen] = useState(false);
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
   const [showAllRuns, setShowAllRuns] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -652,7 +657,6 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
 
   const openDraft = async (run: MemoryDreamRunView) => {
     setExpandedRun(run.id);
-    setReportOpen(false);
     if (report?.runId === run.id) return;
     setBusy(`draft:${run.id}`);
     try {
@@ -668,7 +672,6 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
 
   const closeDraft = () => {
     setExpandedRun(null);
-    setReportOpen(false);
   };
 
   useEffect(() => {
@@ -1240,15 +1243,6 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                         继续整理
                       </Button>
                     ) : null}
-                    {run.draftReady && learningTotal > 0 ? (
-                      <Button
-                        size="1"
-                        color="amber"
-                        onClick={() => void openDraft(run)}
-                      >
-                        处理规则/技能 {learningTotal}
-                      </Button>
-                    ) : null}
                     {run.draftReady ? (
                       <Button
                         size="1"
@@ -1262,8 +1256,12 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                       <>
                         <Button
                           size="1"
-                          title="只替换记忆；规则和技能需要在草稿里单独采纳"
-                          disabled={busy === run.id}
+                          title={
+                            learningTotal > 0
+                              ? "还有规则/技能待处理，先在草稿里处理完再替换记忆"
+                              : "只替换记忆；规则和技能需要在草稿里单独采纳"
+                          }
+                          disabled={busy === run.id || learningTotal > 0}
                           onClick={() => void adopt(run)}
                         >
                           {run.status === "failed" ? "仍然替换" : "确认替换"}
@@ -1354,8 +1352,17 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                 <div className="md-draft-drawer-head">
                   <div className="md-draft-drawer-title">
                     <span>草稿</span>
+                    {expandedRunView.discardedAt ? (
+                      <Badge size="1" variant="soft" color="gray">
+                        已丢弃
+                      </Badge>
+                    ) : null}
                     <span className="md-draft-drawer-when">
                       {formatWhen(expandedRunView.startedAt)}
+                      {report?.runId === expandedRun &&
+                      typeof report.data.durationMs === "number"
+                        ? ` · 耗时 ${formatDuration(report.data.durationMs)}`
+                        : ""}
                     </span>
                   </div>
                   <Button size="1" variant="soft" onClick={closeDraft}>
@@ -1366,9 +1373,7 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                   {report?.runId === expandedRun ? (
                     <DraftReview
                       data={report.data}
-                      open
-                      reportOpen={reportOpen}
-                      onToggleReport={() => setReportOpen((value) => !value)}
+                      readOnly={Boolean(expandedRunView.discardedAt)}
                       onAdoptSkill={(name) =>
                         void adoptSkill(expandedRun, name)
                       }

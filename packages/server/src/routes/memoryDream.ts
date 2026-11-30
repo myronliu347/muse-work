@@ -199,6 +199,18 @@ memoryDreamRoutes.get("/memory-dream/targets/:id/runs", (c) => {
 
 memoryDreamRoutes.post("/memory-dream/runs/:id/adopt", async (c) => {
   const ctx = c.get("ctx");
+  const run = ctx.memoryDreamStore.getRun(c.req.param("id"));
+  if (!run) return c.json({ error: "run not found" }, 404);
+  if (run.discardedAt) {
+    return c.json({ error: "草稿已丢弃，不能再替换记忆" }, 409);
+  }
+  const learning = countLearningDrafts(run.draftDir);
+  if (learning.rules + learning.skills > 0) {
+    return c.json(
+      { error: "还有规则/技能待处理，先在草稿里处理完再替换记忆" },
+      409,
+    );
+  }
   const body = (await c.req.json().catch(() => ({}))) as {
     allowWarnings?: unknown;
   };
@@ -409,6 +421,9 @@ memoryDreamRoutes.post(
     const ctx = c.get("ctx");
     const run = ctx.memoryDreamStore.getRun(c.req.param("id"));
     if (!run) return c.json({ error: "run not found" }, 404);
+    if (run.discardedAt) {
+      return c.json({ error: "草稿已丢弃，不能再采纳技能" }, 409);
+    }
     if (!run.draftDir) return c.json({ error: "run has no draft" }, 404);
     const target = ctx.memoryDreamStore.getTarget(run.targetId);
     if (!target || target.kind !== "assistant") {
@@ -439,6 +454,9 @@ memoryDreamRoutes.post(
     const ctx = c.get("ctx");
     const run = ctx.memoryDreamStore.getRun(c.req.param("id"));
     if (!run) return c.json({ error: "run not found" }, 404);
+    if (run.discardedAt) {
+      return c.json({ error: "草稿已丢弃，不能再采纳规则" }, 409);
+    }
     if (!run.draftDir) return c.json({ error: "run has no draft" }, 404);
     const target = ctx.memoryDreamStore.getTarget(run.targetId);
     if (!target || target.kind !== "assistant") {
@@ -506,6 +524,9 @@ memoryDreamRoutes.post("/memory-dream/runs/:id/reject", async (c) => {
   }
   const run = ctx.memoryDreamStore.getRun(c.req.param("id"));
   if (!run) return c.json({ error: "run not found" }, 404);
+  if (run.discardedAt) {
+    return c.json({ error: "草稿已丢弃" }, 409);
+  }
   if (!run.draftDir) return c.json({ error: "run has no draft" }, 404);
   const target = ctx.memoryDreamStore.getTarget(run.targetId);
   if (!target || target.kind !== "assistant") {
