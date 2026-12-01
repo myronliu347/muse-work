@@ -73,6 +73,12 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("`RecordProgress` 写的是 Issue 详情的时间线");
     expect(first.systemPrompt).toContain("完全做完再告诉我");
     expect(first.systemPrompt).toContain("这轮不用告诉用户");
+    // Silent turns (issue/automation) are allowed, but a closing paragraph is a
+    // message: anything written for the user must go through SendMessage.
+    expect(first.systemPrompt).toContain("收尾时正文就别留话");
+    expect(first.systemPrompt).toContain("留了，就是要说，那就发出去");
+    expect(first.systemPrompt).toContain("收尾前自检");
+    expect(first.systemPrompt).toContain("正文也留空");
     expect(first.tools).not.toContain("Agent");
     expect(first.systemPrompt).toContain("数字写在这一两句里");
     expect(first.systemPrompt).toContain("给人看的方案和报告要带流程图，不然看不懂");

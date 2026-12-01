@@ -211,7 +211,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
     ),
     tool(
       "UpdateIssue",
-      "修改已有 Issue 的标题、描述、优先级、分类或交代。只改传入的字段。分类不改变怎么开工。已关闭的不能改。settle 为 true 时只撕掉还没转达的纸条。",
+      "修改已有 Issue 的标题、描述、优先级、分类或交代。只改传入的字段。分类不改变怎么开工。已关闭的不能改。settle 为 true 时只撕掉还没转达的纸条，不通知用户。",
       {
         type: "object",
         properties: {
@@ -234,7 +234,8 @@ export function createIssueTools(deps: AssistantToolDeps) {
           },
           settle: {
             type: "boolean",
-            description: "不用把结果告诉用户时传 true，只撕掉还没转达的纸条。",
+            description:
+              "不用把结果告诉用户时传 true，只撕掉还没转达的纸条，不通知用户；这轮不出声，正文也留空。",
           },
         },
         required: ["issueId"],
@@ -414,7 +415,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
     ),
     tool(
       "MessageIssue",
-      "往 Issue 打开时创建的会话发送一条用户消息。已关闭的不能发。会话正在跑时，消息会在当前这一步结束后进入同一轮，不中断正在进行的请求或工具，返回 joinedTurn。",
+      "往 Issue 打开时创建的会话发送一条用户消息；这条只给那个会话，用户看不到，要告诉用户另调 `SendMessage`。已关闭的不能发。会话正在跑时，消息会在当前这一步结束后进入同一轮，不中断正在进行的请求或工具，返回 joinedTurn。",
       {
         type: "object",
         properties: {
