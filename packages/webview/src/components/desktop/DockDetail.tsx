@@ -482,7 +482,8 @@ function IssueRail({
   loadingMore?: boolean;
   hasMore?: boolean;
 }) {
-  const [closedOpen, setClosedOpen] = useState(false);
+  // 归档默认展开：进事项详情的常见目的是回看刚做完的那几条，收起是一次显式动作。
+  const [closedOpen, setClosedOpen] = useState(true);
   const [showCancelled, setShowCancelled] = useState(false);
   const innerRef = useRef<HTMLDivElement>(null);
   const collapsed = mode === "column" && !open;

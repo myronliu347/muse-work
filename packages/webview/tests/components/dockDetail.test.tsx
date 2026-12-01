@@ -498,11 +498,14 @@ describe("dock detail tab", () => {
     expect(
       within(rail).getByTestId("dock-detail-rail-closed-toggle"),
     ).toHaveTextContent("已完成");
-    expect(screen.queryByTestId("dock-detail-rail-closed-rows")).toBeNull();
-
-    await user.click(within(rail).getByTestId("dock-detail-rail-closed-toggle"));
+    // The archive opens by default; folding it is an explicit click.
     expect(screen.getByTestId("dock-detail-rail-closed-rows")).toBeInTheDocument();
     expect(within(rail).getByText("今天")).toBeInTheDocument();
+
+    await user.click(within(rail).getByTestId("dock-detail-rail-closed-toggle"));
+    expect(screen.queryByTestId("dock-detail-rail-closed-rows")).toBeNull();
+    await user.click(within(rail).getByTestId("dock-detail-rail-closed-toggle"));
+    expect(screen.getByTestId("dock-detail-rail-closed-rows")).toBeInTheDocument();
     await user.click(
       within(rail).getByRole("button", { name: /分页格式统一/ }),
     );
@@ -588,7 +591,7 @@ describe("dock detail tab", () => {
       restore();
     }
 
-    await user.click(screen.getByTestId("dock-detail-rail-closed-toggle"));
+    expect(screen.getByTestId("dock-detail-rail-closed-rows")).toBeInTheDocument();
     await user.click(screen.getByTestId("dock-detail-rail-load-more"));
     expect(onLoadClosedIssues).toHaveBeenCalledWith(20, 20);
     expect(await screen.findByText("更早完成的事项")).toBeInTheDocument();
@@ -640,7 +643,7 @@ describe("dock detail tab", () => {
       restore();
     }
 
-    await user.click(screen.getByTestId("dock-detail-rail-closed-toggle"));
+    expect(screen.getByTestId("dock-detail-rail-closed-rows")).toBeInTheDocument();
     expect(screen.queryByTestId("dock-detail-rail-cancelled")).toBeNull();
     expect(screen.queryByText("已放弃的方案")).toBeNull();
 
@@ -949,7 +952,6 @@ describe("assistant dock detail", () => {
     const dock = await ensureAssistantDock(frame, user);
     await user.click(within(dock).getByTestId("dock-detail-issues-toggle"));
     const rail = within(dock).getByTestId("dock-detail-rail");
-    await user.click(within(rail).getByTestId("dock-detail-rail-closed-toggle"));
     await user.click(
       within(rail).getByRole("button", { name: /页脚间距统一/ }),
     );
