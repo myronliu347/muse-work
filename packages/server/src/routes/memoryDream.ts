@@ -48,14 +48,17 @@ memoryDreamRoutes.get("/memory-dream", (c) => {
   return c.json({
     enabled: ctx.memoryDreamStore.isEnabled(),
     targets: ctx.memoryDreamStore.listTargets(),
-    runs: ctx.memoryDreamStore.listRuns(undefined, 20).map((run) => ({
-      ...run,
-      draftReady: Boolean(
-        run.draftDir && fs.existsSync(path.join(run.draftDir, "memory")),
-      ),
-      progress: readProgress(run.draftDir),
-      learning: countLearningDrafts(run.draftDir),
-    })),
+    runs: ctx.memoryDreamStore.listRuns(undefined, 20).map((run) => {
+      const target = ctx.memoryDreamStore.getTarget(run.targetId);
+      return {
+        ...run,
+        draftReady: Boolean(
+          run.draftDir && fs.existsSync(path.join(run.draftDir, "memory")),
+        ),
+        progress: readProgress(run.draftDir),
+        learning: countLearningDrafts(run.draftDir, target?.workdir),
+      };
+    }),
   });
 });
 
@@ -204,7 +207,8 @@ memoryDreamRoutes.post("/memory-dream/runs/:id/adopt", async (c) => {
   if (run.discardedAt) {
     return c.json({ error: "草稿已丢弃，不能再替换记忆" }, 409);
   }
-  const learning = countLearningDrafts(run.draftDir);
+  const target = ctx.memoryDreamStore.getTarget(run.targetId);
+  const learning = countLearningDrafts(run.draftDir, target?.workdir);
   if (learning.rules + learning.skills > 0) {
     return c.json(
       { error: "还有规则/技能待处理，先在草稿里处理完再替换记忆" },
@@ -317,29 +321,76 @@ interface DreamProgressView {
   updatedAt: number;
 }
 
-function countLearningDrafts(draftDir: string | undefined): {
+/**
+ * Count only drafts that have not been adopted yet. Adopted drafts stay in the
+ * draft dir as a review record (the report marks them by comparing live
+ * content), so counting files would keep the run "pending" forever.
+ */
+export function countLearningDrafts(
+  draftDir: string | undefined,
+  workdir: string | undefined,
+): {
   rules: number;
   skills: number;
 } {
   if (!draftDir) return { rules: 0, skills: 0 };
-  let rules = 0;
-  let skills = 0;
-  try {
-    rules = fs
-      .readdirSync(path.join(draftDir, "rules"))
-      .filter((entry) => entry.endsWith(".json")).length;
-  } catch {
-    // no rule drafts
+  if (!workdir) {
+    let rules = 0;
+    let skills = 0;
+    try {
+      rules = fs
+        .readdirSync(path.join(draftDir, "rules"))
+        .filter((entry) => entry.endsWith(".json")).length;
+    } catch {
+      // no rule drafts
+    }
+    try {
+      skills = fs
+        .readdirSync(path.join(draftDir, "skills"), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+        .length;
+    } catch {
+      // no skill drafts
+    }
+    return { rules, skills };
   }
-  try {
-    skills = fs
-      .readdirSync(path.join(draftDir, "skills"), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-      .length;
-  } catch {
-    // no skill drafts
-  }
-  return { rules, skills };
+
+  const pendingSkills = readSkillDrafts(draftDir).filter((skill) => {
+    try {
+      const live = fs.readFileSync(
+        path.join(skillRootForWorkdir(workdir), skill.name, "SKILL.md"),
+        "utf-8",
+      );
+      return live !== skill.content;
+    } catch {
+      return true;
+    }
+  }).length;
+
+  const agentsMd = (() => {
+    try {
+      return fs.readFileSync(path.join(workdir, "AGENTS.md"), "utf-8");
+    } catch {
+      return "";
+    }
+  })();
+  const pendingRules = readRuleDrafts(
+    draftDir,
+    agentsMd,
+    readAssistantRules(workdir).map((rule) => rule.text),
+  ).filter((rule) => {
+    try {
+      const live = fs.readFileSync(
+        path.join(ruleRootForWorkdir(workdir), `auto-${rule.name}.md`),
+        "utf-8",
+      );
+      return live !== rule.rendered;
+    } catch {
+      return true;
+    }
+  }).length;
+
+  return { rules: pendingRules, skills: pendingSkills };
 }
 
 function readProgress(draftDir: string | undefined): DreamProgressView | undefined {

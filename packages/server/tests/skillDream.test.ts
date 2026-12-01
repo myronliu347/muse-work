@@ -22,6 +22,11 @@ import {
   transcriptDirForWorkdir,
   writeSkillDrafts,
 } from "../src/services/skillDream.js";
+import { countLearningDrafts } from "../src/routes/memoryDream.js";
+import {
+  adoptRuleDraft,
+  writeRuleDrafts,
+} from "../src/services/ruleDream.js";
 import { createMemoryDreamEngine } from "../src/services/memoryDreamEngine.js";
 import { buildSkillExtractorPrompt } from "../src/prompts/skillDream.js";
 import type { SessionStore } from "../src/services/sessionStore.js";
@@ -785,5 +790,75 @@ describe("memoryDreamEngine skill pass", () => {
     expect(second.ok).toBe(true);
     expect(second.skills ?? []).toHaveLength(0);
     expect(created.filter((item) => item.title?.includes("技能"))).toHaveLength(1);
+  });
+});
+
+describe("learning draft counts", () => {
+  it("stops counting a draft once it has been adopted", () => {
+    const draftDir = tempDir("muse-learning-draft-");
+    const workdir = tempDir("muse-learning-work-");
+    const backupRoot = tempDir("muse-learning-backup-");
+    writeSkillDrafts({
+      draftDir,
+      candidates: [
+        {
+          action: "create",
+          name: "progress-review",
+          description: "Use when the user asks for a progress review.",
+          content: skillContent("progress-review"),
+          evidence: [],
+          confidence: 0.8,
+          occurrenceDays: 2,
+        },
+      ],
+      runId: "run-1",
+      day: "2026-11-24",
+    });
+    writeRuleDrafts({
+      draftDir,
+      candidates: [
+        {
+          name: "report-timing",
+          description: "只在需要拍板时主动发消息。",
+          text: "只有失败、卡住或需要用户拍板时才主动发消息。",
+          evidence: [{ day: "2026-11-20" }],
+          confidence: 0.8,
+          occurrenceDays: 2,
+        },
+      ],
+      runId: "run-1",
+      day: "2026-11-24",
+    });
+
+    expect(countLearningDrafts(draftDir, workdir)).toEqual({
+      rules: 1,
+      skills: 1,
+    });
+
+    expect(
+      adoptSkillDraft({
+        draftDir,
+        name: "progress-review",
+        workdir,
+        backupRoot,
+      }).ok,
+    ).toBe(true);
+    expect(countLearningDrafts(draftDir, workdir)).toEqual({
+      rules: 1,
+      skills: 0,
+    });
+
+    expect(
+      adoptRuleDraft({
+        draftDir,
+        name: "report-timing",
+        workdir,
+        backupRoot,
+      }).ok,
+    ).toBe(true);
+    expect(countLearningDrafts(draftDir, workdir)).toEqual({
+      rules: 0,
+      skills: 0,
+    });
   });
 });
