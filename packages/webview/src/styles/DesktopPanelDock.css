@@ -1052,8 +1052,10 @@
   color: var(--accent-text);
 }
 
+/* The check card is bordered like the section cards below it, so it needs the
+   same 16px gap under it; without it the card sits flush on 本轮改动. */
 .dock-detail-checks {
-  margin-top: 16px;
+  margin: 16px 0;
 }
 
 .dock-detail-check-head {
