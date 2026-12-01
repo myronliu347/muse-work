@@ -3170,3 +3170,118 @@ describe("createHostBridge auth-failure dialog", () => {
     );
   });
 });
+
+describe("turn settle reconcile", () => {
+  const messages: unknown[] = [];
+  let nativeDispatch: typeof window.dispatchEvent;
+
+  beforeEach(() => {
+    messages.length = 0;
+    nativeDispatch = window.dispatchEvent.bind(window);
+    vi.spyOn(window, "dispatchEvent").mockImplementation((event) => {
+      if (event instanceof MessageEvent) {
+        messages.push(event.data);
+        return true;
+      }
+      // DOM events (focus / visibilitychange) still reach the bridge listener.
+      return nativeDispatch(event);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const issueApi = (status: () => MuseSession["status"]) =>
+    stubApi({
+      listSessionsGrouped: vi.fn(async () => ({
+        pinned: [],
+        recent: [baseSession],
+        issueGroups: [
+          {
+            issueId: "issue-1",
+            title: "Issue 1",
+            priority: "p1",
+            status: "running",
+            items: [],
+            agentMode: "single",
+            planningSessionId: "sess-issue",
+            sessions: [
+              { ...baseSession, id: "sess-issue", title: "Issue 会话", status: status() },
+            ],
+          },
+        ],
+        activeSessionId: "sess-active",
+      })),
+    });
+
+  function lastIssueRunning(): boolean | undefined {
+    const tree = [...messages]
+      .reverse()
+      .find(
+        (m) =>
+          typeof m === "object" &&
+          m !== null &&
+          (m as { command?: string }).command === "desktopSessionTree",
+      ) as
+      | {
+          issueGroups?: Array<{
+            sessions: Array<{ sessionId: string; running?: boolean }>;
+          }>;
+        }
+      | undefined;
+    return tree?.issueGroups?.[0]?.sessions?.[0]?.running;
+  }
+
+  it("reconciles a running flag left behind by an abort from another client", async () => {
+    let status: MuseSession["status"] = "running";
+    const api = issueApi(() => status);
+    let handler: ((e: unknown) => void) | undefined;
+    const ws = {
+      onEvent: vi.fn((h: (e: unknown) => void) => {
+        handler = h;
+        return () => {};
+      }),
+      onStatus: vi.fn(() => () => {}),
+      connect: vi.fn(async () => {}),
+      reconnectNow: vi.fn(async () => {}),
+      close: vi.fn(),
+    } as unknown as MuseWsClient;
+
+    const bridge = createHostBridge({ api, ws, workdir: "/tmp" });
+    bridge.postMessage({ command: "desktopReady" });
+    await flush();
+    expect(lastIssueRunning()).toBe(true);
+
+    // 小盏 (another client) aborts the turn: the settle event arrives here but
+    // the local patch alone has to be backed by REST status.
+    const callsBefore = vi.mocked(api.listSessionsGrouped).mock.calls.length;
+    status = "idle";
+    handler!({ type: "loading", sessionId: "sess-issue", loading: false });
+    handler!({ type: "session:status", sessionId: "sess-issue", status: "idle" });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await flush();
+
+    expect(vi.mocked(api.listSessionsGrouped).mock.calls.length).toBeGreaterThan(
+      callsBefore,
+    );
+    expect(lastIssueRunning()).toBe(false);
+  });
+
+  it("reconciles on window focus so a sleeping window cannot keep the dot lit", async () => {
+    const api = issueApi(() => "idle");
+    const ws = stubWs();
+    const bridge = createHostBridge({ api, ws, workdir: "/tmp" });
+    bridge.postMessage({ command: "desktopReady" });
+    await flush();
+    const callsBefore = vi.mocked(api.listSessionsGrouped).mock.calls.length;
+
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await flush();
+
+    expect(vi.mocked(api.listSessionsGrouped).mock.calls.length).toBeGreaterThan(
+      callsBefore,
+    );
+  });
+});

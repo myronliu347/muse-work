@@ -100,6 +100,41 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
   };
   ctx.resyncAfterReconnect = resyncAfterReconnect;
 
+  // A turn can end without this window driving it: 小盏 aborts another session,
+  // an automation stops a run, or the app was backgrounded when the event went
+  // out. The tree then keeps `running: true` on that session — sender stop
+  // button and sidebar dot stay lit until the page is reloaded. Re-read the
+  // tree from REST on every settle so API status wins, exactly like a refresh.
+  let treeReconcileTimer: ReturnType<typeof setTimeout> | undefined;
+  const reconcileTree = async () => {
+    const grouped = await ctx.refreshTree();
+    if (!ctx.sessionId || ctx.pendingNewSession) return;
+    const running = allTreeSessions(grouped).some(
+      (session) =>
+        session.id === ctx.sessionId && session.status === "running",
+    );
+    // The focused pane may hold a stream whose end we never saw (event went to
+    // a sibling window, or we were asleep). API status is the truth here. Keep
+    // the local abort guard: resetChatStreaming would drop it and let a
+    // straggler from the stopped turn light the session up again.
+    if (!running && !ctx.aborted) ctx.resetChatStreaming();
+  };
+  const scheduleTreeReconcile = () => {
+    if (treeReconcileTimer !== undefined) return;
+    treeReconcileTimer = setTimeout(() => {
+      treeReconcileTimer = undefined;
+      void reconcileTree().catch(() => {
+        // Offline or shutting down: the next settle or reconnect retries.
+      });
+    }, 250);
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", scheduleTreeReconcile);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") scheduleTreeReconcile();
+    });
+  }
+
   const emitWs = (event: MuseWsEvent) => {
     if (event.type === "auth:changed") {
       const status = event.status as
@@ -225,6 +260,9 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
         // Do not wipe waitingConfirmation while a permission is still pending.
         ...(hasPending ? {} : { waitingConfirmation: false }),
       });
+      // Settled status for a session this window did not drive (外面 abort /
+      // 自动化停跑) — reconcile so the tree cannot stay "running".
+      if (!running) scheduleTreeReconcile();
       if (event.sessionId === ctx.sessionId && event.status === "error") {
         ctx.emitChatWs(event);
       }
@@ -237,6 +275,9 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
       ctx.patchTreeSession(event.sessionId, {
         running: event.loading || hasPending,
       });
+      // loading:false is the turn-settled signal for every session, including
+      // ones aborted from outside this window.
+      if (!event.loading) scheduleTreeReconcile();
       if (event.sessionId === ctx.sessionId) {
         ctx.emitChatWs(event);
       }
