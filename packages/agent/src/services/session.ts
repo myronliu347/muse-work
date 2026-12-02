@@ -25,6 +25,7 @@ import { promisify } from "util";
 import type { Message } from "../types/index.js";
 import { PathEncoder } from "../utils/pathEncoder.js";
 import { JsonlHandler } from "../services/jsonlHandler.js";
+import { METADATA_REAPPEND_THRESHOLD_BYTES } from "../constants/sessionStorage.js";
 import { isReservedEntry } from "../services/sessionEntries.js";
 import { extractLatestTotalTokens } from "../utils/tokenCalculation.js";
 import { logger } from "../utils/globalLogger.js";
@@ -242,15 +243,15 @@ export async function appendMessages(
   newMessages: Message[],
   workdir: string,
   sessionType: "main" | "subagent" = "main",
-): Promise<void> {
+): Promise<number> {
   // Do not save session files in test environment
   if (process.env.NODE_ENV === "test") {
-    return;
+    return 0;
   }
 
   // Do not save if there are no messages
   if (newMessages.length === 0) {
-    return;
+    return 0;
   }
 
   const jsonlHandler = new JsonlHandler();
@@ -276,7 +277,7 @@ export async function appendMessages(
   // points — not here: appending the entry on every save costs a tail read and
   // an extra line per save, for a guarantee only needed once the session is
   // about to be read from disk by someone else.
-  await jsonlHandler.append(filePath, newMessages, {
+  return jsonlHandler.append(filePath, newMessages, {
     atomic: false,
   });
 }
@@ -362,7 +363,7 @@ export async function reAppendSessionMetadata(
   workdir: string,
   customTitle: string | undefined,
   sessionType: "main" | "subagent" = "main",
-): Promise<void> {
+): Promise<boolean> {
   const jsonlHandler = new JsonlHandler();
   let filePath = await generateSessionFilePath(sessionId, workdir, sessionType);
 
@@ -375,26 +376,36 @@ export async function reAppendSessionMetadata(
     // in-memory title there is nothing this call could add that the entry
     // already in the file does not say.
     if (!customTitle) {
-      return;
+      return false;
     }
     const fallback = await findSessionFileAcrossProjects(
       sessionId,
       sessionType,
     );
     if (!fallback) {
-      return;
+      return false;
     }
     filePath = fallback;
   }
 
-  // Absorb a fresher value written by another process since we last looked.
-  const tailTitle = await jsonlHandler.readCustomTitle(filePath);
-  const title = tailTitle ?? customTitle;
-  if (!title) {
-    return;
+  // A title still visible in the last half-window is what a listing reads right
+  // now, so re-appending it would only grow the file. Look only half a window
+  // deep: the listing window is twice this, so a title this close to EOF cannot
+  // be pushed out before the byte threshold triggers again; judging by the whole
+  // window would let an entry 32–64 KB from EOF pass and then fall out.
+  const tailTitle = await jsonlHandler.readCustomTitle(
+    filePath,
+    METADATA_REAPPEND_THRESHOLD_BYTES,
+  );
+  if (tailTitle !== undefined) {
+    return false;
+  }
+  if (!customTitle) {
+    return false;
   }
 
-  await jsonlHandler.appendCustomTitle(filePath, title, sessionId);
+  await jsonlHandler.appendCustomTitle(filePath, customTitle, sessionId);
+  return true;
 }
 
 /**

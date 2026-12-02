@@ -302,6 +302,62 @@ describe("SlashCommandManager", () => {
       });
     });
 
+    it("registers aliases but keeps them out of the menu", () => {
+      slashCommandManager.registerSkillCommands([
+        {
+          name: "code-review",
+          description: "Review a change",
+          type: "project",
+          skillPath: "/path/to/skill",
+          aliases: ["cr"],
+        },
+      ] as unknown as SkillMetadata[]);
+
+      expect(slashCommandManager.hasCommand("cr")).toBe(true);
+      expect(slashCommandManager.getCommand("cr")?.name).toBe("cr");
+      // The alias runs the same command but must not add a second menu row.
+      expect(slashCommandManager.getCommands().map((c) => c.id)).toEqual([
+        "code-review",
+      ]);
+    });
+
+    it("does not let an alias take an existing command name", () => {
+      slashCommandManager.registerCommand({
+        id: "cr",
+        name: "cr",
+        description: "built-in",
+        handler: vi.fn(),
+      });
+      slashCommandManager.registerSkillCommands([
+        {
+          name: "code-review",
+          description: "Review a change",
+          type: "project",
+          skillPath: "/path/to/skill",
+          aliases: ["cr"],
+        },
+      ] as unknown as SkillMetadata[]);
+
+      expect(slashCommandManager.getCommand("cr")?.description).toBe(
+        "built-in",
+      );
+    });
+
+    it("grants no aliases to a skill hidden from users", () => {
+      slashCommandManager.registerSkillCommands([
+        {
+          name: "hidden-skill",
+          description: "not for users",
+          type: "project",
+          skillPath: "/path/to/skill",
+          userInvocable: false,
+          aliases: ["hs"],
+        },
+      ] as unknown as SkillMetadata[]);
+
+      expect(slashCommandManager.hasCommand("hs")).toBe(false);
+    });
+
     it("should tag skill commands with their UI source (personal→user)", () => {
       const skills = [
         {

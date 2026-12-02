@@ -5,6 +5,7 @@ import {
   ChatCompletionMessageParam,
   ChatCompletionFunctionTool,
   ChatCompletionChunk,
+  ChatCompletionStreamOptions,
 } from "openai/resources.js";
 import { OpenAIClient } from "../utils/openaiClient.js";
 import { logger } from "../utils/globalLogger.js";
@@ -101,6 +102,42 @@ function getModelConfig(
   }
 
   return config;
+}
+
+/**
+ * A streaming Chat Completions response carries no usage unless the request
+ * asks for it, and every usage consumer (context readout, auto-compaction
+ * estimate, turn output budget) degrades silently when it is missing — so we
+ * ask by default rather than trusting the gateway's default behaviour.
+ *
+ * User configuration wins verbatim: whatever `models[X].options` holds is sent
+ * untouched, and `null` means "do not send the field" for a gateway that
+ * rejects it.
+ */
+function resolveStreamOptions(
+  modelConfig: ModelConfig,
+): ChatCompletionStreamOptions | undefined {
+  const configured = modelConfig.options?.stream_options;
+  if (configured === null) return undefined;
+  if (configured !== undefined) {
+    return configured as ChatCompletionStreamOptions;
+  }
+  return { include_usage: true };
+}
+
+/**
+ * Non-streaming body built from the streaming params. `stream_options` is only
+ * legal alongside `stream: true`, so it must not ride along into the
+ * non-streaming fallback that reuses those params.
+ */
+function toNonStreamingParams(
+  params:
+    | ChatCompletionCreateParamsNonStreaming
+    | ChatCompletionCreateParamsStreaming,
+): ChatCompletionCreateParamsNonStreaming {
+  const nonStreaming = { ...params, stream: false as const };
+  delete (nonStreaming as { stream_options?: unknown }).stream_options;
+  return nonStreaming;
 }
 
 /**
@@ -309,11 +346,19 @@ export async function callAgent(
       options.stream === true ||
       !!(onContentDelta || onToolUpdate || onReasoningDelta);
 
+    // Ask for usage on the Chat Completions body only, never on
+    // `openaiModelConfig`: non-streaming bodies drop it again (see
+    // toNonStreamingParams), where `stream_options` would be illegal.
+    const streamOptions = isStreaming
+      ? resolveStreamOptions(modelConfig)
+      : undefined;
+
     // Prepare API call parameters
     createParams = {
       ...openaiModelConfig,
       messages: openaiMessages,
       stream: isStreaming,
+      ...(streamOptions ? { stream_options: streamOptions } : {}),
     } as
       | ChatCompletionCreateParamsNonStreaming
       | ChatCompletionCreateParamsStreaming;
@@ -438,9 +483,7 @@ export async function callAgent(
     };
 
     if (!isStreaming) {
-      return await requestNonStreaming(
-        createParams as ChatCompletionCreateParamsNonStreaming,
-      );
+      return await requestNonStreaming(toNonStreamingParams(createParams));
     }
 
     try {
@@ -470,10 +513,9 @@ export async function callAgent(
         },
       );
 
-      const result = await requestNonStreaming({
-        ...createParams,
-        stream: false,
-      } as ChatCompletionCreateParamsNonStreaming);
+      const result = await requestNonStreaming(
+        toNonStreamingParams(createParams),
+      );
       result.stream_fallback = true;
       return result;
     }
@@ -617,9 +659,11 @@ async function processStreamingResponse(
   const additionalDeltaFields: Record<string, unknown> = {};
   let usage: CallAgentResult["usage"] = undefined;
   let finishReason: CallAgentResult["finish_reason"] = null;
+  let chunkCount = 0;
 
   try {
     for await (const chunk of stream) {
+      chunkCount++;
       // Check for abort signal
       if (abortSignal?.aborted) {
         throw new Error("Request was aborted");
@@ -753,6 +797,22 @@ async function processStreamingResponse(
       throw error;
     }
     throw error;
+  }
+
+  // A turn is only complete when the protocol said so — the completion marker,
+  // not the presence of content. An upstream that stops sending mid-thought
+  // and then closes the connection cleanly delivers neither an error nor a
+  // `finish_reason`, so the loop above simply ends: without this check the
+  // half-written answer would be stored as the whole response and the agent
+  // loop would stop silently. Throwing lands in callAgent's existing mid-body
+  // fallback, which re-issues the request without streaming.
+  // `abortSignal` is checked because a user cancel is not a truncation.
+  if (!finishReason && !abortSignal?.aborted) {
+    throw new Error(
+      `Stream ended without a finish_reason after ${chunkCount} chunks ` +
+        `(${accumulatedContent.length} content chars, ` +
+        `${accumulatedReasoningContent.length} reasoning chars) — treating as truncated`,
+    );
   }
 
   // Prepare final result

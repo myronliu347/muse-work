@@ -147,6 +147,16 @@ async function processImageFile(
 /**
  * Read Tool Plugin - Read file content
  */
+/** `1234 bytes` / `1.2KB` / `3MB`, same ladder as Claude Code's formatFileSize. */
+function formatFileSize(sizeInBytes: number): string {
+  if (sizeInBytes < 1024) return `${sizeInBytes} bytes`;
+  const kb = sizeInBytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1).replace(/\.0$/, "")}KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1).replace(/\.0$/, "")}MB`;
+  return `${(mb / 1024).toFixed(1).replace(/\.0$/, "")}GB`;
+}
+
 export const readTool: ToolPlugin = {
   name: READ_TOOL_NAME,
   prompt:
@@ -156,21 +166,24 @@ Assume this tool is able to read all files on the machine. If the User provides 
 Usage:
 - The file_path parameter must be an absolute path, not a relative path
 - By default, it reads up to 2000 lines starting from the beginning of the file
-- You can optionally specify a line offset and limit (especially handy for long files), but it's recommended to read the whole file by not providing these parameters
-- If the file content exceeds the token limit, use offset and limit parameters to read specific portions of the file, or use Bash with grep/jq to extract specific content
+- When you already know which part of the file you need, only read that part. This can be important for larger files.
+- If the file content exceeds the token limit, use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.
 - Results are returned using cat -n format, with line numbers starting at 1
 - This tool allows Agent to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as Agent is a multimodal LLM.
 - You have the capability to call multiple tools in a single response. It is always better to speculatively read multiple files as a batch that are potentially useful.
 - You will regularly be asked to read screenshots. If the user provides a path to a screenshot ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths like /var/folders/123/abc/T/TemporaryItems/NSIRD_screencaptureui_ZfB1tD/Screenshot.png
 - If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents.
-- Binary document formats (PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX) are not supported and will return an error.`,
+- Binary document formats (PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX) are not supported and will return an error.
+- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.`,
   leanPrompt: `Reads a file from the local filesystem. You can access any file directly by using this tool, and a path the user provides can be assumed valid.
 
 - \`file_path\` must be an absolute path.
 - Reads up to 2000 lines by default; use \`offset\` and \`limit\` for a long file instead of reading all of it.
+- When you already know which part of the file you need, only read that part.
 - Results come back in \`cat -n\` format, line numbers starting at 1.
 - Reads images (PNG, JPG, …) and presents them visually. Binary document formats (PDF, DOC, DOCX, XLSX, PPT, PPTX) are not supported.
-- Reading a file that exists but is empty returns a system reminder instead of content.`,
+- Reading a file that exists but is empty returns a system reminder instead of content.
+- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed.`,
   config: {
     type: "function",
     function: {
@@ -263,40 +276,16 @@ Usage:
 
       const stats = await stat(actualFilePath);
 
-      // Deduplication: only dedup if the exact same range was read before
-      // (aligned with Claude Code — full reads dedup too). Entries written by
-      // Edit/Write have source "edit"/"write" and never dedup, so a file that
-      // was written before its first Read is still returned in full.
-      if (context.readFileState) {
-        const state = context.readFileState.get(actualFilePath);
-        if (
-          state &&
-          state.source === "read" &&
-          state.mtime === stats.mtime.getTime()
-        ) {
-          const rangeMatch = state.offset === offset && state.limit === limit;
-          if (rangeMatch) {
-            return {
-              success: true,
-              content: `File ${filePath} has not changed since last read. The content from the earlier Read tool_result in this conversation is still current — refer to that instead of re-reading.`,
-              shortResult: "File unchanged",
-              metadata: {
-                type: "file_unchanged",
-              },
-            };
-          }
-        }
-      }
-
-      // Resource Limits — align with Claude Code: 256KB default, bypassed only
-      // when the caller provides an explicit line limit (not offset alone).
+      // Resource limits, aligned with Claude Code: a read without an explicit
+      // `limit` past the byte cap is refused instead of handing back a head
+      // slice the model would mistake for the whole file.
       const maxSizeBytes =
         context.fileReadingLimits?.maxSizeBytes ?? 0.25 * 1024 * 1024; // Default 256KB
       if (stats.size > maxSizeBytes && typeof limit !== "number") {
         return {
           success: false,
           content: "",
-          error: `File size (${(stats.size / 1024).toFixed(2)}KB) exceeds limit (${(maxSizeBytes / 1024).toFixed(2)}KB). Please use offset and limit to read a portion of the file.`,
+          error: `File content (${formatFileSize(stats.size)}) exceeds maximum allowed size (${formatFileSize(maxSizeBytes)}). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.`,
           metadata: {
             type: "error_limit_exceeded",
             size: stats.size,
@@ -363,12 +352,17 @@ Usage:
         endLine = Math.min(totalLines, 2000);
       }
 
-      // Validate line number range
+      // An offset past the end is not an error: answer with an empty body and
+      // a warning that says why, instead of a code the model has to interpret.
       if (startLine > totalLines) {
         return {
-          success: false,
-          content: "",
-          error: `Start line ${startLine} exceeds total lines ${totalLines}`,
+          success: true,
+          content: `<system-reminder>Warning: The file exists but the requested start line ${startLine} is past the end of the file (${totalLines} lines).</system-reminder>`,
+          shortResult: "Start line past EOF",
+          metadata: {
+            type: "text",
+            isEmpty: true,
+          },
         };
       }
 
@@ -391,7 +385,7 @@ Usage:
         return {
           success: false,
           content: "",
-          error: `File content (~${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed tokens (${maxTokens.toLocaleString()}). Use offset and limit parameters to read specific portions of the file, or use Bash with grep/jq to search within it for specific content.`,
+          error: `File content (~${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed tokens (${maxTokens.toLocaleString()}). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.`,
           metadata: {
             type: "error_token_limit_exceeded",
             estimatedTokens,

@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  beforeAll,
+  afterAll,
+} from "vitest";
 import { Container } from "../../src/utils/container.js";
 import { AIManager } from "../../src/managers/aiManager.js";
 import type { MessageManager } from "../../src/managers/messageManager.js";
@@ -81,6 +89,7 @@ function createHarness(mcpManager: unknown) {
     getMemoryForInjection: vi.fn().mockResolvedValue({ prependContent: "" }),
     processTriggeredRules: vi.fn().mockReturnValue([]),
     addErrorBlock: vi.fn(),
+    addNotificationMessage: vi.fn(),
     setlatestTotalTokens: vi.fn(),
     saveSession: vi.fn().mockResolvedValue(undefined),
     compactMessagesAndUpdateSession: vi.fn(),
@@ -145,7 +154,7 @@ function createHarness(mcpManager: unknown) {
     stream: false,
   });
 
-  return { aiManager, messages };
+  return { aiManager, messages, mockMessageManager, container };
 }
 
 /** A live MCP manager double: `mcpDoubleState.available` is what a turn reads. */
@@ -309,5 +318,112 @@ describe("AIManager MCP usage notes announcement", () => {
 
     expect(announcements(messages)).toHaveLength(1);
     expect(aiService.callAgent).toHaveBeenCalledTimes(2);
+  });
+});
+describe("AIManager notification injection", () => {
+  it("carries a workflow result through the shared injection path", () => {
+    const { aiManager, mockMessageManager } = createHarness(mcpDouble());
+
+    aiManager.injectTaskNotifications([
+      "<task-notification>" +
+        "<task-id>task-1</task-id>" +
+        "<task-type>workflow</task-type>" +
+        "<status>completed</status>" +
+        "<summary>2 findings</summary>" +
+        "<result>the actual findings</result>" +
+        "</task-notification>",
+    ]);
+
+    expect(mockMessageManager.addNotificationMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-1",
+        taskType: "workflow",
+        status: "completed",
+        summary: "2 findings",
+        result: "the actual findings",
+      }),
+    );
+  });
+});
+describe("AIManager skill listing announcement", () => {
+  // The global test setup silences the per-turn announcement so transcript
+  // counts stay stable; this describe exercises it directly.
+  const previous = process.env.MUSE_DISABLE_SKILL_LISTING;
+  beforeAll(() => {
+    delete process.env.MUSE_DISABLE_SKILL_LISTING;
+  });
+  afterAll(() => {
+    if (previous === undefined) {
+      delete process.env.MUSE_DISABLE_SKILL_LISTING;
+    } else {
+      process.env.MUSE_DISABLE_SKILL_LISTING = previous;
+    }
+  });
+
+  it("announces the list once and re-announces only after it changes", () => {
+    const { aiManager, mockMessageManager, container } = createHarness(
+      mcpDouble(),
+    );
+    const skillManager = container.get<{
+      getAvailableSkills: ReturnType<typeof vi.fn>;
+    }>("SkillManager")!;
+    skillManager.getAvailableSkills.mockReturnValue([
+      {
+        name: "alpha",
+        description: "first",
+        type: "project",
+        skillPath: "/skills/alpha",
+      },
+    ]);
+
+    const addUserMessage = mockMessageManager.addUserMessage as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    const announce = () =>
+      (
+        aiManager as unknown as { maybeAnnounceSkillListing: () => void }
+      ).maybeAnnounceSkillListing();
+
+    announce();
+    const afterFirst = addUserMessage.mock.calls.filter(
+      (call) =>
+        typeof call[0]?.content === "string" &&
+        call[0].content.includes("skill-listing"),
+    );
+    expect(afterFirst).toHaveLength(1);
+
+    // Same set: the marker hash matches, so nothing is appended.
+    announce();
+    expect(
+      addUserMessage.mock.calls.filter(
+        (call) =>
+          typeof call[0]?.content === "string" &&
+          call[0].content.includes("skill-listing"),
+      ),
+    ).toHaveLength(1);
+
+    // Changed set: a fresh announcement.
+    skillManager.getAvailableSkills.mockReturnValue([
+      {
+        name: "alpha",
+        description: "first",
+        type: "project",
+        skillPath: "/skills/alpha",
+      },
+      {
+        name: "beta",
+        description: "second",
+        type: "project",
+        skillPath: "/skills/beta",
+      },
+    ]);
+    announce();
+    expect(
+      addUserMessage.mock.calls.filter(
+        (call) =>
+          typeof call[0]?.content === "string" &&
+          call[0].content.includes("skill-listing"),
+      ),
+    ).toHaveLength(2);
   });
 });

@@ -481,6 +481,28 @@ describe("SubagentManager.cleanup()", () => {
     expect(mockBackgroundTaskManagerCleanup).toHaveBeenCalledTimes(2);
     expect(instances.size).toBe(0);
   });
+
+  it("stops a finished instance's isolated background shells when releasing it", () => {
+    const releaseCleanup = vi.fn();
+    const instance = {
+      subagentId: "done",
+      status: "active" as const,
+      backgroundTaskManager: { cleanup: releaseCleanup },
+    } as unknown as SubagentInstance;
+    const instances = (
+      subagentManager as unknown as { instances: Map<string, SubagentInstance> }
+    ).instances;
+    instances.set("done", instance);
+
+    (
+      subagentManager as unknown as { releaseInstance: (id: string) => void }
+    ).releaseInstance("done");
+
+    // Its manager is isolated per instance: nothing else would ever stop a
+    // `run_in_background` shell the subagent started.
+    expect(releaseCleanup).toHaveBeenCalledTimes(1);
+    expect(instances.size).toBe(0);
+  });
 });
 
 describe("SubagentManager.deleteSubagent()", () => {

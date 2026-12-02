@@ -3,6 +3,7 @@ import fsSync from "node:fs";
 import { createReadStream } from "node:fs";
 import path from "node:path";
 import { glob } from "glob";
+import { TAIL_WINDOW_BYTES } from "../constants/sessionStorage.js";
 
 /**
  * Reads the first line of a file efficiently using Node.js readline.
@@ -265,7 +266,7 @@ export async function readTailLinesUntil(
 
 export async function readTailLines(
   filePath: string,
-  maxBytes = 64 * 1024,
+  maxBytes = TAIL_WINDOW_BYTES,
 ): Promise<string[]> {
   let fileHandle;
   try {

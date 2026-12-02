@@ -38,8 +38,10 @@ describe("skillTool flags", () => {
 
       const prompt = skillTool.prompt?.({ availableSkills: mockSkills });
 
-      expect(prompt).toContain("visible-skill");
+      // No list in the constant description at all.
+      expect(prompt).not.toContain("visible-skill");
       expect(prompt).not.toContain("hidden-skill");
+      expect(prompt).toContain("listed in a system message");
     });
 
     it("should show no skills if all are disabled for model invocation", () => {
@@ -55,8 +57,10 @@ describe("skillTool flags", () => {
 
       const prompt = skillTool.prompt?.({ availableSkills: mockSkills });
 
-      expect(prompt).toContain("No skills are currently available");
+      // The list lives in the announcement now; hiding a skill never changes
+      // the constant tool description.
       expect(prompt).not.toContain("hidden-skill");
+      expect(prompt).toContain("listed in a system message");
     });
   });
 

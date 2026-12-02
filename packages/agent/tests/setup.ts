@@ -48,3 +48,8 @@ vi.mock("node:os", async () => {
     },
   };
 });
+// Shell snapshots would run the developer's login shell during tests.
+process.env.MUSE_DISABLE_SHELL_SNAPSHOT = "1";
+
+// Keep per-turn skill announcements out of tests that count transcript entries.
+process.env.MUSE_DISABLE_SKILL_LISTING = "1";

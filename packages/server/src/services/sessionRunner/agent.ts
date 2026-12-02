@@ -292,11 +292,19 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
   async function loadMainSessionFromDisk(
     sessionId: string,
     workdir: string,
-    opts?: { tail?: number },
-  ): Promise<{ messages: unknown[]; hasOlder?: boolean } | null> {
+    opts?: { tail?: number; maxBytes?: number },
+  ): Promise<{
+    messages: unknown[];
+    hasOlder?: boolean;
+    truncated?: boolean;
+  } | null> {
     return (
       options.loadMainSessionFromDisk ??
-      (async (id: string, dir: string, readOpts?: { tail?: number }) => {
+      (async (
+        id: string,
+        dir: string,
+        readOpts?: { tail?: number; maxBytes?: number },
+      ) => {
         // The first UI page only needs the newest messages. Reading back from
         // the tail keeps a 100MB+ append-only transcript from being parsed in
         // full (and cached in full) on every session switch.
@@ -311,6 +319,23 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
         try {
           const filePath = await generateSessionFilePath(id, dir, "main");
           const st = await fs.stat(filePath);
+          // A transcript this large cannot be parsed in full for an older
+          // page: read its tail instead and tell the caller the history is
+          // truncated, so paging stops instead of re-reading the whole file on
+          // every scroll-up.
+          if (readOpts?.maxBytes && st.size > readOpts.maxBytes) {
+            const recent = await loadRecentSessionMessages(
+              id,
+              dir,
+              2000,
+              "main",
+            );
+            return {
+              messages: recent?.messages ?? [],
+              hasOlder: true,
+              truncated: true,
+            };
+          }
           fingerprint = `${st.size}:${st.mtimeMs}`;
           const hit = mainSessionDiskCache.get(cacheKey);
           if (hit && hit.fingerprint === fingerprint) return hit.data;

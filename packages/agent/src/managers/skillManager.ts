@@ -256,6 +256,7 @@ export class SkillManager extends EventEmitter {
     content: string;
     context?: SkillInvocationContext;
     allowedTools?: string[];
+    disallowedTools?: string[];
   }> {
     const { skill_name } = args;
 
@@ -277,6 +278,13 @@ export class SkillManager extends EventEmitter {
     if (permissionManager && allowedTools?.length) {
       permissionManager.addTemporaryRules(allowedTools);
     }
+    // `disallowed-tools` lands at the same moment: deny is resolved before
+    // allow, so whatever this skill bans is banned even for a tool it also
+    // listed in `allowed-tools`.
+    const disallowedTools = prepared.skill.disallowedTools;
+    if (permissionManager && disallowedTools?.length) {
+      permissionManager.addTemporaryDeniedRules(disallowedTools);
+    }
 
     try {
       const finalContent = await this.executeBashInSkillContent(
@@ -289,6 +297,7 @@ export class SkillManager extends EventEmitter {
           skillName: skill_name,
         },
         allowedTools: prepared.skill.allowedTools,
+        disallowedTools: prepared.skill.disallowedTools,
       };
     } catch (error) {
       logger?.error(`Failed to execute skill '${skill_name}':`, error);
@@ -363,7 +372,11 @@ export class SkillManager extends EventEmitter {
     let mainContent = contentMatch ? contentMatch[1].trim() : skill.content;
 
     // 1. Substitute parameters ($1, $ARGUMENTS, etc.)
-    mainContent = substituteCommandParameters(mainContent, argsString);
+    mainContent = substituteCommandParameters(
+      mainContent,
+      argsString,
+      skill.arguments,
+    );
 
     // The same resolver the skill's allowed-tools rules went through at parse
     // time, so the body and the rules agree about what the placeholders mean.
@@ -433,6 +446,7 @@ export class SkillManager extends EventEmitter {
         type: skill.type,
         skillPath: skill.skillPath,
         allowedTools: skill.allowedTools,
+        disallowedTools: skill.disallowedTools,
         context: skill.context,
         agent: skill.agent,
         model: skill.model,

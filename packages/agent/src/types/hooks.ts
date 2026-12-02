@@ -218,6 +218,10 @@ export interface HookJsonInput {
   compact_summary?: string; // Present for PostCompact events
   background_tasks?: BackgroundTaskInfo[]; // Present for Stop events: running background tasks snapshot
   last_assistant_message?: string; // Present for Stop and SubagentStop events: text content of the last assistant message
+  /** Stop/SubagentStop only: this turn was already continued by a stop hook. */
+  stop_hook_active?: boolean;
+  /** The permission mode in effect for the turn. */
+  permission_mode?: string;
 }
 
 // Describes one in-flight background task in the Stop hook input.
@@ -255,6 +259,8 @@ export interface ExtendedHookExecutionContext extends HookExecutionContext {
   compactSummary?: string; // Summary text for PostCompact
   backgroundTasks?: BackgroundTaskInfo[]; // Running background tasks snapshot (Stop only)
   lastAssistantMessage?: string; // Text content of last assistant message (Stop and SubagentStop only)
+  stopHookActive?: boolean; // Stop/SubagentStop: already continued by a stop hook
+  permissionMode?: string; // Permission mode in effect for this turn
 }
 
 // Environment variables injected into hook processes

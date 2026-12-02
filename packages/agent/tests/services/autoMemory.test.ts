@@ -58,6 +58,18 @@ describe("MemoryService Auto-Memory", () => {
   });
 
   describe("getAutoMemoryDirectory", () => {
+    it("resolves each workdir once and reuses the answer", () => {
+      vi.mocked(getGitCommonDir).mockReturnValue("/repo/root/.git");
+      vi.mocked(pathEncoder.encodeSync).mockReturnValue("repo-root-hash");
+
+      memoryService.getAutoMemoryDirectory("/repo/root/worktree");
+      memoryService.getAutoMemoryDirectory("/repo/root/worktree");
+      expect(getGitCommonDir).toHaveBeenCalledTimes(1);
+
+      memoryService.getAutoMemoryDirectory("/other/repo");
+      expect(getGitCommonDir).toHaveBeenCalledTimes(2);
+    });
+
     it("should return the correct auto-memory directory", () => {
       vi.mocked(getGitCommonDir).mockReturnValue("/repo/root/.git");
       vi.mocked(pathEncoder.encodeSync).mockReturnValue("repo-root-hash");

@@ -130,6 +130,12 @@ export interface PermissionManagerOptions {
   allowedRules?: string[];
   /** Denied rules from settings */
   deniedRules?: string[];
+  /**
+   * Rules that must reach the user even when something else would auto-allow
+   * the call. Judged after deny and before every automatic allow (`allow`
+   * rules, `bypassPermissions`, `acceptEdits`).
+   */
+  askRules?: string[];
   /** Instance-specific allowed rules (from AgentOptions) */
   instanceAllowedRules?: string[];
   /** Instance-specific denied rules (from AgentOptions) */
@@ -155,9 +161,17 @@ export class PermissionManager {
   private bypassAuthorization?: boolean;
   private allowedRules: string[] = [];
   private deniedRules: string[] = [];
+  private askRules: string[] = [];
   private instanceAllowedRules: string[] = [];
   private instanceDeniedRules: string[] = [];
   private temporaryRules: string[] = [];
+  /**
+   * Deny rules that live for one turn, registered by whatever is running now —
+   * today a skill's `disallowed-tools`. The counterpart of `temporaryRules`
+   * (the same idea for allow rules) and cleared with it, so a skill's ban does
+   * not outlive the turn that declared it.
+   */
+  private temporaryDeniedRules: string[] = [];
   private additionalDirectories: string[] = [];
   private instanceAdditionalDirectories: string[] = [];
   private systemAdditionalDirectories: string[] = [];
@@ -175,6 +189,7 @@ export class PermissionManager {
     this.bypassAuthorization = options.bypassAuthorization;
     this.allowedRules = options.allowedRules || [];
     this.deniedRules = options.deniedRules || [];
+    this.askRules = options.askRules || [];
     this.instanceAllowedRules = options.instanceAllowedRules || [];
     this.instanceDeniedRules = options.instanceDeniedRules || [];
     this._logger = options.logger;
@@ -265,6 +280,11 @@ export class PermissionManager {
   /**
    * Get all currently denied rules
    */
+  /** Rules that force a confirmation the user must see. */
+  public getAskRules(): string[] {
+    return [...this.askRules];
+  }
+
   public getDeniedRules(): string[] {
     return [...this.deniedRules];
   }
@@ -365,6 +385,11 @@ export class PermissionManager {
   /**
    * Update the denied rules (e.g., when configuration reloads)
    */
+  /** Update the ask rules (e.g. when configuration reloads). */
+  updateAskRules(rules: string[]): void {
+    this.askRules = rules;
+  }
+
   updateDeniedRules(rules: string[]): void {
     this.deniedRules = rules;
   }
@@ -372,6 +397,19 @@ export class PermissionManager {
   /**
    * Add temporary rules for the current session
    */
+  /**
+   * Add deny rules for the current turn — a skill's `disallowed-tools`.
+   *
+   * Apart from `instanceDeniedRules` (a session-level ban) because these must
+   * be gone once the turn is over. They are matched before every allow tier,
+   * so a tool named in both `allowed-tools` and `disallowed-tools` is denied.
+   */
+  public addTemporaryDeniedRules(rules: string[]): void {
+    this.temporaryDeniedRules = [
+      ...new Set([...this.temporaryDeniedRules, ...rules]),
+    ];
+  }
+
   public addTemporaryRules(rules: string[]): void {
     // The same rule set is registered from more than one place — a skill's
     // allowed-tools is applied before its injected commands run and again by
@@ -385,6 +423,7 @@ export class PermissionManager {
    */
   public clearTemporaryRules(): void {
     this.temporaryRules = [];
+    this.temporaryDeniedRules = [];
   }
 
   /**
@@ -438,12 +477,24 @@ export class PermissionManager {
     return this.isInsideSafeZone(targetPath).isInside;
   }
 
+  /** Is this path one a `cd` may persist into? */
+  public isPathInWorkingDirectory(targetPath: string): boolean {
+    return this.isInsideSafeZone(targetPath, undefined, {
+      includeSystemDirectories: false,
+    }).isInside;
+  }
+
   /**
    * Check if a path is inside the Safe Zone (workdir + additionalDirectories)
+   *
+   * System additional directories are permission-only grants (auto-memory, the
+   * user memory file): a `cd` must not settle there, or every later relative
+   * path and injected skill command runs in the memory directory.
    */
   private isInsideSafeZone(
     targetPath: string,
     workdir?: string,
+    options?: { includeSystemDirectories?: boolean },
   ): { isInside: boolean; resolvedPath: string } {
     const effectiveWorkdir = this.workdir || workdir;
 
@@ -483,10 +534,13 @@ export class PermissionManager {
       }
     }
 
-    // Check system additional directories
-    for (const dir of this.systemAdditionalDirectories) {
-      if (isPathInside(absolutePath, toWindowsPath(dir))) {
-        return { isInside: true, resolvedPath: absolutePath };
+    // Check system additional directories (permission-only grants — see
+    // isPathInWorkingDirectory for why a `cd` must not settle there)
+    if (options?.includeSystemDirectories !== false) {
+      for (const dir of this.systemAdditionalDirectories) {
+        if (isPathInside(absolutePath, toWindowsPath(dir))) {
+          return { isInside: true, resolvedPath: absolutePath };
+        }
       }
     }
 
@@ -597,6 +651,37 @@ export class PermissionManager {
           message: `Access to tool '${context.toolName}' is explicitly denied by rule: ${rule}`,
         };
       }
+    }
+
+    // Last of the deny tiers, and still ahead of every allow tier: this is what
+    // makes a skill's `disallowed-tools` beat its own `allowed-tools`.
+    for (const rule of this.temporaryDeniedRules) {
+      if (this.matchesRule(context, rule)) {
+        logger?.warn("Permission denied by temporary rule", {
+          toolName: context.toolName,
+          rule,
+        });
+        return {
+          behavior: "deny",
+          message: `Access to tool '${context.toolName}' is explicitly denied by rule: ${rule}`,
+        };
+      }
+    }
+
+    // `permissions.ask`: the user asked to be the one deciding this call, so
+    // this runs after every deny tier and before every automatic allow —
+    // allow rules, bypassPermissions, acceptEdits. The card never offers to
+    // persist the call: the person asked to be asked.
+    const askedByRule = this.askRules.find((rule) =>
+      this.matchesRule(context, rule),
+    );
+    if (askedByRule) {
+      logger?.info("Permission must be confirmed by rule", {
+        toolName: context.toolName,
+        rule: askedByRule,
+      });
+      context.hidePersistentOption = true;
+      return this.askUserForPermission(context);
     }
 
     // Tools whose whole point is the user's answer go straight to the person,

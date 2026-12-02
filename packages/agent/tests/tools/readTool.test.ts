@@ -282,8 +282,8 @@ describe("readTool", () => {
       testContext,
     );
 
-    expect(result.success).toBe(false);
-    expect(result.error).toContain("Start line 100 exceeds total lines");
+    expect(result.success).toBe(true);
+    expect(result.content).toContain("past the end of the file");
   });
 
   it("should adjust end line if it exceeds file length", async () => {
@@ -731,14 +731,16 @@ describe("readTool", () => {
       expect(result1.metadata?.type).toBe("text");
       expect(readFileState.has(filePath)).toBe(true);
 
-      // Second read of the same range (unchanged) — should dedup
+      // A repeated read of the same range returns the content again: the
+      // "file unchanged" placeholder taught the model that Read could not
+      // deliver content, so it routed around it with Bash.
       const result2 = await readTool.execute(
         { file_path: filePath, offset: 10, limit: 5 },
         { ...testContext, readFileState },
       );
       expect(result2.success).toBe(true);
-      expect(result2.metadata?.type).toBe("file_unchanged");
-      expect(result2.content).toContain("has not changed");
+      expect(result2.metadata?.type).toBe("text");
+      expect(result2.content).toContain("Line 10");
     });
 
     it("should dedup a full read (offset=undefined) on second read", async () => {
@@ -762,13 +764,14 @@ describe("readTool", () => {
       expect(result1.success).toBe(true);
       expect(result1.metadata?.type).toBe("text");
 
-      // Second full read — same range, unchanged, should dedup
+      // Second full read — same range, unchanged, still returns the content.
       const result2 = await readTool.execute(
         { file_path: filePath },
         { ...testContext, readFileState },
       );
       expect(result2.success).toBe(true);
-      expect(result2.metadata?.type).toBe("file_unchanged");
+      expect(result2.metadata?.type).toBe("text");
+      expect(result2.content).toContain("small.txt");
     });
 
     it("should NOT dedup a partial read after a full read (different range)", async () => {
@@ -812,7 +815,7 @@ describe("readTool", () => {
 
       expect(result.success).toBe(false);
       expect(result.metadata?.type).toBe("error_limit_exceeded");
-      expect(result.error).toContain("exceeds limit");
+      expect(result.error).toContain("exceeds maximum allowed size");
     });
   });
 
@@ -947,7 +950,7 @@ describe("readTool", () => {
       expect(triggerNestedMemory).not.toHaveBeenCalled();
     });
 
-    it("does not trigger for a deduplicated (unchanged) read", async () => {
+    it("triggers again on a repeated read of the same file", async () => {
       const triggerNestedMemory = vi.fn();
       const readFileState = new Map<
         string,
@@ -980,8 +983,8 @@ describe("readTool", () => {
         },
       );
 
-      expect(second.metadata?.type).toBe("file_unchanged");
-      expect(triggerNestedMemory).not.toHaveBeenCalled();
+      expect(second.metadata?.type).toBe("text");
+      expect(triggerNestedMemory).toHaveBeenCalledWith(filePath);
     });
   });
 });

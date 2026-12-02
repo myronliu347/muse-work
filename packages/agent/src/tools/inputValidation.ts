@@ -119,7 +119,34 @@ function checkValue(
     );
   }
 
+  // Both ceilings reject rather than truncate: handing back a half-clipped
+  // list or label would give the tool an input that looks valid while a whole
+  // entry is missing, which is worse than making the model send another
+  // version. The message keeps the shared `is invalid:` prefix and names both
+  // the actual value and the limit, so the model knows how much to drop.
+  //
+  // `maxLength` counts characters as Unicode code points (JSON Schema
+  // validation 6.3.1), not JS UTF-16 units: four emoji have `length` 8, and
+  // measuring by `length` would reject a legal 4-character string.
+  if (typeof value === "string") {
+    const maxLength = schema.maxLength;
+    if (typeof maxLength === "number") {
+      const characters = [...value].length;
+      if (characters > maxLength) {
+        issues.invalid.push(
+          `The parameter \`${path}\` is invalid: expected at most ${maxLength} characters but provided ${characters}`,
+        );
+      }
+    }
+  }
+
   if (Array.isArray(value)) {
+    const maxItems = schema.maxItems;
+    if (typeof maxItems === "number" && value.length > maxItems) {
+      issues.invalid.push(
+        `The parameter \`${path}\` is invalid: expected at most ${maxItems} items but provided ${value.length}`,
+      );
+    }
     const items = asSchema(schema.items);
     if (items !== null) {
       value.forEach((element, index) => {

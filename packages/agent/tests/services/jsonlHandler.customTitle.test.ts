@@ -62,6 +62,15 @@ describe("JsonlHandler custom-title entries", () => {
   });
 
   describe("readCustomTitle()", () => {
+    it("scans only the window it is given", async () => {
+      const fileUtils = await import("@/utils/fileUtils.js");
+      vi.mocked(fileUtils.readTailLines).mockResolvedValue([]);
+
+      await handler.readCustomTitle("/p/s.jsonl", 1024);
+
+      expect(fileUtils.readTailLines).toHaveBeenCalledWith("/p/s.jsonl", 1024);
+    });
+
     it("returns undefined when the file has no custom-title entry", async () => {
       const fileUtils = await import("@/utils/fileUtils.js");
       vi.mocked(fileUtils.readTailLines).mockResolvedValue([

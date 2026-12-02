@@ -26,6 +26,13 @@ export interface CustomSlashCommandConfig {
   model?: string;
   description?: string;
   allowedTools?: string[];
+  /**
+   * frontmatter `arguments`: names for the positional arguments, in order, so
+   * the body can say `$system` instead of `$1`.
+   */
+  arguments?: string[];
+  /** frontmatter `argument-hint`: grey hint shown after the command name. */
+  argumentHint?: string;
 }
 
 export interface CustomSlashCommand {

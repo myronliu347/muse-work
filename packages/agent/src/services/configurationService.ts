@@ -131,6 +131,17 @@ export function validateConfigurationObject(
       }
 
       // Validate deny if present
+      if (config.permissions.ask !== undefined) {
+        if (!Array.isArray(config.permissions.ask)) {
+          throw new Error("permissions.ask must be an array");
+        }
+        if (
+          !config.permissions.ask.every((rule) => typeof rule === "string")
+        ) {
+          throw new Error("permissions.ask must contain only strings");
+        }
+      }
+
       if (config.permissions.deny !== undefined) {
         if (!Array.isArray(config.permissions.deny)) {
           result.isValid = false;
@@ -1344,6 +1355,17 @@ export function loadMergedMuseConfig(
           ...new Set([
             ...mergedConfig.permissions.allow,
             ...config.permissions.allow,
+          ]),
+        ];
+      }
+
+      // Merge ask rules
+      if (config.permissions.ask) {
+        if (!mergedConfig.permissions.ask) mergedConfig.permissions.ask = [];
+        mergedConfig.permissions.ask = [
+          ...new Set([
+            ...mergedConfig.permissions.ask,
+            ...config.permissions.ask,
           ]),
         ];
       }

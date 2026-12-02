@@ -423,26 +423,54 @@ describe("MemoryService", () => {
       // Mock fs operations
       vi.mocked(fsPromises.readFile)
         .mockResolvedValueOnce("# Project Memory\n\nProject content")
-        .mockResolvedValueOnce("# User Memory\n\nUser content");
+        .mockResolvedValueOnce("# User Memory\n\nUser content")
+        .mockResolvedValueOnce("# Local Memory\n\nLocal content");
 
       const result =
         await memoryService.getCombinedMemoryContent("/mock/workdir");
 
       expect(result).toContain("Project content");
       expect(result).toContain("User content");
-      expect(vi.mocked(fsPromises.readFile)).toHaveBeenCalledTimes(2);
+      expect(result).toContain("Local content");
+      expect(vi.mocked(fsPromises.readFile)).toHaveBeenCalledTimes(3);
+    });
+
+    it("injects the personal project layer last so it wins on conflict", async () => {
+      vi.mocked(fsPromises.readFile)
+        .mockResolvedValueOnce("shared project")
+        .mockResolvedValueOnce("global user")
+        .mockResolvedValueOnce("my local preferences");
+
+      const result =
+        await memoryService.getCombinedMemoryContent("/mock/workdir");
+
+      expect(result).toBe(
+        "shared project\n\nglobal user\n\nmy local preferences",
+      );
+    });
+
+    it("falls back to CLAUDE.local.md when AGENTS.local.md is absent", async () => {
+      const enoent = Object.assign(new Error("missing"), { code: "ENOENT" });
+      vi.mocked(fsPromises.readFile)
+        .mockRejectedValueOnce(enoent)
+        .mockResolvedValueOnce("claude local preferences");
+
+      const local = await memoryService.readLocalMemoryFile("/mock/workdir");
+
+      expect(local).toBe("claude local preferences");
     });
 
     it("should cache combined content and not read from disk on second call", async () => {
       vi.mocked(fsPromises.readFile)
         .mockResolvedValueOnce("# Project Memory\n\nProject content")
-        .mockResolvedValueOnce("# User Memory\n\nUser content");
+        .mockResolvedValueOnce("# User Memory\n\nUser content")
+        .mockResolvedValueOnce("# Local Memory\n\nLocal content");
 
       await memoryService.getCombinedMemoryContent("/mock/workdir");
-      expect(vi.mocked(fsPromises.readFile)).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(fsPromises.readFile)).toHaveBeenCalledTimes(3);
 
       await memoryService.getCombinedMemoryContent("/mock/workdir");
-      expect(vi.mocked(fsPromises.readFile)).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(fsPromises.readFile)).toHaveBeenCalledTimes(3);
     });
   });
 

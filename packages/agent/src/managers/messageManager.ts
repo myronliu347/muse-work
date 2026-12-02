@@ -13,6 +13,7 @@ import {
   type AddNotificationMessageParams,
   generateMessageId,
   sliceFromLastCompact,
+  withoutPreCompactionUsage,
 } from "../utils/messageOperations.js";
 import type {
   Message,
@@ -32,6 +33,7 @@ import {
   SessionData,
   SESSION_DIR,
 } from "../services/session.js";
+import { METADATA_REAPPEND_THRESHOLD_BYTES } from "../constants/sessionStorage.js";
 import { ChatCompletionMessageFunctionToolCall } from "openai/resources.js";
 import type { MemoryRuleManager } from "./MemoryRuleManager.js";
 import type { MemoryRule } from "../types/memoryRule.js";
@@ -141,6 +143,14 @@ export class MessageManager {
    * itself can no longer answer "what was this session called".
    */
   private customTitle?: string;
+  /**
+   * Bytes appended to the transcript since the title was last re-appended at
+   * EOF. Once it reaches `METADATA_REAPPEND_THRESHOLD_BYTES` (half the listing
+   * tail window) the title is written again, which keeps a *running* session
+   * listable from another process — flush points alone only cover sessions
+   * that exit, compact or get resumed.
+   */
+  private bytesSinceMetadataReAppend = 0;
 
   constructor(
     private container: Container,
@@ -440,12 +450,23 @@ export class MessageManager {
       }
 
       // Use JSONL format for new sessions
-      await appendMessages(
+      const writtenBytes = await appendMessages(
         this.sessionId,
         unsavedMessages,
         this.workdir,
         this.sessionType,
       );
+
+      // Keep the title within the listing's tail window: doing it by bytes
+      // written (rather than only at flush points) is what lets a session that
+      // never exits stay listable from another process. The re-append itself
+      // is a no-op when the last half-window already carries a title.
+      this.bytesSinceMetadataReAppend += writtenBytes;
+      if (
+        this.bytesSinceMetadataReAppend >= METADATA_REAPPEND_THRESHOLD_BYTES
+      ) {
+        await this.reAppendSessionMetadata();
+      }
 
       // Update the saved message count
       this.savedMessageCount = this.messages.length;
@@ -468,6 +489,9 @@ export class MessageManager {
 
   public setCustomTitle(customTitle: string | undefined): void {
     this.customTitle = customTitle;
+    // A rename appends the entry at the current EOF, so the title starts out as
+    // close to the end as a re-append could put it.
+    this.bytesSinceMetadataReAppend = 0;
   }
 
   /**
@@ -478,6 +502,9 @@ export class MessageManager {
    * every message.
    */
   public async reAppendSessionMetadata(): Promise<void> {
+    // Either the entry was written at EOF or it is already visible in the tail;
+    // both are "as close to EOF as it can be".
+    this.bytesSinceMetadataReAppend = 0;
     try {
       await reAppendSessionMetadataToFile(
         this.sessionId,
@@ -502,6 +529,7 @@ export class MessageManager {
     // The title belongs to the session that was just abandoned: the new
     // session id starts untitled until the user renames it.
     this.customTitle = undefined;
+    this.bytesSinceMetadataReAppend = 0;
   }
 
   /**
@@ -516,7 +544,12 @@ export class MessageManager {
     this.setSessionId(sessionData.id);
     // The session file keeps the full transcript. Only the folded context
     // stays in memory; hosts page the file when the UI scrolls upward.
-    this.setMessages(sliceFromLastCompact(sessionData.messages));
+    // Rounds preserved across a compaction still carry the usage of requests
+    // sent before it — slicing drops the messages but not their numbers, so
+    // strip them on the way in exactly as the fold does.
+    this.setMessages(
+      withoutPreCompactionUsage(sliceFromLastCompact(sessionData.messages)),
+    );
     this.setlatestTotalTokens(sessionData.metadata.latestTotalTokens);
     // Recovered by the whole-file scan on load: from here on it is the
     // in-memory fallback that survives the title entry sliding out of the
@@ -544,6 +577,32 @@ export class MessageManager {
 
     // Note: Subagent-specific callbacks are now handled by SubagentManager
     return id;
+  }
+
+  /**
+   * Append a meta message only when the current list does not already carry a
+   * byte-identical one.
+   *
+   * `resume` appends its `additionalContext` to a conversation that already has
+   * the copy from the previous run, so without this the same ~2.6 KB block
+   * stacks up on every restore — permanently occupying context. The check uses
+   * the final text that would be written (after `wrapInSystemReminder`), so the
+   * four SessionStart sources share one dedupe. A changed hook context has
+   * different text and is refreshed normally.
+   *
+   * @returns The new message id, or undefined when the text was already there.
+   */
+  public addMetaMessageIfAbsent(content: string): string | undefined {
+    const exists = this.messages.some(
+      (message) =>
+        message.role === "user" &&
+        message.isMeta === true &&
+        message.blocks.some(
+          (block) => block.type === "text" && block.content === content,
+        ),
+    );
+    if (exists) return undefined;
+    return this.addUserMessage({ content, isMeta: true });
   }
 
   /**
@@ -745,8 +804,14 @@ export class MessageManager {
       ...(usage && { usage }),
     };
 
-    // Build new message array: keep the compacted message and last messages
-    const newMessages: Message[] = [compactMessage, ...lastThreeMessages];
+    // Build new message array: keep the compacted message and last messages.
+    // The preserved rounds carry the usage of the responses that produced
+    // them, which measured the history just folded away; keeping it makes the
+    // readout and the next pre-request estimate report the pre-compaction size.
+    const newMessages: Message[] = [
+      compactMessage,
+      ...withoutPreCompactionUsage(lastThreeMessages),
+    ];
 
     // APPEND only the compact block to the session file (append-only, like
     // Claude Code). The preserved last API rounds were already written before
@@ -769,6 +834,9 @@ export class MessageManager {
     // messages stay in the session file and are not kept in memory.
     this.setMessages(newMessages);
     this.savedMessageCount = newMessages.length;
+    // The post-compaction context has no measured usage yet: 0 means "no
+    // data", so the readout hides until the next real response anchors it.
+    this.setlatestTotalTokens(0);
 
     // Trim recent file read cache so contents compacted away are released
     this.trimRecentFileReads();

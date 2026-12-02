@@ -206,9 +206,11 @@ describe("skillTool", () => {
 
     const prompt = skillTool.prompt?.({ availableSkills: mockSkills });
 
-    expect(prompt).toContain("Available skills:");
-    expect(prompt).toContain("test-skill");
-    expect(prompt).toContain("another-skill");
+    // The list is announced as a meta message now; the tool description stays
+    // constant so the cached tools[] prefix is never rewritten by a refresh.
+    expect(prompt).not.toContain("test-skill");
+    expect(prompt).not.toContain("Available skills:");
+    expect(prompt).toContain("listed in a system message");
     expect(prompt).toContain(
       "Do not invoke the same skill repeatedly if it has already been called with the same arguments.",
     );
@@ -217,7 +219,9 @@ describe("skillTool", () => {
   it("should handle empty skills list in prompt", async () => {
     const prompt = skillTool.prompt?.({ availableSkills: [] });
 
-    expect(prompt).toContain("No skills are currently available");
+    // "No skills" is a listing statement; the constant description stays silent.
+    expect(prompt).not.toContain("No skills are currently available");
+    expect(prompt).toContain("listed in a system message");
     expect(prompt).toContain(
       "Execute a skill within the main conversation. When users ask you to perform tasks, check if any of the available skills match. Skills provide specialized capabilities and domain knowledge.",
     );

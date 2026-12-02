@@ -1,7 +1,11 @@
-import { handleSessionRestoration } from "./session.js";
+import {
+  handleSessionRestoration,
+  type SessionData,
+} from "./session.js";
 import { setGlobalLogger } from "../utils/globalLogger.js";
 import { LspManager } from "../managers/lspManager.js";
 import { USER_MEMORY_FILE } from "../utils/constants.js";
+import { wrapInSystemReminder } from "../prompts/index.js";
 import type {
   Message,
   Logger,
@@ -174,38 +178,6 @@ export class InitializationService {
       // Don't throw error to prevent app startup failure
     }
 
-    // Execute SessionStart hooks
-    try {
-      const phaseStart = performance.now();
-      const sessionStartResult = await hookManager.executeSessionStartHooks(
-        "startup",
-        messageManager.getSessionId(),
-        messageManager.getTranscriptPath(),
-      );
-
-      // Inject additionalContext as a meta user message (matches Claude Code)
-      if (sessionStartResult.additionalContext) {
-        messageManager.addUserMessage({
-          content: `<system-reminder>\nSessionStart hook additional context: ${sessionStartResult.additionalContext}\n</system-reminder>`,
-          isMeta: true,
-        });
-      }
-
-      // Inject initialUserMessage as a meta user message
-      if (sessionStartResult.initialUserMessage) {
-        messageManager.addUserMessage({
-          content: sessionStartResult.initialUserMessage,
-          isMeta: true,
-        });
-      }
-
-      logger?.debug(
-        `Initialization Phase [SessionStart Hooks] took ${(performance.now() - phaseStart).toFixed(2)}ms`,
-      );
-    } catch (error) {
-      logger?.warn("SessionStart hooks execution failed:", error);
-    }
-
     // Resolve and validate configuration after loading settings.json
     resolveAndValidateConfig();
 
@@ -261,6 +233,7 @@ export class InitializationService {
 
     // Handle session restoration or set provided messages
     const sessionPhaseStart = performance.now();
+    let restoredSession: SessionData | undefined;
     if (options?.messages) {
       // If messages are provided, use them directly (useful for testing)
       messageManager.setMessages(options.messages);
@@ -268,19 +241,21 @@ export class InitializationService {
       messageManager.rebuildUsageFromMessages(options.messages);
     } else {
       // Otherwise, handle session restoration
-      const sessionToRestore = await handleSessionRestoration(
+      restoredSession = await handleSessionRestoration(
         options?.restoreSessionId,
         options?.continueLastSession,
         messageManager.getWorkdir(),
       );
       // Rebuild usage array from restored messages
-      messageManager.rebuildUsageFromMessages(sessionToRestore?.messages || []);
+      messageManager.rebuildUsageFromMessages(
+        restoredSession?.messages || [],
+      );
 
-      if (sessionToRestore) {
-        messageManager.initializeFromSession(sessionToRestore);
+      if (restoredSession) {
+        messageManager.initializeFromSession(restoredSession);
 
         // Update task manager with the root session ID to ensure continuity across compactions
-        taskManager.setTaskListId(sessionToRestore.id);
+        taskManager.setTaskListId(restoredSession.id);
 
         // After session is initialized, load tasks for the session
         const tasks = await taskManager.listTasks();
@@ -290,6 +265,49 @@ export class InitializationService {
     logger?.debug(
       `Initialization Phase [Session Restoration] took ${(performance.now() - sessionPhaseStart).toFixed(2)}ms`,
     );
+
+    // Execute SessionStart hooks — **after** restoration, like Claude Code
+    // (a resumed conversation appears without waiting for its hooks, and
+    // `SessionStart` runs again on resume with `source: "resume"` so hooks can
+    // refresh their context). Restoring replaces the whole message list, so
+    // injecting before it dropped the context of every restore startup.
+    try {
+      const phaseStart = performance.now();
+      const sessionStartResult = await hookManager.executeSessionStartHooks(
+        restoredSession ? "resume" : "startup",
+        // A resumed hook must describe the session we just adopted, not the
+        // empty one this Agent was created with.
+        restoredSession?.id ?? messageManager.getSessionId(),
+        messageManager.getTranscriptPath(),
+        messageManager,
+      );
+
+      // Inject additionalContext as a meta user message. Same text and same
+      // dedupe for all four sources: on resume the restored list already ends
+      // with the previous copy and this call skips it.
+      if (sessionStartResult.additionalContext) {
+        messageManager.addMetaMessageIfAbsent(
+          wrapInSystemReminder(
+            `SessionStart hook additional context: ${sessionStartResult.additionalContext}`,
+          ),
+        );
+      }
+
+      // Inject initialUserMessage as a meta user message. Startup only: on a
+      // resume the restored conversation already has its own first turn.
+      if (!restoredSession && sessionStartResult.initialUserMessage) {
+        messageManager.addUserMessage({
+          content: sessionStartResult.initialUserMessage,
+          isMeta: true,
+        });
+      }
+
+      logger?.debug(
+        `Initialization Phase [SessionStart Hooks] took ${(performance.now() - phaseStart).toFixed(2)}ms`,
+      );
+    } catch (error) {
+      logger?.warn("SessionStart hooks execution failed:", error);
+    }
 
     logger?.debug(
       `Total Initialization took ${(performance.now() - startTime).toFixed(2)}ms`,

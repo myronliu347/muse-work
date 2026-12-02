@@ -7,6 +7,7 @@ import type { ConfigurationService } from "./configurationService.js";
 import type { AIManager } from "../managers/aiManager.js";
 import type { SubagentManager } from "../managers/subagentManager.js";
 import type { TaskManager } from "./taskManager.js";
+import { wrapInSystemReminder } from "../prompts/index.js";
 
 export interface InteractionContext {
   messageManager: MessageManager;
@@ -234,12 +235,16 @@ export class InteractionService {
           "resume",
           sessionData.id,
           messageManager.getTranscriptPath(),
+          messageManager,
         );
         if (sessionStartResult.additionalContext) {
-          messageManager.addUserMessage({
-            content: `<system-reminder>\nSessionStart hook additional context: ${sessionStartResult.additionalContext}\n</system-reminder>`,
-            isMeta: true,
-          });
+          // The restored list already ends with the copy from the previous
+          // run; dedupe keeps a repeated restore from stacking it again.
+          messageManager.addMetaMessageIfAbsent(
+            wrapInSystemReminder(
+              `SessionStart hook additional context: ${sessionStartResult.additionalContext}`,
+            ),
+          );
         }
       } catch (error) {
         logger?.warn(

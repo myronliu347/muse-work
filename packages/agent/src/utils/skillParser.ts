@@ -1,6 +1,7 @@
 import { readFileSync } from "fs";
 import { dirname } from "path";
 import { parseFrontmatterYaml, splitFrontmatter } from "./frontmatterYaml.js";
+import { normalizeCommandArgumentNames } from "./commandArgumentParser.js";
 import {
   findUnresolvedSkillPlaceholders,
   substituteSkillPlaceholders,
@@ -106,6 +107,44 @@ export function parseSkillFile(
       allowedTools = resolved;
     }
 
+    // `disallowed-tools` is parsed exactly like `allowed-tools` (YAML list or
+    // comma string, placeholders resolved once here). Deny beats allow, so a
+    // tool in both lists is refused while the skill runs. The camelCase
+    // spelling is the same field; the kebab form wins when both are written.
+    let disallowedTools: string[] | undefined;
+    const rawDisallowedTools =
+      result.frontmatter["disallowed-tools"] ??
+      result.frontmatter.disallowedTools;
+    if (Array.isArray(rawDisallowedTools)) {
+      disallowedTools = rawDisallowedTools.map((t) => String(t).trim());
+    } else if (typeof rawDisallowedTools === "string") {
+      disallowedTools = rawDisallowedTools
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
+    }
+
+    if (disallowedTools?.length) {
+      const resolved: string[] = [];
+      for (const rule of disallowedTools) {
+        const substituted = substituteSkillPlaceholders(rule, {
+          skillPath,
+          pluginRoot,
+        });
+        const unresolved = findUnresolvedSkillPlaceholders(substituted);
+        if (unresolved.length > 0) {
+          result.warnings.push(
+            `disallowed-tools rule "${rule}" keeps ${unresolved.join(", ")} — ` +
+              `no path to substitute it with, so the rule is not registered ` +
+              `and its command will ask for confirmation`,
+          );
+          continue;
+        }
+        resolved.push(substituted);
+      }
+      disallowedTools = resolved;
+    }
+
     // Extract disable-model-invocation
     const disableModelInvocation =
       result.frontmatter["disable-model-invocation"] === true ||
@@ -117,12 +156,45 @@ export function parseSkillFile(
       result.frontmatter["user-invocable"] === true ||
       result.frontmatter["user-invocable"] === "true";
 
+    // `aliases` are extra `/` names for this skill. Same rule as Claude Code:
+    // a list or a comma/space separated string, each entry a valid skill name;
+    // invalid entries are dropped with a warning and the skill keeps the rest.
+    const rawAliases = result.frontmatter.aliases;
+    const aliasEntries: unknown[] = Array.isArray(rawAliases)
+      ? rawAliases
+      : typeof rawAliases === "string"
+        ? rawAliases.split(/[,\s]+/)
+        : [];
+    const aliases: string[] = [];
+    for (const entry of aliasEntries) {
+      if (typeof entry !== "string") continue;
+      const alias = entry.trim();
+      if (alias === "") continue;
+      if (!/^[a-z0-9-]{1,64}$/.test(alias)) {
+        result.warnings.push(
+          `alias "${alias}" is not a valid skill name (lowercase letters, numbers, hyphens, max 64 chars) — ignored`,
+        );
+        continue;
+      }
+      if (!aliases.includes(alias)) aliases.push(alias);
+    }
+
+    const argumentNames = normalizeCommandArgumentNames(
+      result.frontmatter.arguments,
+    );
     result.skillMetadata = {
       name: result.frontmatter.name,
       description: result.frontmatter.description,
       type: skillType,
       skillPath,
       allowedTools,
+      ...(disallowedTools?.length ? { disallowedTools } : {}),
+      ...(argumentNames.length > 0 ? { arguments: argumentNames } : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
+      ...(typeof result.frontmatter["argument-hint"] === "string" &&
+      result.frontmatter["argument-hint"].trim()
+        ? { argumentHint: result.frontmatter["argument-hint"].trim() }
+        : {}),
       context: result.frontmatter.context,
       agent: result.frontmatter.agent,
       model: result.frontmatter.model as string | undefined,

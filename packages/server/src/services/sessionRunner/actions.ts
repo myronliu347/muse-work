@@ -61,6 +61,8 @@ export function createActions(ctx: RunnerContext): SessionRunner {
     titleGenerating,
   } = ctx;
   const core = ctx.core;
+/** Hard cap on a transcript read: past it, only the tail is read and paging stops. */
+const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
   const agent = ctx.agent;
 
   function toPageMessages(messages: unknown[]): PageMessage[] {
@@ -76,6 +78,26 @@ export function createActions(ctx: RunnerContext): SessionRunner {
     const diskId = session.museSessionId ?? sessionId;
     const data = await agent.loadMainSessionFromDisk(diskId, session.workdir);
     return toPageMessages(data?.messages ?? []);
+  }
+
+  /**
+   * Older-page read with a hard size cap: past 50 MiB the loader reads only the
+   * tail and reports `truncated`, so paging stops instead of re-parsing the
+   * whole file on every scroll-up.
+   */
+  async function readDiskMessagesForPage(
+    sessionId: string,
+  ): Promise<{ messages: PageMessage[]; truncated: boolean }> {
+    const session = store.get(sessionId);
+    if (!session) return { messages: [], truncated: false };
+    const diskId = session.museSessionId ?? sessionId;
+    const data = await agent.loadMainSessionFromDisk(diskId, session.workdir, {
+      maxBytes: TRANSCRIPT_BYTES_MAX,
+    });
+    return {
+      messages: toPageMessages(data?.messages ?? []),
+      truncated: Boolean(data?.truncated),
+    };
   }
 
   /** Newest messages only, read from the file tail (first page of the UI). */
@@ -106,7 +128,7 @@ export function createActions(ctx: RunnerContext): SessionRunner {
     sessionId: string,
     opts?: { before?: string; limit?: number },
     read?: { tail?: boolean },
-  ): Promise<{ messages: unknown[]; hasMore: boolean }> {
+  ): Promise<{ messages: unknown[]; hasMore: boolean; truncated?: boolean }> {
     const session = store.get(sessionId);
     if (!session) {
       throw Object.assign(new Error(`session not found: ${sessionId}`), {
@@ -122,12 +144,15 @@ export function createActions(ctx: RunnerContext): SessionRunner {
         : 0;
     let disk: PageMessage[];
     let hasOlder = false;
+    let truncated = false;
     if (tail > 0) {
       const recent = await readRecentDiskMessages(sessionId, tail);
       disk = recent.messages;
       hasOlder = recent.hasOlder;
     } else {
-      disk = await readDiskMessages(sessionId);
+      const capped = await readDiskMessagesForPage(sessionId);
+      disk = capped.messages;
+      truncated = capped.truncated;
     }
     const existing = agents.get(sessionId);
     if (existing) core.touchAgent(sessionId);
@@ -146,7 +171,10 @@ export function createActions(ctx: RunnerContext): SessionRunner {
       messages: pruneMissingImageRefs(
         enrichFileHistory(nested, session.workdir, sessionId),
       ),
-      hasMore: page.hasMore,
+      // A truncated page is the floor: saying "more" would invite another read
+      // of the same oversized file.
+      hasMore: truncated ? false : page.hasMore,
+      ...(truncated ? { truncated: true } : {}),
     };
   }
 

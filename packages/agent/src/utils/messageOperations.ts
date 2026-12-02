@@ -533,6 +533,36 @@ export function sliceFromLastCompact(messages: Message[]): Message[] {
 }
 
 /**
+ * Strip the `usage` that the rounds preserved across a compaction still carry.
+ *
+ * After a fold the list is `[summary, ...preserved rounds]`, and those preserved
+ * rounds were produced by requests sent *before* the compaction — their
+ * `usage.total_tokens` measures history that has already been folded away.
+ * Left in place, both the pre-request estimate and the usage readout treat it
+ * as "how big the context is now", so the readout stays at 100% and the next
+ * input triggers another compaction.
+ *
+ * Both the fold (`compactMessagesAndUpdateSession`) and session restore
+ * (`initializeFromSession`) go through this: on restore the numbers are still
+ * in the transcript, and slicing removes messages but not their usage. The
+ * summary block keeps its own usage — that is the bookkeeping for the
+ * compaction call itself, and the boundary-aware scan already excludes it.
+ */
+export function withoutPreCompactionUsage(messages: Message[]): Message[] {
+  return messages.map((message) => {
+    if (
+      !message.usage ||
+      message.blocks?.some((block) => block.type === "compact")
+    ) {
+      return message;
+    }
+    const copy = { ...message };
+    delete copy.usage;
+    return copy;
+  });
+}
+
+/**
  * Extracts displayable text from a Message object, handling various block types.
  * Returns the first available content block.
  */

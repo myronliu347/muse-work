@@ -1,6 +1,7 @@
 import { Container } from "./container.js";
 import { ForegroundTaskManager } from "../managers/foregroundTaskManager.js";
 import { BackgroundTaskManager } from "../managers/backgroundTaskManager.js";
+import { ShellProcessReaper } from "../managers/shellProcessReaper.js";
 import { MessageQueue } from "../managers/messageQueue.js";
 import { TaskManager } from "../services/taskManager.js";
 import { MessageManager } from "../managers/messageManager.js";
@@ -163,6 +164,13 @@ export function setupAgentContainer(
     workdir,
   });
   container.register("BackgroundTaskManager", backgroundTaskManager);
+
+  // Per-agent ledger of the process groups a shell left behind (`nohup … &`,
+  // `node server.js &`). Recorded when the shell exits, terminated in destroy()
+  // — per agent, not process-wide: a daemon hosting several sessions must never
+  // reap another session's processes.
+  const shellProcessReaper = new ShellProcessReaper();
+  container.register("ShellProcessReaper", shellProcessReaper);
 
   const mcpManager = new McpManager(container, {
     callbacks,

@@ -37,6 +37,12 @@ export class SlashCommandManager {
   private commands = new Map<string, SlashCommand>();
   private customCommands = new Map<string, CustomSlashCommand>();
   private skillCommandIds = new Set<string>();
+  /**
+   * Command ids that exist only as an alias of a skill's own name. `/shorthand`
+   * runs exactly like `/skill-name` but stays out of `getCommands()`, because
+   * the `/` menu is one row per skill.
+   */
+  private skillAliasCommandIds = new Set<string>();
   /** Ids registered by plugins, so they can be dropped per-plugin and are not
    * mistaken for disk-sourced custom commands. */
   private pluginCommandIds = new Set<string>();
@@ -106,7 +112,7 @@ export class SlashCommandManager {
         // Generate description: prioritize custom description, otherwise use default description
         const description =
           command.description ||
-          `Custom command: ${command.name}${hasParameterPlaceholders(command.content) ? " (supports parameters)" : ""}`;
+          `Custom command: ${command.name}${hasParameterPlaceholders(command.content, command.config?.arguments) ? " (supports parameters)" : ""}`;
 
         // Register as a regular command with a handler that executes the custom command
         this.registerCommand({
@@ -121,6 +127,7 @@ export class SlashCommandManager {
               processedContent = substituteCommandParameters(
                 processedContent,
                 args,
+                command.config?.arguments,
               );
             }
 
@@ -148,6 +155,7 @@ export class SlashCommandManager {
       this.unregisterCommand(commandId);
     }
     this.skillCommandIds.clear();
+    this.skillAliasCommandIds.clear();
 
     const skillSourceFor = (skill: SkillMetadata): SkillSource => {
       if (skill.pluginName) return "plugin";
@@ -219,6 +227,12 @@ export class SlashCommandManager {
                     prompt: prepared.content,
                     subagent_type: subagentType,
                     model: skill.model,
+                    // A `context: fork` skill's `disallowed-tools` travel into
+                    // the subagent that runs it: the ban belongs to the skill,
+                    // not to the conversation it was started from.
+                    ...(skill.disallowedTools?.length
+                      ? { disallowedTools: skill.disallowedTools }
+                      : {}),
                   },
                   false,
                   () => {
@@ -342,6 +356,35 @@ export class SlashCommandManager {
       });
     }
 
+    // Aliases are registered as a second pass, after every skill's own name, so
+    // an alias can never take the name of a skill that comes later. A name
+    // already taken wins, and a hidden skill (`user-invocable: false`) grants
+    // no aliases.
+    for (const skill of skills) {
+      if (skill.userInvocable === false || !skill.aliases?.length) {
+        continue;
+      }
+      const command = this.commands.get(skill.name);
+      if (!command) continue;
+
+      for (const alias of skill.aliases) {
+        if (alias === skill.name || this.skillAliasCommandIds.has(alias)) {
+          continue;
+        }
+        if (this.commands.has(alias)) {
+          logger?.debug(
+            `Skill alias '${alias}' of '${skill.name}' ignored: /${alias} is already taken`,
+          );
+          continue;
+        }
+        this.skillAliasCommandIds.add(alias);
+        // Join the skill-command set so the next refresh drops the alias with
+        // its primary command instead of leaking a stale `/alias`.
+        this.skillCommandIds.add(alias);
+        this.registerCommand({ ...command, id: alias, name: alias });
+      }
+    }
+
     logger?.debug(`Registered ${skills.length} skill commands`);
   }
 
@@ -362,7 +405,7 @@ export class SlashCommandManager {
       // Generate description: prioritize custom description, otherwise use default description
       const description =
         command.description ||
-        `Plugin command: ${namespacedName}${hasParameterPlaceholders(command.content) ? " (supports parameters)" : ""}`;
+        `Plugin command: ${namespacedName}${hasParameterPlaceholders(command.content, command.config?.arguments) ? " (supports parameters)" : ""}`;
 
       this.registerCommand({
         id: namespacedId,
@@ -376,6 +419,7 @@ export class SlashCommandManager {
             processedContent = substituteCommandParameters(
               processedContent,
               args,
+              command.config?.arguments,
             );
           }
 
@@ -457,7 +501,11 @@ export class SlashCommandManager {
    * Get all available commands
    */
   public getCommands(): SlashCommand[] {
-    return Array.from(this.commands.values());
+    // One row per skill: aliases resolve and execute, but do not duplicate the
+    // menu entry.
+    return Array.from(this.commands.values()).filter(
+      (command) => !this.skillAliasCommandIds.has(command.id),
+    );
   }
 
   /**

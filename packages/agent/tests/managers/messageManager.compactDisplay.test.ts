@@ -172,3 +172,83 @@ describe("MessageManager compaction display stream", () => {
     expect(messageManager.getMessages()).toEqual([]);
   });
 });
+
+describe("MessageManager compaction usage accounting", () => {
+  let messageManager: MessageManager;
+  const workdir = "/test/workdir";
+  const container = new Container();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    container.register("MemoryService", {
+      getCombinedMemoryContent: vi.fn().mockResolvedValue("base memory"),
+    } as unknown as Record<string, unknown>);
+    messageManager = new MessageManager(container, {
+      callbacks: {},
+      workdir,
+    });
+  });
+
+  it("strips pre-compaction usage from preserved rounds and resets the readout", async () => {
+    const usage = {
+      prompt_tokens: 900,
+      completion_tokens: 100,
+      total_tokens: 1000,
+    };
+    messageManager.addUserMessage({ content: "msg1" });
+    messageManager.addAssistantMessage("msg2");
+    messageManager.addUserMessage({ content: "msg3" });
+    messageManager.addAssistantMessage("msg4", undefined, usage);
+    messageManager.addUserMessage({ content: "msg5" });
+    messageManager.setlatestTotalTokens(1000);
+
+    await messageManager.compactMessagesAndUpdateSession("compacted content");
+
+    const messages = messageManager.getMessages();
+    expect(messages[0].blocks[0].type).toBe("compact");
+    for (const message of messages.slice(1)) {
+      expect(message.usage).toBeUndefined();
+    }
+    expect(messageManager.getLatestTotalTokens()).toBe(0);
+  });
+
+  it("strips stale usage when restoring a compacted session", () => {
+    const usage = {
+      prompt_tokens: 900,
+      completion_tokens: 100,
+      total_tokens: 1000,
+    };
+    const sessionData = {
+      id: "sess-usage",
+      messages: [
+        {
+          id: "c1",
+          role: "assistant",
+          blocks: [{ type: "compact", content: "summary" }],
+          timestamp: "2026-01-01T00:00:00.000Z",
+          usage,
+        },
+        {
+          id: "u2",
+          role: "user",
+          blocks: [{ type: "text", content: "new q" }],
+          timestamp: "2026-01-01T00:00:00.000Z",
+          usage,
+        },
+      ],
+      metadata: {
+        workdir: "/test/workdir",
+        lastActiveAt: "2026-01-01T00:00:00.000Z",
+        latestTotalTokens: 1000,
+      },
+    } as Parameters<MessageManager["initializeFromSession"]>[0];
+
+    messageManager.initializeFromSession(sessionData);
+
+    const [summary, kept] = messageManager.getMessages();
+    // The summary keeps the compaction call's own accounting; kept rounds lose
+    // the numbers that measured folded history.
+    expect(summary.usage).toEqual(usage);
+    expect(kept.usage).toBeUndefined();
+  });
+});

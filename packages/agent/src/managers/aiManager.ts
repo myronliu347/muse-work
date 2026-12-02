@@ -13,6 +13,11 @@ import {
 } from "../utils/taskReminder.js";
 import { getChangedFilesReminder } from "../utils/fileChangeReminder.js";
 import {
+  buildSkillListingAnnouncement,
+  collectSkillListingState,
+  resolveSkillListingCharBudget,
+} from "../utils/skillListing.js";
+import {
   buildMcpInstructionsAnnouncement,
   collectAnnouncedServers,
 } from "../utils/mcpInstructions.js";
@@ -175,6 +180,13 @@ export class AIManager {
   /** Pending cwd-recovery notice (set when getWorkdir() auto-recovers), consumed by tools */
   private pendingCwdRecovery: { from: string; to: string } | null = null;
   private consecutiveCompactionFailures: number = 0;
+  /**
+   * Set when a Stop / SubagentStop hook blocked the previous turn, so the next
+   * Stop hook invocation can be told it is already a continuation
+   * (`stop_hook_active` in the hook input, aligned with Claude Code). Reset at
+   * the start of every user-visible turn.
+   */
+  private stopHookActive = false;
   private readonly maxTurns?: number;
   /** Start turns without project/user memory injection (`omitAgentsMd` subagents) */
   private readonly omitAgentsMd: boolean;
@@ -505,6 +517,40 @@ export class AIManager {
   }
 
   /**
+   * Shared MessageQueue, when the container has one. Subagents own a separate
+   * queue, so resolving it through the container keeps each agent draining only
+   * its own notifications.
+   */
+  private getMessageQueue(): MessageQueue | undefined {
+    return this.container.has("MessageQueue")
+      ? this.container.get<MessageQueue>("MessageQueue")
+      : undefined;
+  }
+
+  /**
+   * Turn one batch of `<task-notification>` XML into notification messages.
+   *
+   * Shared by the turn-end drain, the mid-turn drain and the idle wake-up path,
+   * so all three agree on what a notification becomes — including a workflow's
+   * `result`, which is the whole point of its notification.
+   */
+  public injectTaskNotifications(notifications: string[]): void {
+    for (const notification of notifications) {
+      const block = parseTaskNotificationXml(notification);
+      if (block) {
+        this.messageManager.addNotificationMessage({
+          taskId: block.taskId,
+          taskType: block.taskType,
+          status: block.status,
+          summary: block.summary,
+          outputFile: block.outputFile,
+          result: block.result,
+        });
+      }
+    }
+  }
+
+  /**
    * Pre-request auto-compaction check (aligned with Claude Code's
    * autoCompactIfNeeded). Runs before every API request is issued: estimates
    * the context that is about to be sent (last response's total_tokens plus
@@ -678,20 +724,23 @@ export class AIManager {
               "compact",
               newSessionId,
               this.messageManager.getTranscriptPath(),
+              this.messageManager,
               this.subagentType,
             );
           if (sessionStartResult.additionalContext) {
-            this.messageManager.addUserMessage({
-              content: `<system-reminder>\nSessionStart hook additional context: ${sessionStartResult.additionalContext}\n</system-reminder>`,
-              isMeta: true,
-            });
+            // The head copy was folded into the summary, so the list no longer
+            // holds it and this injection lands again; `addMetaMessageIfAbsent`
+            // is still the same call the other three sources make.
+            this.messageManager.addMetaMessageIfAbsent(
+              wrapInSystemReminder(
+                `SessionStart hook additional context: ${sessionStartResult.additionalContext}`,
+              ),
+            );
           }
-          if (sessionStartResult.initialUserMessage) {
-            this.messageManager.addUserMessage({
-              content: sessionStartResult.initialUserMessage,
-              isMeta: true,
-            });
-          }
+          // `initialUserMessage` is not injected on compact: compaction is not
+          // the start of the conversation (it already had its first turn).
+          // Claude Code scopes that field to non-interactive mode; only
+          // `additionalContext` is meant to be re-injected after a fold.
         } catch (error) {
           logger?.warn(
             `SessionStart hooks on compact failed: ${(error as Error).message}`,
@@ -769,6 +818,52 @@ export class AIManager {
    * connection happens, and rewriting the system prompt mid-session would drop
    * the whole cached prefix (see `utils/mcpInstructions.ts`).
    */
+  /**
+   * Announce the available-skill list as a meta message.
+   *
+   * The list is deliberately not in the `Skill` tool description: the skill set
+   * changes mid-session (watcher refresh, plugin reload) and the description
+   * sits in the cached `tools[]` prefix, so inlining it would rewrite that
+   * prefix on every change. The marker/hash protocol in
+   * `utils/skillListing.ts` keeps this from re-announcing every turn.
+   */
+  private maybeAnnounceSkillListing(): void {
+    // Tests that count transcript entries opt out; the announcement itself is
+    // covered by the dedicated listing tests.
+    if (process.env.MUSE_DISABLE_SKILL_LISTING === "1") return;
+    const skillManager = this.skillManager;
+    if (!skillManager) return;
+
+    let skills;
+    try {
+      skills = skillManager.getAvailableSkills();
+    } catch {
+      // Not initialized yet: an absent list must not read as "no skills".
+      return;
+    }
+
+    // Same visibility rules the inline description applied: a skill the model
+    // may not invoke is not listed, and a fork-context skill is not offered to
+    // a subagent (it would need a subagent of its own).
+    const eligible = skills.filter(
+      (skill) =>
+        !skill.disableModelInvocation &&
+        (!this.subagentType || skill.context !== "fork"),
+    );
+
+    const text = buildSkillListingAnnouncement(
+      collectSkillListingState(this.messageManager.getMessages()),
+      eligible,
+      resolveSkillListingCharBudget(this.getMaxInputTokens()),
+    );
+    if (!text) return;
+
+    this.messageManager.addUserMessage({
+      content: wrapInSystemReminder(text),
+      isMeta: true,
+    });
+  }
+
   private maybeAnnounceMcpInstructions(): void {
     const mcpManager = this.mcpManager;
     // Optional for the same reason as `getEffectiveAdditionalDirectories` above:
@@ -1426,6 +1521,8 @@ ${question}`;
     const ownsTurnSnapshot = recursionDepth === 0;
     if (ownsTurnSnapshot) {
       this.liveConfigManager?.onTurnStart();
+      // A fresh user turn is never a stop-hook continuation.
+      this.stopHookActive = false;
     }
 
     // Reserve this turn synchronously before any async work. Bumping the
@@ -1544,11 +1641,39 @@ ${question}`;
           // never goes out. Skipped on fork paths (they use runForkLoop).
           await this.maybeAutoCompactBeforeRequest(abortController);
 
+          // The skill list, before the snapshot below, so a skill added by this
+          // turn's watcher refresh lands in the request that can already use it.
+          this.maybeAnnounceSkillListing();
+
           // Announce MCP servers' own usage notes (persisted meta message) before
           // the snapshot below, so a server that connected mid-session explains
           // itself in the request that can already call it. After compaction, so
           // the announcement is not the content that just got summarized away.
           this.maybeAnnounceMcpInstructions();
+
+          // Background-task notifications are drained at the request boundary:
+          // a task that finished while this turn's tools were running lands in
+          // the request about to be sent, so the model can act on it inside the
+          // same turn instead of waiting for the turn to end.
+          //
+          // `turnDepth > turnOffset` is the whole gate: it says this turn has
+          // already made at least one request, so the notification rides a
+          // request that was going out anyway and can never extend the turn on
+          // its own. On a turn's FIRST request the queue is left alone: there
+          // the notification would be the thing triggering work, which is the
+          // turn-end path's job — and draining it early would lose it when that
+          // first turn is aborted before the request lands.
+          if (
+            turnDepth > turnOffset &&
+            !abortController.signal.aborted &&
+            !toolAbortController.signal.aborted
+          ) {
+            const pendingNotifications =
+              this.getMessageQueue()?.drainNotifications() ?? [];
+            if (pendingNotifications.length > 0) {
+              this.injectTaskNotifications(pendingNotifications);
+            }
+          }
 
           // Get recent message history
           const rawMessages = this.messageManager.getMessages();
@@ -2095,28 +2220,13 @@ ${question}`;
         // queue's "send now" button), it would spawn a second, orphaned,
         // uninterruptible agent loop. The notification stays queued for the
         // next turn.
-        const messageQueue = this.container.has("MessageQueue")
-          ? this.container.get<MessageQueue>("MessageQueue")
-          : undefined;
+        const messageQueue = this.getMessageQueue();
         if (
           messageQueue &&
           messageQueue.hasNotifications() &&
           !isCurrentlyAborted
         ) {
-          const notifications = messageQueue.drainNotifications();
-          for (const notification of notifications) {
-            const block = parseTaskNotificationXml(notification);
-            if (block) {
-              this.messageManager.addNotificationMessage({
-                taskId: block.taskId,
-                taskType: block.taskType,
-                status: block.status,
-                summary: block.summary,
-                outputFile: block.outputFile,
-                result: block.result,
-              });
-            }
-          }
+          this.injectTaskNotifications(messageQueue.drainNotifications());
           // Re-assert loading state before restarting: if this turn was
           // aborted, abortAIMessage already reset loading to false, and the
           // restart below continues the conversation — the UI must show
@@ -2282,6 +2392,8 @@ ${question}`;
         subagentType: this.subagentType, // Include subagent type in hook context
         backgroundTasks, // Stop-only: running background tasks snapshot
         lastAssistantMessage: lastAssistantText, // Stop/SubagentStop: last assistant message text
+        stopHookActive: this.stopHookActive, // Stop/SubagentStop: already continued by a stop hook
+        permissionMode: this.getModelConfig().permissionMode,
         // Stop hooks don't need toolName, toolInput, toolResponse, or userPrompt
         env: Object.fromEntries(
           Object.entries(this.mergedEnv).filter((e) => e[1] !== undefined),
@@ -2299,7 +2411,8 @@ ${question}`;
           this.messageManager,
         );
 
-        // If hook processing indicates we should block (exit code 2), continue conversation
+        // If hook processing indicates we should block (exit code 2, or
+        // `{"decision":"block"}` on stdout), continue the conversation.
         if (processResult.shouldBlock) {
           logger?.info(
             `${hookName} hook blocked stopping with error:`,
@@ -2307,6 +2420,9 @@ ${question}`;
           );
           shouldContinue = true;
         }
+        // Remember across turns whether this continuation came from a stop
+        // hook, so the next Stop sees `stop_hook_active: true`.
+        this.stopHookActive = processResult.shouldBlock;
       }
 
       // Log hook execution results for debugging

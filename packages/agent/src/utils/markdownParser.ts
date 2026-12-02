@@ -10,6 +10,7 @@ import {
 } from "../constants/toolLimits.js";
 import { logger } from "./globalLogger.js";
 import { parseFrontmatterYaml, splitFrontmatter } from "./frontmatterYaml.js";
+import { normalizeCommandArgumentNames } from "./commandArgumentParser.js";
 import { resolveShellPath } from "./shellResolver.js";
 
 const execAsync = promisify(exec);
@@ -61,6 +62,20 @@ export function parseMarkdownFile(filePath: string): ParsedMarkdownFile {
         typeof frontmatter.description === "string"
       ) {
         config.description = frontmatter.description;
+      }
+
+      const argumentHint = frontmatter["argument-hint"];
+      if (typeof argumentHint === "string" && argumentHint.trim()) {
+        config.argumentHint = argumentHint.trim();
+      }
+
+      // `arguments` names the positional arguments (`arguments: system stack`
+      // → the body can use `$system` / `$stack`).
+      const argumentNames = normalizeCommandArgumentNames(
+        frontmatter.arguments,
+      );
+      if (argumentNames.length > 0) {
+        config.arguments = argumentNames;
       }
 
       if (frontmatter["allowed-tools"]) {

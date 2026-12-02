@@ -4,6 +4,12 @@ import {
   type InitializationContext,
 } from "../../src/services/initializationService.js";
 import { Container } from "../../src/utils/container.js";
+import { handleSessionRestoration } from "../../src/services/session.js";
+
+vi.mock("../../src/services/session.js", async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return { ...actual, handleSessionRestoration: vi.fn() };
+});
 
 describe("InitializationService", () => {
   let context: InitializationContext;
@@ -37,6 +43,7 @@ describe("InitializationService", () => {
     container.register("MemoryService", mockMemoryService);
 
     const mockAddUserMessage = vi.fn();
+    const mockAddMetaMessageIfAbsent = vi.fn();
 
     context = {
       skillManager: {
@@ -75,11 +82,13 @@ describe("InitializationService", () => {
       } as unknown as InitializationContext["hookManager"],
       messageManager: {
         getSessionId: vi.fn().mockReturnValue("test"),
-        getTranscriptPath: vi.fn(),
         setMessages: vi.fn(),
         rebuildUsageFromMessages: vi.fn(),
         getWorkdir: vi.fn().mockReturnValue("/test/workdir"),
+        getTranscriptPath: vi.fn().mockReturnValue("/test/transcript.json"),
+        initializeFromSession: vi.fn(),
         addUserMessage: mockAddUserMessage,
+        addMetaMessageIfAbsent: mockAddMetaMessageIfAbsent,
       } as unknown as InitializationContext["messageManager"],
       memoryRuleManager: {
         discoverRules: vi.fn(),
@@ -158,10 +167,11 @@ describe("InitializationService", () => {
 
       await InitializationService.initialize(context);
 
-      expect(context.messageManager.addUserMessage).toHaveBeenCalledWith({
-        content: `<system-reminder>\nSessionStart hook additional context: Project context from hook\n</system-reminder>`,
-        isMeta: true,
-      });
+      expect(
+        context.messageManager.addMetaMessageIfAbsent,
+      ).toHaveBeenCalledWith(
+        `<system-reminder>\nSessionStart hook additional context: Project context from hook\n</system-reminder>`,
+      );
     });
 
     it("should inject initialUserMessage as a meta user message", async () => {
@@ -191,15 +201,70 @@ describe("InitializationService", () => {
 
       await InitializationService.initialize(context);
 
-      expect(context.messageManager.addUserMessage).toHaveBeenCalledTimes(2);
-      expect(context.messageManager.addUserMessage).toHaveBeenNthCalledWith(1, {
-        content: `<system-reminder>\nSessionStart hook additional context: Extra context\n</system-reminder>`,
-        isMeta: true,
-      });
-      expect(context.messageManager.addUserMessage).toHaveBeenNthCalledWith(2, {
+      expect(
+        context.messageManager.addMetaMessageIfAbsent,
+      ).toHaveBeenCalledWith(
+        `<system-reminder>\nSessionStart hook additional context: Extra context\n</system-reminder>`,
+      );
+      expect(context.messageManager.addUserMessage).toHaveBeenCalledTimes(1);
+      expect(context.messageManager.addUserMessage).toHaveBeenCalledWith({
         content: "Initial message",
         isMeta: true,
       });
+    });
+
+    it("restores the session before running SessionStart with source resume", async () => {
+      const restored = {
+        id: "restored-session",
+        messages: [
+          {
+            id: "u1",
+            role: "user" as const,
+            blocks: [{ type: "text" as const, content: "old question" }],
+            timestamp: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        metadata: {
+          workdir: "/test/workdir",
+          lastActiveAt: "2026-01-01T00:00:00.000Z",
+          latestTotalTokens: 0,
+        },
+      };
+      vi.mocked(handleSessionRestoration).mockResolvedValue(restored);
+      vi.mocked(context.hookManager.executeSessionStartHooks).mockResolvedValue(
+        {
+          results: [],
+          additionalContext: "resume context",
+          initialUserMessage: "must not be injected on resume",
+        },
+      );
+
+      await InitializationService.initialize({
+        ...context,
+        options: {
+          ...(context.options ?? {}),
+          continueLastSession: true,
+        } as InitializationContext["options"],
+      });
+
+      const initializeCall = vi.mocked(context.messageManager.initializeFromSession)
+        .mock.invocationCallOrder[0];
+      const hookCall = vi.mocked(context.hookManager.executeSessionStartHooks)
+        .mock.invocationCallOrder[0];
+      expect(initializeCall).toBeLessThan(hookCall);
+
+      expect(context.hookManager.executeSessionStartHooks).toHaveBeenCalledWith(
+        "resume",
+        "restored-session",
+        "/test/transcript.json",
+        context.messageManager,
+      );
+      expect(
+        context.messageManager.addMetaMessageIfAbsent,
+      ).toHaveBeenCalledWith(
+        `<system-reminder>\nSessionStart hook additional context: resume context\n</system-reminder>`,
+      );
+      expect(context.messageManager.addUserMessage).not.toHaveBeenCalled();
     });
 
     it("should not add user messages when hook returns no context", async () => {
@@ -212,6 +277,9 @@ describe("InitializationService", () => {
       await InitializationService.initialize(context);
 
       expect(context.messageManager.addUserMessage).not.toHaveBeenCalled();
+      expect(
+        context.messageManager.addMetaMessageIfAbsent,
+      ).not.toHaveBeenCalled();
     });
 
     it("should continue initialization when SessionStart hooks fail", async () => {

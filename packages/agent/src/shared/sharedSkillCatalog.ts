@@ -7,7 +7,12 @@ import {
 } from "./diskSkillDiscovery.js";
 import type { SkillMetadata } from "../types/skills.js";
 import { resolveWorkdirKey } from "./pathKey.js";
-import { FileWatcherService } from "../services/fileWatcher.js";
+import {
+  DEFAULT_IGNORED_MATCHERS,
+  FileWatcherService,
+  isDotEntry,
+  type FileWatcherConfig,
+} from "../services/fileWatcher.js";
 import { logger } from "../utils/globalLogger.js";
 import { CONFIG_DIR_NAME } from "../utils/constants.js";
 
@@ -34,6 +39,9 @@ type CatalogEntry = {
   fileWatcher: FileWatcherService | null;
   listeners: Set<SkillCatalogListener>;
   refreshChain: Promise<void>;
+  /** Coalesces a burst of watcher events into one rescan (installers unpack
+   *  dozens of files in a few hundred milliseconds). */
+  reloadTimer: ReturnType<typeof setTimeout> | null;
   initPromise: Promise<void> | null;
   closed: boolean;
   wantWatch: boolean;
@@ -44,6 +52,33 @@ const catalogs = new Map<string, CatalogEntry>();
 
 let globalPersonalSkillWatcher: FileWatcherService | null = null;
 let globalPersonalSkillWatchUsers = 0;
+
+/**
+ * Watcher options for skill hot reload.
+ *
+ * Skill roots are the one place where **other processes** install into a
+ * directory we watch: installers unpack into a staging directory and
+ * `rename()` it into place. Native `fs.watch` holds a handle per directory on
+ * Windows, and renaming a tree that has a watched descendant fails with EPERM
+ * — so on Windows we poll instead (no directory handles; ~2s latency) and
+ * everywhere we skip dot-prefixed staging entries.
+ *
+ * `depth: 2` is root → `<skill>/` → one nested level: enough to see
+ * `<skill>/SKILL.md` and a skill being replaced, without walking a large asset
+ * tree.
+ */
+export function skillWatcherOptions(): Partial<FileWatcherConfig> {
+  return {
+    depth: 2,
+    ignored: [...DEFAULT_IGNORED_MATCHERS, isDotEntry],
+    ...(process.platform === "win32"
+      ? { usePolling: true, pollInterval: 1000 }
+      : {}),
+  };
+}
+
+/** One burst of installer events should cost exactly one rescan. */
+const SKILL_RELOAD_DEBOUNCE_MS = 300;
 
 function emptySnapshot(): DiskSkillSnapshot {
   return {
@@ -86,17 +121,38 @@ function skillWatchEventShouldRefresh(event: {
   );
 }
 
+/**
+ * Debounce a watcher-driven rescan: every event pushes the window out, so a
+ * burst costs exactly one rescan once it settles (the same 300ms window
+ * Claude Code uses in its skill change detector).
+ */
+function scheduleCatalogRefresh(entry: CatalogEntry): void {
+  if (entry.reloadTimer) {
+    clearTimeout(entry.reloadTimer);
+  }
+  entry.reloadTimer = setTimeout(() => {
+    entry.reloadTimer = null;
+    if (entry.closed) return;
+    requestSkillCatalogRefresh(entry.workdir).catch((error) => {
+      logger?.error("Failed to refresh skills after change:", error);
+    });
+  }, SKILL_RELOAD_DEBOUNCE_MS);
+}
+
 async function ensureGlobalPersonalSkillWatcher(
   discovery: Omit<DiskSkillDiscoveryOptions, "workdir">,
 ): Promise<void> {
   if (globalPersonalSkillWatcher) return;
-  globalPersonalSkillWatcher = new FileWatcherService(logger);
+  globalPersonalSkillWatcher = new FileWatcherService(
+    logger,
+    skillWatcherOptions(),
+  );
   for (const pathToWatch of personalSkillWatchPaths(discovery)) {
-    await globalPersonalSkillWatcher.watchFile(pathToWatch, async (event) => {
+    await globalPersonalSkillWatcher.watchFile(pathToWatch, (event) => {
       if (!skillWatchEventShouldRefresh(event)) return;
       for (const catalogEntry of catalogs.values()) {
         if (!catalogEntry.closed) {
-          await requestSkillCatalogRefresh(catalogEntry.workdir);
+          scheduleCatalogRefresh(catalogEntry);
         }
       }
     });
@@ -109,11 +165,11 @@ async function attachCatalogWatchers(entry: CatalogEntry): Promise<void> {
   globalPersonalSkillWatchUsers++;
   await ensureGlobalPersonalSkillWatcher(entry.discovery);
   if (!entry.fileWatcher) {
-    entry.fileWatcher = new FileWatcherService(logger);
+    entry.fileWatcher = new FileWatcherService(logger, skillWatcherOptions());
     for (const pathToWatch of projectSkillWatchPaths(entry.workdir)) {
-      await entry.fileWatcher.watchFile(pathToWatch, async (event) => {
+      await entry.fileWatcher.watchFile(pathToWatch, (event) => {
         if (!skillWatchEventShouldRefresh(event)) return;
-        await requestSkillCatalogRefresh(entry.workdir);
+        scheduleCatalogRefresh(entry);
       });
     }
   }
@@ -128,6 +184,10 @@ async function releaseGlobalPersonalSkillWatcher(): Promise<void> {
 
 async function teardownCatalogEntry(entry: CatalogEntry): Promise<void> {
   entry.closed = true;
+  if (entry.reloadTimer) {
+    clearTimeout(entry.reloadTimer);
+    entry.reloadTimer = null;
+  }
   entry.listeners.clear();
   const watcher = entry.fileWatcher;
   entry.fileWatcher = null;
@@ -187,6 +247,7 @@ export async function acquireSkillCatalog(
       fileWatcher: null,
       listeners: new Set(),
       refreshChain: Promise.resolve(),
+      reloadTimer: null,
       initPromise: null,
       closed: false,
       wantWatch: false,

@@ -25,7 +25,9 @@ describe("Dynamic Tool Definitions", () => {
 
       // Initially no skills
       const promptNoSkills = tool.prompt?.({ availableSkills: [] });
-      expect(promptNoSkills).toContain("No skills are currently available");
+      // The tool description is a constant; the skill list is announced per
+      // turn as a meta message (see utils/skillListing.ts).
+      expect(promptNoSkills).toContain("listed in a system message");
 
       // Add a skill
       const mockSkills = [
@@ -37,9 +39,11 @@ describe("Dynamic Tool Definitions", () => {
         },
       ];
 
-      // Tool prompt should now reflect the new skill
+      // The prompt is now a constant; the list is announced separately, so a
+      // newly added skill changes the announcement, not the tool declaration.
       const promptWithSkills = tool.prompt?.({ availableSkills: mockSkills });
-      expect(promptWithSkills).toContain("test-skill");
+      expect(promptWithSkills).not.toContain("test-skill");
+      expect(promptWithSkills).toBe(promptNoSkills);
     });
   });
 

@@ -407,4 +407,21 @@ describe("AutoMemoryService", () => {
     await drainPromise;
     expect(drained).toBe(true);
   });
+
+  describe("drain (soft budget)", () => {
+    it("resolves immediately when no extraction is in flight", async () => {
+      await expect(autoMemoryService.drain(10)).resolves.toBeUndefined();
+    });
+
+    it("gives up after the soft budget instead of holding the exit", async () => {
+      (
+        autoMemoryService as unknown as { pendingExtraction: Promise<void> }
+      ).pendingExtraction = new Promise<void>(() => {});
+
+      const startedAt = Date.now();
+      await autoMemoryService.drain(10);
+
+      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5);
+    });
+  });
 });

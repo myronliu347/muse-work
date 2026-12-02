@@ -12,8 +12,12 @@ import {
 } from "../utils/tempDir.js";
 import { resolveShellPath } from "../utils/shellResolver.js";
 import { toPosixPath, toWindowsPath } from "../utils/path.js";
+import { withConsoleCodePage } from "../utils/consoleCodePage.js";
+import {
+  getCachedShellSnapshot,
+  primeShellSnapshot,
+} from "../utils/shellSnapshot.js";
 import { stripAnsiColors } from "../utils/stringUtils.js";
-import { WindowsStreamDecoder } from "../utils/encoding.js";
 import { processToolResult } from "../utils/toolResultStorage.js";
 import { BASH_MAX_OUTPUT_CHARS } from "../constants/toolLimits.js";
 import type { ToolPlugin, ToolResult, ToolContext } from "./types.js";
@@ -277,9 +281,11 @@ The working directory persists between commands. Try to maintain your current wo
       }
 
       const { id: taskId } = backgroundTaskManager.startShell(
-        command,
+        withConsoleCodePage(command),
         undefined,
         context.workdir,
+        // The task list shows what the model wrote, not the prologue.
+        { displayCommand: command },
       );
       const task = backgroundTaskManager.getTask(taskId);
       const outputPath = task?.outputPath;
@@ -306,23 +312,37 @@ The working directory persists between commands. Try to maintain your current wo
       : describeTempDirFailure(tempDir, tempDirProbe.code) + "\n";
     const cwdTrackingEnabled = tempDirProbe.writable;
 
+    const tempCwdFile = path.join(
+      tempDir,
+      `muse_cwd_${Date.now()}_${Math.random().toString(36).substring(2, 11)}.tmp`,
+    );
+    const tempCwdFileForBash = toPosixPath(tempCwdFile);
+    const wrappedCommand = cwdTrackingEnabled
+      ? wrapCommandForCwdTracking(command, tempCwdFileForBash)
+      : command;
+
+    // Source the session's shell snapshot first, so the user's rc functions,
+    // options and aliases exist without paying a login shell per command. The
+    // build is primed in the background: the first command must not wait for a
+    // login shell (and its spawn path stays synchronous), later commands source
+    // the file once it exists. A shell that cannot produce one falls back to
+    // the plain command; see `utils/shellSnapshot.ts`.
+    primeShellSnapshot(shellPath, tempDir);
+    const shellSnapshot = getCachedShellSnapshot(shellPath, tempDir);
+    const snapshotPrelude = shellSnapshot
+      ? `. '${shellSnapshot.replace(/'/g, `'\\''`)}'; `
+      : "";
+
     // Foreground execution (original behavior)
     return new Promise((resolve) => {
-      const tempCwdFile = path.join(
-        tempDir,
-        `muse_cwd_${Date.now()}_${Math.random().toString(36).substring(2, 11)}.tmp`,
-      );
-      const tempCwdFileForBash = toPosixPath(tempCwdFile);
-      const wrappedCommand = cwdTrackingEnabled
-        ? wrapCommandForCwdTracking(command, tempCwdFileForBash)
-        : command;
-
       // fd0 is /dev/null, never a live pipe: nothing writes to the command's
       // stdin, so a pipe would only ever deliver a hang. Commands that read
       // stdin (a bare `cat`, `rg foo` with no path arg, an editor, a pager)
       // would block until the tool timeout. With /dev/null they get EOF
       // immediately. Heredocs are unaffected — the shell feeds those itself.
-      const child: ChildProcess = spawn(wrappedCommand, {
+      const child: ChildProcess = spawn(
+        withConsoleCodePage(snapshotPrelude + wrappedCommand),
+        {
         shell: shellPath,
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
@@ -339,12 +359,6 @@ The working directory persists between commands. Try to maintain your current wo
       let isBackgrounded = false;
       let isFinished = false;
 
-      // On Windows, native tools (taskkill, powershell, ...) write GBK (cp936)
-      // instead of UTF-8; decode their byte streams accordingly (issue #1753).
-      const stdoutDecoder =
-        process.platform === "win32" ? new WindowsStreamDecoder() : null;
-      const stderrDecoder =
-        process.platform === "win32" ? new WindowsStreamDecoder() : null;
 
       // Best-effort cleanup of the temp CWD file — used by abort/error/exit paths
       const cleanupTempFile = () => {
@@ -530,10 +544,15 @@ The working directory persists between commands. Try to maintain your current wo
       // is pushed while it runs: real commands almost always finish with a pipe
       // that buffers until EOF (`tail -n`, `| head`, redirection), so live
       // output would rarely show anything.
+      // Node's own streaming decoder keeps a character split across two pipe
+      // reads intact; per-chunk `toString()` would leave U+FFFD at each boundary.
+      child.stdout?.setEncoding?.("utf8");
+      child.stderr?.setEncoding?.("utf8");
+
       child.stdout?.on("data", (data) => {
         if (!isAborted && !isBackgrounded && !runInBackground) {
           const chunk = stripAnsiColors(
-            stdoutDecoder ? stdoutDecoder.push(data) : data.toString(),
+            data.toString(),
           );
           outputBuffer += chunk;
         }
@@ -542,7 +561,7 @@ The working directory persists between commands. Try to maintain your current wo
       child.stderr?.on("data", (data) => {
         if (!isAborted && !isBackgrounded && !runInBackground) {
           const chunk = stripAnsiColors(
-            stderrDecoder ? stderrDecoder.push(data) : data.toString(),
+            data.toString(),
           );
           errorBuffer += chunk;
         }
@@ -636,10 +655,15 @@ The working directory persists between commands. Try to maintain your current wo
         // If CWD changed, call the onCwdChange callback and add notification
         let cwdMessage: string | undefined;
         if (newCwd && newCwd !== context.workdir && context.onCwdChange) {
-          const isInSafeZone =
-            context.permissionManager?.isPathInSafeZone?.(newCwd) ?? true;
+          // Working directories only (workdir + user-added dirs): an internal
+          // grant such as the auto-memory directory must not become where the
+          // shell lives — every later relative path and injected skill command
+          // would run there. Claude Code resets the cwd instead.
+          const isInWorkingDirectory =
+            context.permissionManager?.isPathInWorkingDirectory?.(newCwd) ??
+            true;
 
-          if (!isInSafeZone && context.originalWorkdir) {
+          if (!isInWorkingDirectory && context.originalWorkdir) {
             context.onCwdChange(context.originalWorkdir);
             cwdMessage = `Shell cwd was reset to ${context.originalWorkdir}`;
           } else {
@@ -649,10 +673,6 @@ The working directory persists between commands. Try to maintain your current wo
         }
 
         const exitCode = code ?? 0;
-        // Decode any bytes still held at stream end (e.g. a trailing UTF-8
-        // character split across the last chunk).
-        if (stdoutDecoder) outputBuffer += stdoutDecoder.flush();
-        if (stderrDecoder) errorBuffer += stderrDecoder.flush();
         const combinedOutput =
           outputBuffer + (errorBuffer ? "\n" + errorBuffer : "");
 
@@ -709,6 +729,18 @@ The working directory persists between commands. Try to maintain your current wo
         if (timeoutHandle) {
           clearTimeout(timeoutHandle);
         }
+
+        // The shell exited on its own. Anything it backgrounded (`nohup npm run
+        // dev &`, `node server.js &`) is still in the shell's process group and
+        // has been reparented to init — record the group so the session can reap
+        // it when it is destroyed. Deliberately **no** signal here: a background
+        // service started from this tool is meant to outlive the call.
+        context.shellProcessReaper?.noteExitedShell({
+          pgid: child.pid,
+          detached: true,
+          originId: context.toolCallId ?? foregroundTaskId,
+          command,
+        });
 
         finalizeShellResult(code);
       });

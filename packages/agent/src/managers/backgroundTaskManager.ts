@@ -4,7 +4,6 @@ import * as path from "path";
 import { BackgroundTask, BackgroundShell } from "../types/processes.js";
 import { stripAnsiColors } from "../utils/stringUtils.js";
 import { readTailTextSync } from "../utils/fileUtils.js";
-import { WindowsStreamDecoder } from "../utils/encoding.js";
 import { logger } from "../utils/globalLogger.js";
 import { Container } from "../utils/container.js";
 import { MessageQueue } from "./messageQueue.js";
@@ -78,6 +77,14 @@ export class BackgroundTaskManager {
     command: string,
     timeout?: number,
     cwd?: string,
+    options?: {
+      /**
+       * What the task reports as its command when the string that runs is not
+       * what the model wrote (the Windows code-page prologue). The shell still
+       * gets `command`; this only affects what the task list shows.
+       */
+      displayCommand?: string;
+    },
   ): { id: string; child: ChildProcess; detach: () => void } {
     const id = this.generateId();
     const startTime = Date.now();
@@ -110,7 +117,7 @@ export class BackgroundTaskManager {
       id,
       type: "shell",
       process: child,
-      command,
+      command: options?.displayCommand ?? command,
       startTime,
       status: "running",
       stdout: "",
@@ -136,7 +143,6 @@ export class BackgroundTaskManager {
                 }
               }
             }, 1000);
-            forceKillTimer.unref();
           } else {
             child.kill("SIGTERM");
           }
@@ -164,16 +170,10 @@ export class BackgroundTaskManager {
       }, timeout);
     }
 
-    // On Windows, native tools (taskkill, powershell, ...) write GBK (cp936)
-    // instead of UTF-8; decode their byte streams accordingly (issue #1753).
-    const stdoutDecoder =
-      process.platform === "win32" ? new WindowsStreamDecoder() : null;
-    const stderrDecoder =
-      process.platform === "win32" ? new WindowsStreamDecoder() : null;
 
     const onStdout = (data: Buffer | string) => {
       const stripped = stripAnsiColors(
-        stdoutDecoder ? stdoutDecoder.push(data as Buffer) : data.toString(),
+        data.toString(),
       );
       shell.stdout += stripped;
       if (logStream.writable) {
@@ -184,7 +184,7 @@ export class BackgroundTaskManager {
 
     const onStderr = (data: Buffer | string) => {
       const stripped = stripAnsiColors(
-        stderrDecoder ? stderrDecoder.push(data as Buffer) : data.toString(),
+        data.toString(),
       );
       shell.stderr += stripped;
       if (logStream.writable) {
@@ -197,25 +197,22 @@ export class BackgroundTaskManager {
       if (timeoutHandle) {
         clearTimeout(timeoutHandle);
       }
-      // Decode any bytes still held at stream end (e.g. a trailing UTF-8
-      // character split across the last chunk).
-      if (stdoutDecoder) {
-        const rest = stdoutDecoder.flush();
-        if (rest) {
-          shell.stdout += rest;
-          if (logStream.writable) {
-            logStream.write(rest);
-          }
-        }
-      }
-      if (stderrDecoder) {
-        const rest = stderrDecoder.flush();
-        if (rest) {
-          shell.stderr += rest;
-          if (logStream.writable) {
-            logStream.write(rest);
-          }
-        }
+      // Whatever this background shell left behind is still in its process
+      // group. Record it so destroy() reaps it — `cleanup()` only walks tasks
+      // still `running`, so a shell landing on `completed` here would otherwise
+      // never be looked at again. No signal: staying alive is the point of a
+      // background command.
+      if (this.container.has("ShellProcessReaper")) {
+        this.container
+          .get<
+            import("./shellProcessReaper.js").ShellProcessReaper
+          >("ShellProcessReaper")
+          ?.noteExitedShell({
+            pgid: child.pid,
+            detached: true,
+            originId: id,
+            command,
+          });
       }
       if (logStream.writable) {
         logStream.end();
@@ -271,6 +268,11 @@ export class BackgroundTaskManager {
         );
       }
     };
+
+    // Node's own streaming decoder keeps a character split across two pipe
+    // reads intact; per-chunk `toString()` would leave U+FFFD at each boundary.
+    child.stdout?.setEncoding?.("utf8");
+    child.stderr?.setEncoding?.("utf8");
 
     child.stdout?.on("data", onStdout);
     child.stderr?.on("data", onStderr);
@@ -349,7 +351,6 @@ export class BackgroundTaskManager {
                 }
               }
             }, 1000);
-            forceKillTimer.unref();
           } else {
             child.kill("SIGTERM");
           }
@@ -362,16 +363,14 @@ export class BackgroundTaskManager {
     this.tasks.set(id, shell);
     this.notifyTasksChange();
 
-    // On Windows, native tools write GBK (cp936) instead of UTF-8; decode
-    // their byte streams accordingly (issue #1753).
-    const stdoutDecoder =
-      process.platform === "win32" ? new WindowsStreamDecoder() : null;
-    const stderrDecoder =
-      process.platform === "win32" ? new WindowsStreamDecoder() : null;
+
+    // One decoding path, and it is UTF-8 (the shell's code page is set first).
+    child.stdout?.setEncoding?.("utf8");
+    child.stderr?.setEncoding?.("utf8");
 
     child.stdout?.on("data", (data) => {
       const stripped = stripAnsiColors(
-        stdoutDecoder ? stdoutDecoder.push(data) : data.toString(),
+        data.toString(),
       );
       shell.stdout += stripped;
       if (logStream.writable) {
@@ -382,7 +381,7 @@ export class BackgroundTaskManager {
 
     child.stderr?.on("data", (data) => {
       const stripped = stripAnsiColors(
-        stderrDecoder ? stderrDecoder.push(data) : data.toString(),
+        data.toString(),
       );
       shell.stderr += stripped;
       if (logStream.writable) {
@@ -395,25 +394,6 @@ export class BackgroundTaskManager {
     const onExit = (code: number | null) => {
       if (settled) return;
       settled = true;
-      // Decode any bytes still held at stream end
-      if (stdoutDecoder) {
-        const rest = stdoutDecoder.flush();
-        if (rest) {
-          shell.stdout += rest;
-          if (logStream.writable) {
-            logStream.write(rest);
-          }
-        }
-      }
-      if (stderrDecoder) {
-        const rest = stderrDecoder.flush();
-        if (rest) {
-          shell.stderr += rest;
-          if (logStream.writable) {
-            logStream.write(rest);
-          }
-        }
-      }
       if (logStream.writable) {
         logStream.end();
       }

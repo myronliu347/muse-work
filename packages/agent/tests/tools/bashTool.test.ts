@@ -904,6 +904,7 @@ EOF
         createContext: vi.fn().mockReturnValue({}),
         checkPermission: vi.fn().mockResolvedValue({ behavior: "allow" }),
         isPathInSafeZone: vi.fn().mockReturnValue(true),
+        isPathInWorkingDirectory: vi.fn().mockReturnValue(true),
       };
       const testContext: ToolContext = {
         ...context,
@@ -933,6 +934,7 @@ EOF
         createContext: vi.fn().mockReturnValue({}),
         checkPermission: vi.fn().mockResolvedValue({ behavior: "allow" }),
         isPathInSafeZone: vi.fn().mockReturnValue(false),
+        isPathInWorkingDirectory: vi.fn().mockReturnValue(false),
       };
       const testContext: ToolContext = {
         ...context,
@@ -986,6 +988,7 @@ EOF
         createContext: vi.fn().mockReturnValue({}),
         checkPermission: vi.fn().mockResolvedValue({ behavior: "allow" }),
         isPathInSafeZone: vi.fn().mockReturnValue(false),
+        isPathInWorkingDirectory: vi.fn().mockReturnValue(false),
       };
       const testContext: ToolContext = {
         ...context,

@@ -5,6 +5,7 @@ import type { Skill, SkillCollection, SkillError, SkillMetadata } from "../types
 import { parseSkillFile } from "../utils/skillParser.js";
 import { getBuiltinSkillsDir } from "../utils/configPaths.js";
 import { logger } from "../utils/globalLogger.js";
+import { isDotEntry } from "../services/fileWatcher.js";
 import { CONFIG_DIR_NAME } from "../utils/constants.js";
 
 export type DiskSkillSnapshot = {
@@ -198,6 +199,9 @@ async function findSkillDirectories(skillsPath: string): Promise<string[]> {
   try {
     const entries = await readdir(skillsPath, { withFileTypes: true });
     for (const entry of entries) {
+      // Dot-prefixed entries are never skills (a name cannot start with `.`)
+      // and are exactly what an installer's staging directory looks like.
+      if (isDotEntry(entry.name)) continue;
       const fullPath = join(skillsPath, entry.name);
       if (entry.isDirectory()) {
         directories.push(fullPath);

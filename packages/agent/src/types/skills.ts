@@ -21,11 +21,19 @@ export interface SkillMetadata {
    */
   skillPath: string;
   allowedTools?: string[];
+  /** frontmatter `disallowed-tools`: rules denied for this invocation only. */
+  disallowedTools?: string[];
   context?: "fork";
   agent?: string;
   model?: string;
   disableModelInvocation?: boolean;
   userInvocable?: boolean;
+  /** frontmatter `arguments`: names for positional args, in order. */
+  arguments?: string[];
+  /** frontmatter `aliases`: extra `/` names for this skill. */
+  aliases?: string[];
+  /** frontmatter `argument-hint`: grey parameter hint after the `/name`. */
+  argumentHint?: string;
   pluginName?: string;
   pluginRoot?: string;
 }
@@ -47,11 +55,16 @@ export interface SkillFrontmatter {
   name: string;
   description: string;
   "allowed-tools"?: string | string[];
+  "disallowed-tools"?: string | string[];
+  disallowedTools?: string | string[];
   context?: "fork";
   agent?: string;
   model?: string;
   "disable-model-invocation"?: boolean | string;
   "user-invocable"?: boolean | string;
+  arguments?: string | string[];
+  aliases?: string | string[];
+  "argument-hint"?: string;
   [key: string]: unknown;
 }
 

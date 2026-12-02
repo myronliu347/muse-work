@@ -6,6 +6,7 @@ import { SubagentManager } from "./managers/subagentManager.js";
 import { McpManager } from "./managers/mcpManager.js";
 import { LspManager } from "./managers/lspManager.js";
 import { BackgroundTaskManager } from "./managers/backgroundTaskManager.js";
+import { ShellProcessReaper } from "./managers/shellProcessReaper.js";
 import { MessageQueue, type QueuedMessage } from "./managers/messageQueue.js";
 import { SlashCommandManager } from "./managers/slashCommandManager.js";
 import { PluginManager } from "./managers/pluginManager.js";
@@ -37,7 +38,6 @@ import { configValidator } from "./utils/configValidator.js";
 import { SkillManager } from "./managers/skillManager.js";
 import { TaskManager } from "./services/taskManager.js";
 import path from "node:path";
-import { parseTaskNotificationXml } from "./utils/notificationXml.js";
 import { InitializationService } from "./services/initializationService.js";
 import {
   InteractionService,
@@ -47,12 +47,14 @@ import { ConfigurationService } from "./services/configurationService.js";
 import { setSessionCustomTitle } from "./services/session.js";
 import { Container } from "./utils/container.js";
 import { setupAgentContainer } from "./utils/containerSetup.js";
+import { AUTO_MEMORY_DRAIN_TIMEOUT_MS } from "./services/autoMemoryService.js";
 
 export class Agent {
   private messageManager: MessageManager;
   private aiManager: AIManager;
 
   private backgroundTaskManager: BackgroundTaskManager;
+  private shellProcessReaper: ShellProcessReaper;
   private logger?: Logger; // Add optional logger property
   private toolManager: ToolManager; // Add tool registry instance
   private mcpManager: McpManager; // Add MCP manager instance
@@ -221,6 +223,7 @@ export class Agent {
     this.messageManager = this.container.get("MessageManager")!;
     this.taskManager = this.container.get("TaskManager")!;
     this.backgroundTaskManager = this.container.get("BackgroundTaskManager")!;
+    this.shellProcessReaper = this.container.get("ShellProcessReaper")!;
     this.mcpManager = this.container.get("McpManager")!;
     this.lspManager = this.container.get("LspManager")!;
     this.permissionManager = this.container.get("PermissionManager")!;
@@ -500,23 +503,15 @@ export class Agent {
     this.options.callbacks?.onQueuedMessagesChange?.(this.queuedMessages);
 
     if (next.type === "notification") {
-      // Drain all pending notifications and batch them into a single AI turn
+      // Drain all pending notifications and batch them into a single AI turn.
+      // The parse/inject step is shared with the in-turn and turn-end drains,
+      // so all three agree on the message shape — including a workflow's
+      // `result`, which the idle path used to drop.
       const allNotifications = [
         next.content,
         ...this.messageQueue.drainNotifications(),
       ];
-      for (const xml of allNotifications) {
-        const block = parseTaskNotificationXml(xml);
-        if (block) {
-          this.messageManager.addNotificationMessage({
-            taskId: block.taskId,
-            taskType: block.taskType,
-            status: block.status,
-            summary: block.summary,
-            outputFile: block.outputFile,
-          });
-        }
-      }
+      this.aiManager.injectTaskNotifications(allNotifications);
       await this.aiManager.sendAIMessage({ recursionDepth: 0 });
     } else {
       await this.sendMessage(next.content, next.images);
@@ -929,6 +924,27 @@ export class Agent {
     this.options.callbacks?.onBackgroundCurrentTask?.();
   }
 
+  /**
+   * Wait for an in-flight auto-memory extraction, with a soft budget.
+   *
+   * Opt-in, and only for a caller that is about to exit the process: a host
+   * that is shutting down drains once before `destroy()` so the last turn's
+   * memories survive. Past the budget it gives up and the caller carries on —
+   * a model request must never hold an exit hostage. Hosts whose process keeps
+   * living (server, desktop) skip this: the fork finishes on its own and
+   * `destroy()` does not wait.
+   */
+  public async drainAutoMemory(
+    timeoutMs: number = AUTO_MEMORY_DRAIN_TIMEOUT_MS,
+  ): Promise<void> {
+    const autoMemoryService =
+      this.container.get<
+        import("./services/autoMemoryService.js").AutoMemoryService
+      >("AutoMemoryService");
+    if (!autoMemoryService) return;
+    await autoMemoryService.drain(timeoutMs);
+  }
+
   /** Destroy managers, clean up resources */
   public async destroy(): Promise<void> {
     // Terminal guard: suppress any dispatch triggered during teardown (e.g. the
@@ -971,6 +987,10 @@ export class Agent {
     this.abortSlashCommand();
     // Cleanup background task manager
     this.backgroundTaskManager.cleanup();
+    // Session destroy is the reliable reap point: shells only record on exit,
+    // and `nohup … &` is a legitimate way to start a service. SIGTERM per group
+    // now, SIGKILL the survivors after the grace period.
+    this.shellProcessReaper.reap();
     // Cleanup MCP connections
     await this.mcpManager.cleanup();
     // Cleanup LSP connections
@@ -979,25 +999,18 @@ export class Agent {
     }
     // Cleanup subagent manager
     this.subagentManager.cleanup();
-    // Drain an in-flight auto-memory extraction fork so the process doesn't
-    // exit mid-extraction
-    try {
-      const autoMemoryService =
-        this.container.get<
-          import("./services/autoMemoryService.js").AutoMemoryService
-        >("AutoMemoryService");
-      if (autoMemoryService) {
-        await autoMemoryService.drain();
-      }
-    } catch (error) {
-      this.logger?.warn(
-        `Auto-memory extraction drain failed: ${(error as Error).message}`,
-      );
-    }
+    // No drain of the auto-memory extraction fork here: destroy() is also
+    // called by hosts that keep running, and a model request has no bound
+    // worth putting on a teardown. A caller that is exiting and would lose the
+    // last turn's memories calls `drainAutoMemory()` *before* destroy.
     // Drop per-module listeners (e.g. SlashCommandManager on SkillManager)
     // before shared catalog/config unsubscribe so no in-flight refresh pins
     // the agent graph.
     this.teardown();
+    // Drop the reaper too: it holds an entry in the module-level exit-sweep
+    // set, and a long-lived daemon must not accumulate one stranded ledger per
+    // session ever opened. Entries are already gone (reap() above).
+    this.shellProcessReaper.dispose();
     // Cleanup skill manager
     await this.skillManager.destroy();
     // Cleanup live configuration reload

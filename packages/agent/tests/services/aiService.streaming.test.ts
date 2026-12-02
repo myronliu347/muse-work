@@ -138,6 +138,7 @@ describe("AI Service - Streaming", () => {
           choices: [
             {
               delta: { content: "world!" },
+              finish_reason: "stop",
             },
           ],
         };
@@ -204,6 +205,7 @@ describe("AI Service - Streaming", () => {
           choices: [
             {
               delta: { content: "Let me read that file for you." },
+              finish_reason: "tool_calls",
             },
           ],
         };
@@ -397,6 +399,7 @@ describe("AI Service - Streaming", () => {
           choices: [
             {
               delta: {},
+              finish_reason: "stop",
             },
           ],
         };
@@ -444,6 +447,7 @@ describe("AI Service - Streaming", () => {
           choices: [
             {
               delta: {},
+              finish_reason: "stop",
             },
           ],
           usage: {

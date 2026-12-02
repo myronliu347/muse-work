@@ -209,3 +209,182 @@ describe("AI Service - streaming body failure falls back to non-streaming", () =
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("AI Service - streaming usage request", () => {
+  let callAgent: (
+    options: CallAgentOptions,
+  ) => Promise<import("@/services/aiService.js").CallAgentResult>;
+
+  beforeEach(async () => {
+    mockCreate.mockReset();
+    const aiService = await import("@/services/aiService.js");
+    callAgent = aiService.callAgent;
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("asks for usage on every streaming request by default", async () => {
+    mockCreate.mockReturnValueOnce(
+      streamingResponse([
+        { choices: [{ delta: { content: "hi" } }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+      ]),
+    );
+
+    await callAgent({
+      gatewayConfig: TEST_GATEWAY_CONFIG,
+      modelConfig: TEST_MODEL_CONFIG,
+      messages: [{ role: "user", content: "Test message" }],
+      workdir: "/test/workdir",
+      onContentDelta: () => {},
+    });
+
+    expect(mockCreate.mock.calls[0][0].stream_options).toEqual({
+      include_usage: true,
+    });
+  });
+
+  it("lets a model opt out with stream_options: null", async () => {
+    mockCreate.mockReturnValueOnce(
+      streamingResponse([
+        { choices: [{ delta: { content: "hi" } }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+      ]),
+    );
+
+    await callAgent({
+      gatewayConfig: TEST_GATEWAY_CONFIG,
+      modelConfig: {
+        ...TEST_MODEL_CONFIG,
+        options: { stream_options: null },
+      },
+      messages: [{ role: "user", content: "Test message" }],
+      workdir: "/test/workdir",
+      onContentDelta: () => {},
+    });
+
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("stream_options");
+  });
+
+  it("keeps a configured stream_options object verbatim", async () => {
+    mockCreate.mockReturnValueOnce(
+      streamingResponse([
+        { choices: [{ delta: { content: "hi" } }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+      ]),
+    );
+
+    await callAgent({
+      gatewayConfig: TEST_GATEWAY_CONFIG,
+      modelConfig: {
+        ...TEST_MODEL_CONFIG,
+        options: { stream_options: { include_usage: false } },
+      },
+      messages: [{ role: "user", content: "Test message" }],
+      workdir: "/test/workdir",
+      onContentDelta: () => {},
+    });
+
+    expect(mockCreate.mock.calls[0][0].stream_options).toEqual({
+      include_usage: false,
+    });
+  });
+
+  it("does not send stream_options when the request is not streaming", async () => {
+    mockCreate.mockReturnValueOnce({
+      withResponse: vi.fn().mockResolvedValue({
+        data: {
+          choices: [{ message: { content: "plain" }, finish_reason: "stop" }],
+        },
+        response: { headers: new Map() },
+      }),
+    });
+
+    await callAgent({
+      gatewayConfig: TEST_GATEWAY_CONFIG,
+      modelConfig: TEST_MODEL_CONFIG,
+      messages: [{ role: "user", content: "Test message" }],
+      workdir: "/test/workdir",
+      stream: false,
+    });
+
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("stream_options");
+  });
+});
+
+describe("AI Service - stream ends without a completion marker", () => {
+  let callAgent: (
+    options: CallAgentOptions,
+  ) => Promise<import("@/services/aiService.js").CallAgentResult>;
+
+  beforeEach(async () => {
+    mockCreate.mockReset();
+    const aiService = await import("@/services/aiService.js");
+    callAgent = aiService.callAgent;
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("treats a clean EOF without finish_reason as truncated and re-issues non-streaming", async () => {
+    mockCreate
+      .mockReturnValueOnce(
+        streamingResponse([
+          { choices: [{ delta: { content: "half an ans" } }] },
+        ]),
+      )
+      .mockReturnValueOnce(nonStreamingResponse("the full answer"));
+
+    const result = await callAgent({
+      gatewayConfig: TEST_GATEWAY_CONFIG,
+      modelConfig: TEST_MODEL_CONFIG,
+      messages: [{ role: "user", content: "Test message" }],
+      workdir: "/test/workdir",
+      onContentDelta: () => {},
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(mockCreate.mock.calls[1][0].stream).toBe(false);
+    expect(result.content).toBe("the full answer");
+    expect(result.stream_fallback).toBe(true);
+  });
+
+  it("keeps a stream that ends on a tool_call marker as complete", async () => {
+    mockCreate.mockReturnValueOnce(
+      streamingResponse([
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_1",
+                    type: "function",
+                    function: { name: "Read", arguments: "{}" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { choices: [{ delta: {}, finish_reason: "tool_calls" }] },
+      ]),
+    );
+
+    const result = await callAgent({
+      gatewayConfig: TEST_GATEWAY_CONFIG,
+      modelConfig: TEST_MODEL_CONFIG,
+      messages: [{ role: "user", content: "Test message" }],
+      workdir: "/test/workdir",
+      onContentDelta: () => {},
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(result.tool_calls).toHaveLength(1);
+    expect(result.stream_fallback).toBeUndefined();
+  });
+});

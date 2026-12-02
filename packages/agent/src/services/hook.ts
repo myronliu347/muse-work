@@ -97,6 +97,20 @@ async function buildHookJsonInput(
     }
   }
 
+  // `stop_hook_active` is Claude Code's circuit breaker for a hook that blocks
+  // unconditionally: the next Stop knows it is already a continuation.
+  if (
+    (context.event === "Stop" || context.event === "SubagentStop") &&
+    context.stopHookActive !== undefined
+  ) {
+    jsonInput.stop_hook_active = context.stopHookActive;
+  }
+
+  // The permission mode rides every event, matching Claude Code's hook input.
+  if (context.permissionMode !== undefined) {
+    jsonInput.permission_mode = context.permissionMode;
+  }
+
   // Add background_tasks for Stop events only (not SubagentStop).
   if (context.event === "Stop") {
     jsonInput.background_tasks = context.backgroundTasks ?? [];

@@ -364,3 +364,51 @@ describe("estimateContextTokens", () => {
     expect(estimateContextTokens(messages)).toBe(300 + TEXT_TOKENS);
   });
 });
+
+describe("compaction boundary accounting", () => {
+  const compact = makeMessage({
+    id: "c1",
+    role: "assistant",
+    blocks: [{ type: "compact", content: "summary" }],
+  });
+  const usage = (total: number): Usage => ({
+    prompt_tokens: total - 10,
+    completion_tokens: 10,
+    total_tokens: total,
+  });
+
+  it("ignores usage at or before the last compact boundary", () => {
+    const messages = [
+      makeMessage({ id: "u1", usage: usage(5000) }),
+      makeMessage({ id: "a1", usage: usage(6000) }),
+      compact,
+      makeMessage({ id: "u2", usage: usage(1200) }),
+    ];
+
+    expect(extractLatestTotalTokens(messages)).toBe(1200);
+  });
+
+  it("returns 0 when only pre-compaction usage exists", () => {
+    const messages = [
+      makeMessage({ id: "u1", usage: usage(5000) }),
+      compact,
+      makeMessage({ id: "u2" }),
+    ];
+
+    expect(extractLatestTotalTokens(messages)).toBe(0);
+  });
+
+  it("anchors the context estimate after the boundary, not before it", () => {
+    const messages = [
+      makeMessage({ id: "u1", usage: usage(9500) }),
+      compact,
+      makeMessage({ id: "a1" }),
+      makeMessage({ id: "u2", blocks: [{ type: "text", content: text400 }] }),
+    ];
+
+    const estimate = estimateContextTokens(messages);
+    // 400 chars ≈ 100 tokens; the 9500 anchor would have returned >9500.
+    expect(estimate).toBeLessThan(1000);
+    expect(estimate).toBeGreaterThan(0);
+  });
+});

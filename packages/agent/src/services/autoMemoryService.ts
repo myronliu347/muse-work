@@ -21,6 +21,13 @@ import {
 import type { Message } from "../types/index.js";
 
 /**
+ * Soft budget for a caller that has to wait for the extraction before its
+ * process exits. Long enough for one fork run on a slow model, short enough
+ * that a wedged request cannot hold the exit.
+ */
+export const AUTO_MEMORY_DRAIN_TIMEOUT_MS = 60_000;
+
+/**
  * Message fed back to the extraction fork when the model requests a tool
  * outside the allowed set (Bash rm, MCP tools, Agent, out-of-dir writes...).
  */
@@ -169,8 +176,22 @@ export class AutoMemoryService {
    * Wait for an in-flight extraction to settle. Called from Agent.dispose so
    * the process doesn't exit while the extraction fork is mid-flight.
    */
-  async drain(): Promise<void> {
-    await this.pendingExtraction;
+  async drain(timeoutMs: number = AUTO_MEMORY_DRAIN_TIMEOUT_MS): Promise<void> {
+    const pending = this.pendingExtraction;
+    if (!pending) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        pending,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+          timer.unref();
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   /**

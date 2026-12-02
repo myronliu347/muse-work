@@ -9,6 +9,11 @@ describe("pathSafety utils", () => {
   describe("isPathInside", () => {
     beforeEach(() => {
       vi.clearAllMocks();
+      // The implementation calls `realpathSync.native`; the auto-mock only
+      // provides the plain function, so point both at the same mock.
+      (
+        fs.realpathSync as unknown as { native: typeof fs.realpathSync }
+      ).native = fs.realpathSync;
     });
 
     it("should return true if target is the same as parent", () => {

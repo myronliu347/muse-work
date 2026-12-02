@@ -20,6 +20,99 @@ describe("skillParser", () => {
   });
 
   describe("parseSkillFile", () => {
+    it("parses frontmatter arguments as ordered placeholder names", () => {
+      mockReadFileSync.mockReturnValue(`---
+name: named-args
+description: Uses named arguments
+arguments: system, target_stack
+---
+
+Fix $system on $target_stack.`);
+
+      const result = parseSkillFile("/path/to/named-args/SKILL.md");
+
+      expect(result.skillMetadata.arguments).toEqual([
+        "system",
+        "target_stack",
+      ]);
+    });
+
+    it("accepts a YAML block list for argument names", () => {
+      mockReadFileSync.mockReturnValue(`---
+name: named-args
+description: Uses named arguments
+arguments:
+  - system
+  - target_stack
+---
+
+Body.`);
+
+      const result = parseSkillFile("/path/to/named-args/SKILL.md");
+
+      expect(result.skillMetadata.arguments).toEqual([
+        "system",
+        "target_stack",
+      ]);
+    });
+
+    it("parses disallowed-tools with the same shape as allowed-tools", () => {
+      mockReadFileSync.mockReturnValue(`---
+name: restricted
+description: Cannot use certain tools
+disallowed-tools: Bash, Write
+---
+
+Body.`);
+
+      const result = parseSkillFile("/path/to/restricted/SKILL.md");
+
+      expect(result.skillMetadata.disallowedTools).toEqual(["Bash", "Write"]);
+    });
+
+    it("accepts the camelCase disallowedTools spelling", () => {
+      mockReadFileSync.mockReturnValue(`---
+name: restricted
+description: Cannot use certain tools
+disallowedTools: Read
+---
+
+Body.`);
+
+      const result = parseSkillFile("/path/to/restricted/SKILL.md");
+
+      expect(result.skillMetadata.disallowedTools).toEqual(["Read"]);
+    });
+
+    it("parses aliases and drops invalid names", () => {
+      mockReadFileSync.mockReturnValue(`---
+name: code-review
+description: Review a change
+aliases: cr, review, Bad_Name
+---
+
+Body.`);
+
+      const result = parseSkillFile("/path/to/code-review/SKILL.md");
+
+      expect(result.skillMetadata.aliases).toEqual(["cr", "review"]);
+      expect(result.warnings.join(" ")).toContain("Bad_Name");
+    });
+
+    it("parses argument-hint for the composer", () => {
+      mockReadFileSync.mockReturnValue(`---
+name: fix-issue
+description: Fix an issue
+argument-hint: "[issue-number]"
+---
+
+Body.`);
+
+      const result = parseSkillFile("/path/to/fix-issue/SKILL.md");
+
+      expect(result.skillMetadata.argumentHint).toBe("[issue-number]");
+    });
+
     it("should parse valid SKILL.md file", () => {
       const mockContent = `---
 name: test-skill

@@ -129,6 +129,12 @@ export interface ToolContext {
   messageId?: string;
   /** Foreground task manager for backgrounding tasks */
   foregroundTaskManager?: import("../types/processes.js").IForegroundTaskManager;
+  /**
+   * Per-agent ledger of the process groups a shell left behind, so they can be
+   * reaped when the session is destroyed. Absent for bare tool invocations with
+   * no agent container; Bash then simply does not record.
+   */
+  shellProcessReaper?: import("../managers/shellProcessReaper.js").ShellProcessReaper;
   /** Task manager instance for task management */
   taskManager: import("../services/taskManager.js").TaskManager;
   /** Subagent manager instance for agent delegation */

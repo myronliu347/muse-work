@@ -116,7 +116,9 @@ describe("skillTool fork", () => {
 
     const prompt = skillTool.prompt?.({ availableSkills: mockSkills });
 
-    expect(prompt).toContain("fork-skill");
+    // The prompt no longer carries the skill list at all; fork visibility is
+    // enforced by the announcement filter.
+    expect(prompt).not.toContain("fork-skill");
     expect(prompt).not.toContain("[fork: general-purpose]");
   });
 

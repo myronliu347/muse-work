@@ -18,6 +18,7 @@ import {
   createAbortPromise,
 } from "../utils/abortUtils.js";
 import { BackgroundTaskManager } from "./backgroundTaskManager.js";
+import { ShellProcessReaper } from "./shellProcessReaper.js";
 import { MessageQueue } from "./messageQueue.js";
 import { logger } from "../utils/globalLogger.js";
 import { resolveTempDir } from "../utils/tempDir.js";
@@ -106,6 +107,8 @@ export interface SubagentInstance {
   onUpdate?: () => void; // Optional callback for real-time updates
   model?: string; // Optional model override
   logStream?: fs.WriteStream; // Optional log stream for background tasks
+  /** This instance's own process-group ledger (child containers would otherwise share the parent's). */
+  shellProcessReaper?: ShellProcessReaper;
 }
 
 export interface SubagentManagerOptions {
@@ -412,6 +415,7 @@ export class SubagentManager {
       prompt: string;
       subagent_type: string;
       allowedTools?: string[];
+      disallowedTools?: string[];
       model?: string;
       stream?: boolean;
       permissionModeOverride?: PermissionMode;
@@ -487,6 +491,7 @@ export class SubagentManager {
       bypassAuthorization: parentPermissionManager?.getBypassAuthorization?.(),
       allowedRules: parentPermissionManager?.getAllowedRules(),
       deniedRules: parentPermissionManager?.getDeniedRules(),
+      askRules: parentPermissionManager?.getAskRules?.(),
       instanceAllowedRules:
         parentPermissionManager?.getInstanceAllowedRules?.(),
       instanceDeniedRules: [
@@ -518,6 +523,11 @@ export class SubagentManager {
     }
 
     // Add temporary permission rules if provided
+    if (parameters.disallowedTools?.length) {
+      subagentPermissionManager.addTemporaryDeniedRules(
+        parameters.disallowedTools,
+      );
+    }
     if (parameters.allowedTools) {
       logger.debug(
         `Adding ${parameters.allowedTools.length} temporary permission rules to subagent ${subagentId}`,
@@ -573,6 +583,15 @@ export class SubagentManager {
       subagentBackgroundTaskManager,
     );
 
+    // A child container inherits the parent's registrations, so without this
+    // the subagent would record its shells in the parent session's ledger and
+    // reaping it would take the parent's leftovers with it.
+    const subagentShellProcessReaper = new ShellProcessReaper();
+    subagentContainer.register(
+      "ShellProcessReaper",
+      subagentShellProcessReaper,
+    );
+
     const instance: SubagentInstance = {
       subagentId,
       configuration,
@@ -589,6 +608,7 @@ export class SubagentManager {
       allowedTools: parameters.allowedTools, // Store optional permission rules
       model: parameters.model, // Store optional model override
       onUpdate,
+      shellProcessReaper: subagentShellProcessReaper,
     };
 
     this.instances.set(subagentId, instance);
@@ -996,6 +1016,17 @@ export class SubagentManager {
         task.onStop = undefined;
       }
     }
+    // Stop the background shells this subagent spawned. Its manager is
+    // isolated per instance, so nothing else ever reaches them: the subagent
+    // itself is tracked in the parent manager (detached above), and
+    // `SubagentManager.cleanup()` only runs at session end — without this a
+    // `run_in_background` loop started by the subagent keeps running from the
+    // moment the subagent finishes until the whole session closes.
+    instance.backgroundTaskManager.cleanup();
+    // The subagent is finished: its leftover process groups must not wait for
+    // the whole host process to exit. Reap now and drop the ledger.
+    instance.shellProcessReaper?.reap();
+    instance.shellProcessReaper?.dispose();
     if (instance.logStream && !instance.logStream.writableEnded) {
       // Only force-close a stream that hasn't been ended yet (the completion
       // and error paths already call end(); destroy would drop buffered data).

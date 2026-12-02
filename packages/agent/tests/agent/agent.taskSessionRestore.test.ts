@@ -231,6 +231,7 @@ describe("Agent - Task Session Restoration", () => {
       "resume",
       targetSessionId,
       expect.any(String),
+      expect.anything(),
     );
 
     // additionalContext is injected as a meta user message into the restored conversation

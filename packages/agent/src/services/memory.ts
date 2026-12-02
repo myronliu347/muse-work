@@ -7,6 +7,12 @@ import { atomicWriteFile } from "../utils/atomicWrite.js";
 import { Container } from "../utils/container.js";
 import { MEMORY_ENTRYPOINT_NAME } from "../constants/memory.js";
 import { resolveAutoMemoryDirectory } from "../utils/memoryPaths.js";
+import {
+  createMemoryIncludeLoad,
+  createMemoryIncludeState,
+  expandMemoryIncludes,
+  type MemoryIncludeTier,
+} from "../utils/memoryIncludes.js";
 import { truncateEntrypointContent } from "../utils/memoryEntrypoint.js";
 import {
   buildMemoryEntrypoint,
@@ -16,8 +22,22 @@ import {
 export class MemoryService {
   private _cachedProjectMemory: string | null = null;
   private _cachedUserMemory: string | null = null;
+  private _cachedLocalMemory: string | null = null;
   private _cachedCombinedMemory: string | null = null;
   private _cachedAutoMemoryContent: string | null = null;
+
+  /**
+   * Auto-memory directory per workdir, resolved once per session.
+   *
+   * Deriving one costs a `git rev-parse --git-common-dir` subprocess — two
+   * when the workdir is not a repository — and callers ask for it on every
+   * system-prompt build, at every turn end and in the tool loop's safe-zone
+   * check. The answer is a session-stable identity (which repository this
+   * directory belongs to), so resolve it once per workdir. Deliberately not
+   * cleared by `clearCache()`: that drops memory *content*, and re-running git
+   * for a path that cannot have changed would only buy back the cost.
+   */
+  private _autoMemoryDirs = new Map<string, string>();
 
   constructor(private container: Container) {}
 
@@ -32,6 +52,7 @@ export class MemoryService {
   public clearCache(): void {
     this._cachedProjectMemory = null;
     this._cachedUserMemory = null;
+    this._cachedLocalMemory = null;
     this._cachedCombinedMemory = null;
     this._cachedAutoMemoryContent = null;
   }
@@ -41,7 +62,11 @@ export class MemoryService {
    * Uses the git common directory to ensure worktrees share the same memory.
    */
   getAutoMemoryDirectory(workdir: string): string {
-    return resolveAutoMemoryDirectory(workdir);
+    const cached = this._autoMemoryDirs.get(workdir);
+    if (cached !== undefined) return cached;
+    const memoryDir = resolveAutoMemoryDirectory(workdir);
+    this._autoMemoryDirs.set(workdir, memoryDir);
+    return memoryDir;
   }
 
   /**
@@ -145,6 +170,25 @@ export class MemoryService {
     }
   }
 
+  /**
+   * Expand one layer's `@include` references. Each layer gets its own scope in
+   * Muse (upstream shares one scope across the three layers); the per-file and
+   * total budgets still bound each layer, which is enough to keep a memory file
+   * from slurping the disk into context.
+   */
+  private async expandMemoryLayer(
+    content: string,
+    filePath: string,
+    tier: MemoryIncludeTier,
+    workdir: string | null,
+  ): Promise<string> {
+    return expandMemoryIncludes(
+      content,
+      filePath,
+      createMemoryIncludeState(tier, workdir, createMemoryIncludeLoad()),
+    );
+  }
+
   async getUserMemoryContent(): Promise<string> {
     if (this._cachedUserMemory !== null) {
       return this._cachedUserMemory;
@@ -171,14 +215,24 @@ export class MemoryService {
               contentLength: claudeContent.length,
             },
           );
-          this._cachedUserMemory = claudeContent;
+          this._cachedUserMemory = await this.expandMemoryLayer(
+            claudeContent,
+            claudeMemoryPath,
+            "user",
+            null,
+          );
           return this._cachedUserMemory;
         } catch {
           // CLAUDE.md doesn't exist or can't be read, return the default template
         }
       }
 
-      this._cachedUserMemory = content;
+      this._cachedUserMemory = await this.expandMemoryLayer(
+        content,
+        USER_MEMORY_FILE,
+        "user",
+        null,
+      );
       return this._cachedUserMemory;
     } catch (error) {
       logger.error("Failed to read user memory:", error);
@@ -197,7 +251,12 @@ export class MemoryService {
         memoryFilePath,
         contentLength: content.length,
       });
-      this._cachedProjectMemory = content;
+      this._cachedProjectMemory = await this.expandMemoryLayer(
+        content,
+        memoryFilePath,
+        "project",
+        workdir,
+      );
       return this._cachedProjectMemory;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
@@ -209,7 +268,12 @@ export class MemoryService {
             memoryFilePath: claudeMemoryPath,
             contentLength: content.length,
           });
-          this._cachedProjectMemory = content;
+          this._cachedProjectMemory = await this.expandMemoryLayer(
+            content,
+            claudeMemoryPath,
+            "project",
+            workdir,
+          );
           return this._cachedProjectMemory;
         } catch (claudeError) {
           if ((claudeError as NodeJS.ErrnoException).code === "ENOENT") {
@@ -231,18 +295,73 @@ export class MemoryService {
     }
   }
 
+  /**
+   * Read the project-level *personal* memory file (`<workdir>/AGENTS.local.md`,
+   * falling back to `CLAUDE.local.md`).
+   *
+   * This is the layer between the shared project memory and the user-level
+   * memory: private to this user (gitignored, never committed) but specific to
+   * this repository — the counterpart of CC's `CLAUDE.local.md`. Like the
+   * project layer it is read from the workdir only, with no upward walk, so a
+   * worktree needs its own copy.
+   */
+  async readLocalMemoryFile(workdir: string): Promise<string> {
+    if (this._cachedLocalMemory !== null) {
+      return this._cachedLocalMemory;
+    }
+
+    for (const fileName of ["AGENTS.local.md", "CLAUDE.local.md"]) {
+      const memoryFilePath = path.join(workdir, fileName);
+      try {
+        const content = await fs.readFile(memoryFilePath, "utf-8");
+        this._cachedLocalMemory = await this.expandMemoryLayer(
+          content,
+          memoryFilePath,
+          "local",
+          workdir,
+        );
+        logger.debug("Local memory file read successfully", {
+          memoryFilePath,
+          contentLength: this._cachedLocalMemory.length,
+        });
+        return this._cachedLocalMemory;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          logger.error("Failed to read local memory file", {
+            memoryFilePath,
+            error,
+          });
+          continue;
+        }
+      }
+    }
+
+    logger.debug("Neither AGENTS.local.md nor CLAUDE.local.md found", {
+      workdir,
+    });
+    this._cachedLocalMemory = "";
+    return "";
+  }
+
   async getCombinedMemoryContent(workdir: string): Promise<string> {
     if (this._cachedCombinedMemory !== null) {
       return this._cachedCombinedMemory;
     }
     const projectMemory = await this.readMemoryFile(workdir);
     const userMemory = await this.getUserMemoryContent();
+    const localMemory = await this.readLocalMemoryFile(workdir);
 
     let combined = "";
     if (projectMemory.trim()) combined += projectMemory;
     if (userMemory.trim()) {
       if (combined) combined += "\n\n";
       combined += userMemory;
+    }
+    // Personal project memory is loaded last, so it outranks both the shared
+    // project file and the cross-project user file.
+    if (localMemory.trim()) {
+      if (combined) combined += "\n\n";
+      combined += localMemory;
     }
     this._cachedCombinedMemory = combined;
     return combined;

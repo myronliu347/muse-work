@@ -61,3 +61,53 @@ describe("validateToolInput", () => {
     expect(empty).toBeNull();
   });
 });
+
+describe("length ceilings", () => {
+  const question = (header: string) => ({
+    question: "Which?",
+    header,
+    options: [
+      { label: "A", description: "a" },
+      { label: "B", description: "b" },
+    ],
+  });
+
+  it("rejects more items than maxItems and names both counts", () => {
+    const message = validateToolInput("AskUserQuestion", askSchema, {
+      questions: Array.from({ length: 5 }, () => question("Pick")),
+    });
+
+    expect(message).toContain(
+      "The parameter `questions` is invalid: expected at most 4 items but provided 5",
+    );
+  });
+
+  it("rejects a header longer than maxLength", () => {
+    const message = validateToolInput("AskUserQuestion", askSchema, {
+      questions: [question("a".repeat(13))],
+    });
+
+    expect(message).toContain(
+      "The parameter `questions[0].header` is invalid: expected at most 12 characters but provided 13",
+    );
+  });
+
+  it("counts characters as Unicode code points, not UTF-16 units", () => {
+    // 12 emoji are 12 characters but 24 JS `length` units: a legal header.
+    const message = validateToolInput("AskUserQuestion", askSchema, {
+      questions: [question("🙂".repeat(12))],
+    });
+
+    expect(message).toBeNull();
+  });
+
+  it("rejects rather than truncating the over-limit value", () => {
+    const message = validateToolInput("AskUserQuestion", askSchema, {
+      questions: [question("a".repeat(20))],
+    });
+
+    expect(message).toContain("provided 20");
+    // No partial value is handed back to the tool: the validator only reports.
+    expect(message).not.toContain("a".repeat(13));
+  });
+});

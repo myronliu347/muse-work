@@ -1088,10 +1088,17 @@ describe("SkillManager", () => {
         timestamp: Date.now(),
       });
 
-      // Check if skills were refreshed
-      const skills = manager.getAvailableSkills();
-      expect(skills).toHaveLength(1);
-      expect(skills[0].name).toBe("new-skill");
+      // Watcher-driven rescans are debounced by 300ms so an installer burst
+      // costs one refresh; wait for the window to close instead of asserting
+      // synchronously.
+      await vi.waitFor(
+        () => {
+          const skills = manager.getAvailableSkills();
+          expect(skills).toHaveLength(1);
+          expect(skills[0].name).toBe("new-skill");
+        },
+        { timeout: 2000 },
+      );
 
       // Check if slash commands were updated
       const commands = slashCommandManager.getCommands();

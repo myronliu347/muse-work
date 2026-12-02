@@ -32,4 +32,24 @@ describe("discoverDiskSkills", () => {
     });
     expect(snapshot.content.get("demo-skill")?.content).toContain("# Demo");
   });
+
+  it("skips dot-prefixed installer staging directories", async () => {
+    workdir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-disk-skills-"));
+    const configDir = process.env.MUSE_HOME_DIR ?? ".muse-work";
+    const staging = path.join(
+      workdir,
+      configDir,
+      "skills",
+      ".lazy-recipes.install-uuid",
+    );
+    fs.mkdirSync(staging, { recursive: true });
+    fs.writeFileSync(
+      path.join(staging, "SKILL.md"),
+      "---\nname: staging-skill\ndescription: half written\n---\n",
+    );
+
+    const snapshot = await discoverDiskSkills({ workdir });
+
+    expect(snapshot.metadata.has("staging-skill")).toBe(false);
+  });
 });

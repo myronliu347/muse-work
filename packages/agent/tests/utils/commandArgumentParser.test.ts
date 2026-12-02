@@ -5,6 +5,7 @@ import {
   parseSlashCommandInput,
   hasParameterPlaceholders,
   getUsedParameterPlaceholders,
+  normalizeCommandArgumentNames,
 } from "@/utils/commandArgumentParser.js";
 
 describe("Command Argument Parser", () => {
@@ -271,5 +272,73 @@ All details: 123 "user-auth" high-priority`,
         "$100",
       ]);
     });
+  });
+});
+
+describe("named arguments", () => {
+  it("maps the declared names onto the positional arguments", () => {
+    expect(
+      substituteCommandParameters("Fix $system on $stack", "web ios", [
+        "system",
+        "stack",
+      ]),
+    ).toBe("Fix web on ios");
+  });
+
+  it("leaves an undeclared $name as literal text", () => {
+    expect(substituteCommandParameters("Deploy $target", "", [])).toBe(
+      "Deploy $target",
+    );
+  });
+
+  it("restores an escaped \\$name as a literal dollar", () => {
+    expect(
+      substituteCommandParameters("Run \\$system then $1", "web", ["system"]),
+    ).toBe("Run $system then web");
+  });
+
+  it("matches the longest declared name first", () => {
+    expect(
+      substituteCommandParameters("$system and $sys", "a b", ["sys", "system"]),
+    ).toBe("b and a");
+  });
+
+  it("fills a missing argument with an empty string", () => {
+    expect(
+      substituteCommandParameters("$system/$stack", "web", [
+        "system",
+        "stack",
+      ]),
+    ).toBe("web/");
+  });
+
+  it("does not treat an argument value as a replacement pattern", () => {
+    expect(substituteCommandParameters("$ARGUMENTS", "$&", [])).toBe("$&");
+  });
+
+  it("counts a declared name as a placeholder", () => {
+    expect(hasParameterPlaceholders("resolve $system", ["system"])).toBe(true);
+    expect(hasParameterPlaceholders("resolve $system", [])).toBe(false);
+  });
+
+  it("drops empty, numeric, over-long and duplicate names", () => {
+    expect(
+      normalizeCommandArgumentNames([
+        "",
+        "1",
+        "system",
+        "system",
+        "x".repeat(65),
+        "target",
+      ]),
+    ).toEqual(["system", "target"]);
+  });
+
+  it("does not substitute a name inside a longer identifier", () => {
+    expect(
+      substituteCommandParameters("$systems and $system[0]", "", [
+        "system",
+      ]),
+    ).toBe("$systems and $system[0]");
   });
 });

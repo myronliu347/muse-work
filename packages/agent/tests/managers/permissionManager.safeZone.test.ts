@@ -150,3 +150,22 @@ describe("PermissionManager - Safe Zone anchored to original workdir", () => {
     });
   });
 });
+describe("PermissionManager - working directories for cd", () => {
+  it("excludes permission-only system directories", () => {
+    const manager = new PermissionManager(createContainer("/repo"), {
+      additionalDirectories: ["/shared"],
+    });
+    manager.addSystemAdditionalDirectory("/home/u/.muse-work/projects/x/memory");
+
+    expect(manager.isPathInWorkingDirectory("/repo/src")).toBe(true);
+    expect(manager.isPathInWorkingDirectory("/shared/lib")).toBe(true);
+    // The memory directory stays inside the permission safe zone...
+    expect(
+      manager.isPathInSafeZone("/home/u/.muse-work/projects/x/memory"),
+    ).toBe(true);
+    // ...but a shell must not settle there.
+    expect(
+      manager.isPathInWorkingDirectory("/home/u/.muse-work/projects/x/memory"),
+    ).toBe(false);
+  });
+});

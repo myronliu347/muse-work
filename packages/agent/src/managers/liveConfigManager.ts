@@ -260,6 +260,7 @@ export class LiveConfigManager {
       this.permissionManager.updateDeniedRules(
         config.permissions?.deny || [],
       );
+      this.permissionManager.updateAskRules?.(config.permissions?.ask || []);
       this.permissionManager.updateAdditionalDirectories(
         config.permissions?.additionalDirectories || [],
       );

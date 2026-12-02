@@ -23,6 +23,7 @@ import {
 } from "../utils/fileUtils.js";
 
 import type { Message } from "../types/index.js";
+import { TAIL_WINDOW_BYTES } from "../constants/sessionStorage.js";
 import { extractLatestTotalTokens } from "../utils/tokenCalculation.js";
 import type { SessionFilename } from "../types/session.js";
 import { isReservedEntry } from "./sessionEntries.js";
@@ -114,7 +115,7 @@ export class JsonlHandler {
   /**
    * Append a single message to JSONL file
    */
-  async appendMessage(filePath: string, message: Message): Promise<void> {
+  async appendMessage(filePath: string, message: Message): Promise<number> {
     return this.appendMessages(filePath, [message]);
   }
 
@@ -150,8 +151,11 @@ export class JsonlHandler {
    * that later messages have already pushed out of the window is invisible
    * here — that is what `readMessagesAndCustomTitle` recovers on resume.
    */
-  async readCustomTitle(filePath: string): Promise<string | undefined> {
-    for (const line of (await readTailLines(filePath)).reverse()) {
+  async readCustomTitle(
+    filePath: string,
+    windowBytes = TAIL_WINDOW_BYTES,
+  ): Promise<string | undefined> {
+    for (const line of (await readTailLines(filePath, windowBytes)).reverse()) {
       try {
         const parsed = JSON.parse(line) as {
           type?: string;
@@ -171,9 +175,9 @@ export class JsonlHandler {
   /**
    * Append multiple messages to JSONL file
    */
-  async appendMessages(filePath: string, messages: Message[]): Promise<void> {
+  async appendMessages(filePath: string, messages: Message[]): Promise<number> {
     if (messages.length === 0) {
-      return;
+      return 0;
     }
 
     return this.append(filePath, messages);
@@ -186,9 +190,9 @@ export class JsonlHandler {
     filePath: string,
     messages: Message[],
     options?: JsonlWriteOptions,
-  ): Promise<void> {
+  ): Promise<number> {
     if (messages.length === 0) {
-      return;
+      return 0;
     }
 
     const opts = { ...this.defaultWriteOptions, ...options };
@@ -219,6 +223,8 @@ export class JsonlHandler {
       // Direct append
       await appendFile(filePath, content, "utf8");
     }
+
+    return Buffer.byteLength(content, "utf8");
   }
 
   /**

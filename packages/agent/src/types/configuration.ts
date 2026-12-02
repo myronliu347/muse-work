@@ -23,6 +23,11 @@ export interface MuseConfiguration {
     allow?: string[];
     deny?: string[];
     /**
+     * Rules that force a confirmation the person must see, even when an allow
+     * rule or a bypass/acceptEdits mode would otherwise auto-allow the call.
+     */
+    ask?: string[];
+    /**
      * Default permission mode for restricted tools. Settings key aligns with
      * Claude Code's `permissions.defaultMode`; the runtime permission context
      * and CLI `--permission-mode` keep the "permission mode" naming.

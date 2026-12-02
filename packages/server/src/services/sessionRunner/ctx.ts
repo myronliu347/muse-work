@@ -319,8 +319,13 @@ export interface CreateSessionRunnerOptions {
   loadMainSessionFromDisk?: (
     sessionId: string,
     workdir: string,
-    opts?: { tail?: number },
-  ) => Promise<{ messages: unknown[]; hasOlder?: boolean } | null>;
+    opts?: { tail?: number; maxBytes?: number },
+  ) =>
+    Promise<{
+      messages: unknown[];
+      hasOlder?: boolean;
+      truncated?: boolean;
+    } | null>;
   /**
    * Called when a turn settles for sessions whose status was running. Lets
    * external schedulers react to turn completion without
@@ -374,8 +379,12 @@ export interface AgentLayer {
   loadMainSessionFromDisk(
     sessionId: string,
     workdir: string,
-    opts?: { tail?: number },
-  ): Promise<{ messages: unknown[]; hasOlder?: boolean } | null>;
+    opts?: { tail?: number; maxBytes?: number },
+  ): Promise<{
+    messages: unknown[];
+    hasOlder?: boolean;
+    truncated?: boolean;
+  } | null>;
   reconcileBackgroundTasks(sessionId: string): Promise<unknown[]>;
   getSkillsForWorkdir(workdir: string): Promise<unknown[]>;
   invalidateSkillsListCache(): void;

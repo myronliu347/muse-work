@@ -129,13 +129,122 @@ describe("HookManager session hooks", () => {
         "startup",
         "session-123",
         "/path/to/transcript.json",
+        undefined,
         "planner",
       );
       expect(result.initialUserMessage).toBe("Hello from hook");
       expect(result.additionalContext).toBeUndefined();
     });
 
-    it("should treat non-JSON stdout as additionalContext", async () => {
+    it("reads initialUserMessage from hookSpecificOutput, the Claude Code shape", async () => {
+      mockExecuteCommand.mockResolvedValue({
+        success: true,
+        duration: 100,
+        timedOut: false,
+        exitCode: 0,
+        stdout:
+          '{"hookSpecificOutput": {"hookEventName": "SessionStart", "initialUserMessage": "Inner message"}}',
+        stderr: "",
+      });
+      manager.loadConfiguration({
+        SessionStart: [
+          { hooks: [{ type: "command" as const, command: "echo json" }] },
+        ],
+      });
+
+      const result = await manager.executeSessionStartHooks(
+        "startup",
+        "session-123",
+        "/path/to/transcript.json",
+      );
+
+      expect(result.initialUserMessage).toBe("Inner message");
+      expect(result.additionalContext).toBeUndefined();
+    });
+
+    it("lets the inner initialUserMessage win over the tolerated top-level copy", async () => {
+      mockExecuteCommand.mockResolvedValue({
+        success: true,
+        duration: 100,
+        timedOut: false,
+        exitCode: 0,
+        stdout:
+          '{"initialUserMessage": "Outer", "hookSpecificOutput": {"initialUserMessage": "Inner"}}',
+        stderr: "",
+      });
+      manager.loadConfiguration({
+        SessionStart: [
+          { hooks: [{ type: "command" as const, command: "echo json" }] },
+        ],
+      });
+
+      const result = await manager.executeSessionStartHooks(
+        "startup",
+        "session-123",
+        "/path/to/transcript.json",
+      );
+
+      expect(result.initialUserMessage).toBe("Inner");
+    });
+
+    it("matches a SessionStart matcher against the firing source", async () => {
+      manager.loadConfiguration({
+        SessionStart: [
+          {
+            matcher: "compact",
+            hooks: [
+              { type: "command" as const, command: "echo compact-only" },
+            ],
+          },
+        ],
+      });
+
+      const onStartup = await manager.executeSessionStartHooks(
+        "startup",
+        "session-123",
+        "/path/to/transcript.json",
+      );
+      expect(onStartup.results).toHaveLength(0);
+      expect(mockExecuteCommand).not.toHaveBeenCalled();
+
+      const onCompact = await manager.executeSessionStartHooks(
+        "compact",
+        "session-123",
+        "/path/to/transcript.json",
+      );
+      expect(onCompact.results).toHaveLength(1);
+      expect(mockExecuteCommand).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a failing SessionStart hook as a visible error", async () => {
+      mockExecuteCommand.mockResolvedValue({
+        success: false,
+        duration: 100,
+        timedOut: false,
+        exitCode: 3,
+        stdout: "",
+        stderr: "hook exploded",
+      });
+      manager.loadConfiguration({
+        SessionStart: [
+          { hooks: [{ type: "command" as const, command: "exit 3" }] },
+        ],
+      });
+      const messageManager = {
+        addErrorBlock: vi.fn(),
+      } as unknown as import("../../src/managers/messageManager.js").MessageManager;
+
+      await manager.executeSessionStartHooks(
+        "startup",
+        "session-123",
+        "/path/to/transcript.json",
+        messageManager,
+      );
+
+      expect(messageManager.addErrorBlock).toHaveBeenCalledWith("hook exploded");
+    });
+
+    it("treats non-JSON stdout as additionalContext", async () => {
       mockExecuteCommand.mockResolvedValue({
         success: true,
         duration: 100,

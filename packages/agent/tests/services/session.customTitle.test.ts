@@ -202,7 +202,9 @@ describe("session custom title", () => {
 
       await reAppendSessionMetadata(SESSION_ID, "/repo", "我的标题");
 
-      expect(mockReadCustomTitle).toHaveBeenCalledWith(SESSION_FILE);
+      // The duplicate check scans only half the listing window: a title that
+      // close to EOF cannot be pushed out before the byte threshold fires.
+      expect(mockReadCustomTitle).toHaveBeenCalledWith(SESSION_FILE, 32768);
       expect(mockAppendCustomTitle).toHaveBeenCalledWith(
         SESSION_FILE,
         "我的标题",
@@ -210,16 +212,14 @@ describe("session custom title", () => {
       );
     });
 
-    it("prefers a fresher title written by another process", async () => {
+    it("does not duplicate a title another process already put in the tail", async () => {
       mockReadCustomTitle.mockResolvedValue("别处改的");
 
       await reAppendSessionMetadata(SESSION_ID, "/repo", "我的标题");
 
-      expect(mockAppendCustomTitle).toHaveBeenCalledWith(
-        SESSION_FILE,
-        "别处改的",
-        SESSION_ID,
-      );
+      // The tail copy is what a listing reads right now; a second identical
+      // line would only grow the file.
+      expect(mockAppendCustomTitle).not.toHaveBeenCalled();
     });
 
     it("does nothing when there is no title in memory and none in the file", async () => {

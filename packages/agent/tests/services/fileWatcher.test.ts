@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { FileWatcherService } from "../../src/services/fileWatcher.js";
+import {
+  DEFAULT_IGNORED_MATCHERS,
+  FileWatcherService,
+  isDotEntry,
+} from "../../src/services/fileWatcher.js";
 import * as chokidar from "chokidar";
 import type { Logger } from "../../src/types/index.js";
 
@@ -283,7 +287,7 @@ describe("FileWatcherService", () => {
       expect.anything(),
       expect.objectContaining({
         depth: 5,
-        ignored: ["**/node_modules/**", "**/.git/**", "**/*.swp", "**/*~"],
+        ignored: DEFAULT_IGNORED_MATCHERS,
       }),
     );
   });
@@ -370,6 +374,47 @@ describe("FileWatcherService", () => {
     await service.unwatchFile(filePath);
     expect(mockLogger.warn).toHaveBeenCalledWith(
       expect.stringContaining("Error unwatching file"),
+    );
+  });
+});
+
+describe("FileWatcherService ignore matchers", () => {
+  it("matches dependency and swap paths by basename instead of globs", () => {
+    const [isNodeModules, isSwap] = DEFAULT_IGNORED_MATCHERS as Array<
+      (filePath: string) => boolean
+    >;
+
+    expect(isNodeModules("/repo/node_modules")).toBe(true);
+    expect(isNodeModules("/repo/src/index.ts")).toBe(false);
+    expect(isSwap("/repo/file.swp")).toBe(true);
+    expect(isSwap("/repo/file~")).toBe(true);
+  });
+
+  it("treats dot-prefixed entries as scratch", () => {
+    expect(isDotEntry("/repo/.git")).toBe(true);
+    expect(isDotEntry("/repo/.install-uuid")).toBe(true);
+    expect(isDotEntry("/repo/skill")).toBe(false);
+  });
+
+  it("starts in polling mode when the caller opts in", async () => {
+    const mockWatcher = {
+      add: vi.fn(),
+      on: vi.fn().mockReturnThis(),
+      close: vi.fn(),
+    };
+    vi.mocked(chokidar.watch).mockImplementation(
+      () => mockWatcher as unknown as chokidar.FSWatcher,
+    );
+    const polling = new FileWatcherService(undefined, {
+      usePolling: true,
+      pollInterval: 1000,
+    });
+
+    await polling.watchFile("/test/file.txt", () => {});
+
+    expect(chokidar.watch).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ usePolling: true, interval: 1000 }),
     );
   });
 });
