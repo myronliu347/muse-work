@@ -32,6 +32,14 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("这一轮必须用 `SendMessage` 回");
     expect(first.systemPrompt).toContain("只写在回合正文里等于没回");
     expect(first.systemPrompt).toContain("先 `GetIssue` 读 `description`");
+    // 主链路：事项并行、事件只是感知、阶段完成不等于事项完成、note 是给未来自己的下一个动作。
+    expect(first.systemPrompt).toContain("事项就是 Issue");
+    expect(first.systemPrompt).toContain("彼此并行，没有先后串联");
+    expect(first.systemPrompt).toContain("阶段完成只算进度，不算完成");
+    expect(first.systemPrompt).toContain("事件只是感知");
+    expect(first.systemPrompt).toContain("只汇报不算动作");
+    expect(first.systemPrompt).toContain("这一轮完成后你做什么");
+    expect(first.systemPrompt).toContain("**交活**（目标达到）");
     expect(first.systemPrompt).toContain("你是这件事的负责人");
     expect(first.systemPrompt).toContain("实现的验收自己审");
     expect(first.systemPrompt).toContain("按先后处理每一段");
@@ -109,9 +117,8 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("不含待关闭的");
     expect(first.systemPrompt).toContain("[@issue:id 标题]");
     expect(first.systemPrompt).toContain("SendMessage` 带 `ats`");
-    expect(first.systemPrompt).toContain("`ats` 只做引用；`issueId` 只做归属和撕纸条");
-    expect(first.systemPrompt).toContain("跟上一条是同一条时不加");
-    expect(first.systemPrompt).toContain("不用每条都加");
+    expect(first.systemPrompt).toContain("`ats` 只做引用；`issueId` 只做归属和清 `replyPending`");
+    expect(first.systemPrompt).toContain("只有第一条带");
     expect(first.systemPrompt).not.toContain("每条都 @");
     expect(first.systemPrompt).toContain("不要为下一步再 `CreateIssue`");
     expect(first.systemPrompt).toContain("用 `AskIssue`");

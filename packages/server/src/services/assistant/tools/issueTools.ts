@@ -176,7 +176,8 @@ export function createIssueTools(deps: AssistantToolDeps) {
           },
           note: {
             type: "string",
-            description: "派活时留给自己的交代，例如做完发到群里。空字符串会清掉。",
+            description:
+              "派活时留给自己的交代：这条事项完成后你做什么（继续下一段、汇总、关单、等拍板、不用告诉用户）。空字符串会清掉。",
           },
         },
         required: ["title", "description"],
@@ -230,7 +231,8 @@ export function createIssueTools(deps: AssistantToolDeps) {
           },
           note: {
             type: "string",
-            description: "派活时留给自己的交代，例如做完发到群里。空字符串会清掉。",
+            description:
+              "派活时留给自己的交代：这条事项完成后你做什么（继续下一段、汇总、关单、等拍板、不用告诉用户）。空字符串会清掉。",
           },
           settle: {
             type: "boolean",
@@ -423,7 +425,8 @@ export function createIssueTools(deps: AssistantToolDeps) {
           message: { type: "string" },
           note: {
             type: "string",
-            description: "派活时留给自己的交代，例如做完发到群里。空字符串会清掉。",
+            description:
+              "派活时留给自己的交代：这条事项完成后你做什么（继续下一段、汇总、关单、等拍板、不用告诉用户）。空字符串会清掉。",
           },
         },
         required: ["issueId", "message"],
