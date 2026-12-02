@@ -188,12 +188,9 @@ export function createMessageTools(deps: AssistantToolDeps) {
         if (issueId && !issue) {
           return fail("issue not found; call ListIssues first");
         }
-        if (
-          issue &&
-          (issue.status === "completed" || issue.status === "cancelled")
-        ) {
-          return fail("issue is closed");
-        }
+        // 已关闭的 Issue 只是不能再往里派活（MessageIssue）或写进展
+        // （RecordProgress）；跟用户说话不受状态影响——关单后仍要在同一个
+        // 频道把结论说完。
         if (
           files.length === 0 &&
           [...message].length > SEND_MESSAGE_BODY_MAX &&

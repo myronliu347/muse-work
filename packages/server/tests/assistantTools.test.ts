@@ -901,6 +901,53 @@ describe("assistant tools", () => {
     expect(messageIssue?.config.function.description).toContain("已关闭");
   });
 
+  it("still replies in Muse after the issue is closed", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-asst-closed-send-"));
+    const issues = createIssueStore({ home });
+    const sessions = createSessionStore({ home });
+    const log = createAssistantMessageLog({ home });
+    const issue = issues.create({ title: "做完了", description: "修" });
+    const session = sessions.create({
+      workdir: "/tmp/a",
+      model: "m",
+      title: "做完了",
+    });
+    issues.setPlanning(issue.id, {
+      planningSessionId: session.id,
+      workdir: "/tmp/a",
+      worktreeEnabled: false,
+      agentMode: "single",
+    });
+    issues.complete(issue.id, "做完了");
+    const tools = createAssistantTools({
+      home,
+      issues,
+      sessions,
+      automations: createAutomationStore({ home }),
+      log,
+      hub: { broadcastAll: () => {} } as WsHub,
+      runner: {} as never,
+      // A single issue-closed event makes the runtime inherit this issueId for
+      // Muse replies — a bare SendMessage must not be blocked by it.
+      getTurnContext: () => ({
+        turnId: "turn-closed",
+        eventCount: 1,
+        issueIds: [issue.id],
+        singleIssueId: issue.id,
+      }),
+    });
+    const result = await tool(tools, "SendMessage").execute(
+      { app: "muse", message: "关单后的结论。" },
+      { sessionId: "assistant", toolUseId: "tool-1" },
+    );
+    expect(result.success).toBe(true);
+    expect(log.page().messages.at(-1)).toMatchObject({
+      role: "assistant",
+      message: "关单后的结论。",
+      issueId: issue.id,
+    });
+  });
+
   it("asks the running session without sending it a message", async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-asst-ask-"));
     const issues = createIssueStore({ home });
