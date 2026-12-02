@@ -18,7 +18,9 @@ let builder;
 function runElectronBuilder() {
   const cli = require.resolve("electron-builder/cli.js");
   return new Promise((resolve, reject) => {
-    builder = spawn(process.execPath, [cli, "--mac", "dmg"], {
+    // The tag push makes electron-builder publish implicitly; the workflow
+    // uploads the release itself, so never let it touch GitHub.
+    builder = spawn(process.execPath, [cli, "--mac", "dmg", "--publish", "never"], {
       cwd: desktopRoot,
       stdio: "inherit",
     });

@@ -4,6 +4,8 @@
   "description": "Muse desktop app (Electron)",
   "version": "0.2.18",
   "shellVersion": "0.2.0",
+  "author": "Muse Work",
+  "packageManager": "pnpm@10.34.9",
   "productName": "Muse",
   "appId": "com.muse.work",
   "build": {

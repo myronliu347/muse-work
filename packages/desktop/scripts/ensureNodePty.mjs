@@ -33,7 +33,8 @@ export function nodePtyLoadsInElectron() {
     const stderr = err.stderr ? err.stderr.toString() : "";
     const output = `${stdout}\n${stderr}`;
     if (output.includes("NODE_MODULE_VERSION") || output.includes("pty.node")) {
-      console.error(output.trim());
+      // Expected before the rebuild. Keep the log one line instead of dumping
+      // the two "Cannot find module .../pty.node" stacks into the CI log.
       return false;
     }
     throw err;
