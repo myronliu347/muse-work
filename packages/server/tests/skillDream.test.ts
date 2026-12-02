@@ -207,6 +207,30 @@ describe("skillDream candidates", () => {
     expect(prompt).toContain("不要把 SKILL.md 写成手册");
   });
 
+  it("only asks for skills that fix a long, repeatedly-guided flow", () => {
+    const prompt = buildSkillExtractorPrompt({
+      transcriptPaths: ["/tmp/transcript.jsonl"],
+      existingSkills: [],
+      existingRules: [],
+      agentsMd: "",
+      memoryIndex: "",
+      memoryDir: "/tmp/assistant-chat/memory",
+      observations: "",
+      workdir: "/tmp/assistant-chat",
+      skillRoot: "/tmp/assistant-chat/.muse-work/skills",
+      maxCandidates: 5,
+      ignored: [],
+    });
+    expect(prompt).toContain("能提升什么");
+    expect(prompt).toContain("长流程");
+    expect(prompt).toContain("多次调度");
+    expect(prompt).toContain("不要提炼成技能");
+    expect(prompt).toContain("improves");
+    // The coordinator example used to teach generic progress reports; the
+    // example must now be a dispatch-heavy business flow.
+    expect(prompt).not.toContain("progress-review");
+  });
+
   it("explains what makes a rule and how to write it", () => {
     const prompt = buildSkillExtractorPrompt({
       transcriptPaths: ["/tmp/transcript.jsonl"],
@@ -281,6 +305,7 @@ describe("skillDream candidates", () => {
           name: "progress-review",
           intent: "progress_review",
           description: "Use when the user asks for a progress review.",
+          improves: "先核会话状态再汇报，不再把执行会话的完成回执当成已验证。",
           content: skillContent("progress-review"),
           evidence: [{ day: "2026-11-17" }],
           confidence: 0.7,
@@ -294,6 +319,9 @@ describe("skillDream candidates", () => {
     const read = readSkillDrafts(draftDir);
     expect(read).toHaveLength(1);
     expect(read[0]?.name).toBe("progress-review");
+    expect(read[0]?.improves).toBe(
+      "先核会话状态再汇报，不再把执行会话的完成回执当成已验证。",
+    );
     expect(read[0]?.lint.ok).toBe(true);
   });
 });

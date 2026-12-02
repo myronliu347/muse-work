@@ -1633,6 +1633,7 @@ export interface MemoryDreamSkillView {
   description: string;
   action: "create" | "update";
   intent?: string;
+  improves?: string;
   evidence: Array<{ day?: string; quote?: string; episodeId?: string }>;
   confidence: number;
   explicit?: boolean;

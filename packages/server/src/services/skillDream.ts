@@ -51,6 +51,8 @@ export interface SkillCandidate {
   name: string;
   description: string;
   intent?: string;
+  /** What the skill changes next time, tied to the mistake users corrected. */
+  improves?: string;
   content: string;
   evidence: SkillEvidence[];
   confidence: number;
@@ -964,6 +966,9 @@ function normalizeCandidate(value: unknown): SkillCandidate | undefined {
     name,
     description,
     ...(typeof value.intent === "string" ? { intent: value.intent.slice(0, 80) } : {}),
+    ...(typeof value.improves === "string" && value.improves.trim()
+      ? { improves: value.improves.trim().slice(0, 300) }
+      : {}),
     content,
     evidence: normalizeEvidence(value.evidence),
     confidence,
@@ -1039,6 +1044,7 @@ export function writeSkillDrafts(input: {
           action,
           requestedAction: requested,
           intent: candidate.intent,
+          improves: candidate.improves,
           evidence: candidate.evidence,
           confidence: candidate.confidence,
           explicit: candidate.explicit === true,
@@ -1077,6 +1083,9 @@ export function readSkillDrafts(draftDir: string): SkillDraft[] {
         name: entry.name,
         description: typeof meta.description === "string" ? meta.description : parseFrontmatter(content).description,
         ...(typeof meta.intent === "string" ? { intent: meta.intent } : {}),
+        ...(typeof meta.improves === "string" && meta.improves
+          ? { improves: meta.improves }
+          : {}),
         content,
         evidence: normalizeEvidence(meta.evidence),
         confidence: typeof meta.confidence === "number" ? meta.confidence : 0.5,

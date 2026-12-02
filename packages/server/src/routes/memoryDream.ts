@@ -729,6 +729,7 @@ memoryDreamRoutes.get("/memory-dream/runs/:id/report", (c) => {
       description: skill.description,
       action: skill.action,
       intent: skill.intent,
+      improves: skill.improves,
       evidence: skill.evidence,
       confidence: skill.confidence,
       explicit: skill.explicit === true,

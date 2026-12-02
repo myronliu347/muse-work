@@ -220,6 +220,9 @@ function SkillRow({
         )}
       </div>
       <div className="md-skill-desc">{skill.description}</div>
+      {skill.improves ? (
+        <div className="md-skill-why">提升：{skill.improves}</div>
+      ) : null}
       <div className="md-skill-meta">
         {skill.evidence.length > 0
           ? `证据：${skill.evidence

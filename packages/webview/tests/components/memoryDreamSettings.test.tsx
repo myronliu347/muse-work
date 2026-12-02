@@ -351,6 +351,7 @@ describe("MemoryDreamSettings", () => {
       {
         name: "progress-review",
         description: "当用户要求汇总进展时使用。",
+        improves: "挡住没核会话状态就汇报。",
         action: "create",
         evidence: [{ day: "2026-11-24" }],
         confidence: 0.8,
@@ -370,6 +371,7 @@ describe("MemoryDreamSettings", () => {
       within(skillDrawer).getByRole("tab", { name: "技能 1" }),
     );
     await screen.findByText("progress-review");
+    await screen.findByText("提升：挡住没核会话状态就汇报。");
     await userEvent.click(screen.getByRole("button", { name: "采纳" }));
     await confirmDialog();
     await waitFor(() =>
