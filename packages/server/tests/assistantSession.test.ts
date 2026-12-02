@@ -39,6 +39,8 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("事件只是感知");
     expect(first.systemPrompt).toContain("只汇报不算动作");
     expect(first.systemPrompt).toContain("这一轮完成后你做什么");
+    expect(first.systemPrompt).toContain("不要只看眼前这一条");
+    expect(first.systemPrompt).toContain("先当新事");
     expect(first.systemPrompt).toContain("**交活**（目标达到）");
     expect(first.systemPrompt).toContain("你是这件事的负责人");
     expect(first.systemPrompt).toContain("实现的验收自己审");
