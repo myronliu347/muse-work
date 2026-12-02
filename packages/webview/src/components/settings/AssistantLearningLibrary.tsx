@@ -53,6 +53,11 @@ function humanize(name: string): string {
     .join(" ");
 }
 
+/** `MEMORY.md` is the memory index; it leads the library list. */
+function isMemoryIndex(name: string): boolean {
+  return name.toLowerCase() === "memory.md";
+}
+
 /** Last path segment of a markdown href, ignoring query and fragment. */
 function linkFileName(href: string): string | null {
   const raw = href.split(/[?#]/)[0].replace(/\\/g, "/");
@@ -102,14 +107,20 @@ export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
   const items = useMemo<Item[]>(() => {
     if (!data) return [];
     if (tab === "memory") {
-      return data.memory
-        .filter((item) => item.name !== "MEMORY.md")
+      return [...data.memory]
+        .sort(
+          (a, b) =>
+            Number(isMemoryIndex(b.name)) - Number(isMemoryIndex(a.name)) ||
+            a.name.localeCompare(b.name),
+        )
         .map((item) => {
           const fm = parseFrontmatter(item.content);
+          const index = isMemoryIndex(item.name);
           return {
             id: item.name,
-            title: fm.data.name || humanize(item.name),
-            description: fm.data.description ?? "",
+            title: fm.data.name || (index ? "记忆索引" : humanize(item.name)),
+            description:
+              fm.data.description || (index ? "全部记忆条目的索引" : ""),
             type: fm.data.type,
             content: fm.body,
           };
@@ -153,9 +164,7 @@ export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
   const active = filtered.find((item) => item.id === selected) ?? filtered[0];
 
   const counts = {
-    memory:
-      (data?.memory.length ?? 0) -
-      (data?.memory.some((item) => item.name === "MEMORY.md") ? 1 : 0),
+    memory: data?.memory.length ?? 0,
     rules: data?.rules.length ?? 0,
     skills: data?.skills.length ?? 0,
   };
@@ -181,8 +190,6 @@ export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
         (entry) => entry.name === name || `${entry.name}.md` === name,
       );
       if (!match) continue;
-      // MEMORY.md is the hidden index for the memory tab.
-      if (nextTab === "memory" && match.name === "MEMORY.md") return false;
       setTab(nextTab);
       setSelected(match.name);
       setQuery("");
