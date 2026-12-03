@@ -29,7 +29,6 @@ function tool(name: string): ToolPlugin {
 
 function harness(options: {
   repl: boolean;
-  core: boolean;
   denied?: string[];
   mcpTools?: string[];
 }) {
@@ -46,7 +45,7 @@ function harness(options: {
   });
   container.register("ConfigurationService", {
     resolveEnableRepl: () => options.repl,
-    resolveEnableReplCoreTools: () => options.core,
+    resolveEnableReplCoreTools: () => options.repl,
   });
 
   const manager = new ToolManager({ container });
@@ -69,32 +68,26 @@ function toolNames(manager: ToolManager): string[] {
 
 describe("ToolManager Code Mode", () => {
   it("pools the core file/shell tools when enabled", () => {
-    const manager = harness({ repl: true, core: true });
+    const manager = harness({ repl: true });
 
     expect(toolNames(manager)).toEqual(["Repl", "WebFetch"]);
     expect(manager.isReplCoreToolsEnabled()).toBe(true);
   });
 
-  it("keeps the flat declarations when Code Mode is off", () => {
-    const manager = harness({ repl: true, core: false });
-
-    expect(toolNames(manager)).toEqual(["Bash", "Read", "Repl", "WebFetch"]);
-  });
-
   it("does not pool without Repl — the tools would be unreachable", () => {
-    const manager = harness({ repl: false, core: true });
+    const manager = harness({ repl: false });
 
     expect(toolNames(manager)).toEqual(["Bash", "Read", "WebFetch"]);
   });
 
   it("does not pool when Repl is denied", () => {
-    const manager = harness({ repl: true, core: true, denied: ["Repl"] });
+    const manager = harness({ repl: true, denied: ["Repl"] });
 
     expect(toolNames(manager)).toEqual(["Bash", "Read", "WebFetch"]);
   });
 
   it("still lets the Repl runtime reach pooled tools through list()", () => {
-    const manager = harness({ repl: true, core: true });
+    const manager = harness({ repl: true });
 
     expect(manager.list().map((entry) => entry.name)).toEqual(
       expect.arrayContaining(["Read", "Bash", "Repl"]),
@@ -104,7 +97,6 @@ describe("ToolManager Code Mode", () => {
   it("puts connected MCP tools into the pool under Code Mode", () => {
     const manager = harness({
       repl: true,
-      core: true,
       mcpTools: ["mcp__srv__search"],
     });
 
@@ -114,17 +106,15 @@ describe("ToolManager Code Mode", () => {
     );
   });
 
-  it("keeps MCP tools flat when Code Mode is off", () => {
+  it("keeps MCP tools flat when Repl is off", () => {
     const manager = harness({
-      repl: true,
-      core: false,
+      repl: false,
       mcpTools: ["mcp__srv__search"],
     });
 
     expect(toolNames(manager)).toEqual([
       "Bash",
       "Read",
-      "Repl",
       "WebFetch",
       "mcp__srv__search",
     ]);

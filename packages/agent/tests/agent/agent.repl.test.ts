@@ -80,8 +80,7 @@ describe("Agent + Repl (phase 1)", () => {
   });
 
   it("removes the core tools from the flat list under Code Mode", async () => {
-    // The switch is read at init; a second agent sees it.
-    process.env.MUSE_ENABLE_REPL_CORE_TOOLS = "1";
+    // Code Mode is part of the one Repl switch; a second agent sees it.
     const coreAgent = await Agent.create({ callbacks: {} });
     try {
       const calls: Array<{
@@ -126,7 +125,6 @@ describe("Agent + Repl (phase 1)", () => {
       );
       expect(String(toolMessage?.content)).toContain("hello repl");
     } finally {
-      delete process.env.MUSE_ENABLE_REPL_CORE_TOOLS;
       await coreAgent.destroy();
     }
   });

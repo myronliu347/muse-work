@@ -1061,6 +1061,47 @@ describe("ConfigurationService", () => {
     });
   });
 
+  describe("resolveEnableRepl", () => {
+    beforeEach(() => {
+      delete process.env.MUSE_ENABLE_REPL;
+      delete process.env.MUSE_DISABLE_REPL;
+    });
+
+    afterEach(() => {
+      delete process.env.MUSE_ENABLE_REPL;
+      delete process.env.MUSE_DISABLE_REPL;
+    });
+
+    it("defaults to on", () => {
+      expect(configService.resolveEnableRepl()).toBe(true);
+    });
+
+    it("honors settings.json enableRepl: false", async () => {
+      mockExistsSync.mockReturnValue(true);
+      mockReadFileSync.mockReturnValue(
+        JSON.stringify({ enableRepl: false }),
+      );
+
+      await configService.loadMergedConfiguration(tempDir);
+      expect(configService.resolveEnableRepl()).toBe(false);
+    });
+
+    it("lets per-session options override settings", async () => {
+      mockExistsSync.mockReturnValue(true);
+      mockReadFileSync.mockReturnValue(JSON.stringify({ enableRepl: true }));
+
+      await configService.loadMergedConfiguration(tempDir);
+      configService.setOptions({ enableRepl: false });
+      expect(configService.resolveEnableRepl()).toBe(false);
+      expect(configService.resolveEnableReplCoreTools()).toBe(false);
+    });
+
+    it("honors MUSE_DISABLE_REPL when nothing else is set", () => {
+      process.env.MUSE_DISABLE_REPL = "1";
+      expect(configService.resolveEnableRepl()).toBe(false);
+    });
+  });
+
   describe("resolveAutoMemoryFrequency", () => {
     afterEach(() => {
       delete process.env.MUSE_AUTO_MEMORY_FREQUENCY;

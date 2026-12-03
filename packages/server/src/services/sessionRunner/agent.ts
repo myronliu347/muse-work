@@ -497,6 +497,10 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       ...(session?.autoMemoryEnabled === false
         ? { autoMemoryEnabled: false }
         : {}),
+      // The Repl is on by default for every scenario except the assistant:
+      // it is a coding surface, and the assistant orchestrates sessions with
+      // its own tools. An explicit settings.json switch can still turn it off.
+      ...(session?.origin === "assistant" ? { enableRepl: false } : {}),
       restoreSessionId,
       // agent 的 tools（允许列表）与 permission（拒绝/豁免）展开后存在会话里，透传 SDK
       ...(session?.tools && session.tools.length > 0 ? { tools: session.tools } : {}),

@@ -1300,7 +1300,7 @@
 
 .repl-error {
   padding: var(--space-2) var(--space-3);
-  color: var(--text-danger, #b42318);
+  color: var(--status-danger-text);
   font-size: var(--font-size-1);
   border-top: var(--hairline) solid var(--border-subtle);
 }

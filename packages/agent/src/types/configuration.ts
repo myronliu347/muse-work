@@ -45,11 +45,6 @@ export interface MuseConfiguration {
   autoMemoryEnabled?: boolean;
   /** Experimental: expose the `Repl` tool (JS script over the session's tools). */
   enableRepl?: boolean;
-  /**
-   * Code Mode: move the core file/shell tools into the Repl pool so the model
-   * only sees `Repl` plus the remaining flat tools. Requires `enableRepl`.
-   */
-  enableReplCoreTools?: boolean;
   /** Frequency of auto-memory extraction turns */
   autoMemoryFrequency?: number;
   /** Persisted model selection (from /model command) */

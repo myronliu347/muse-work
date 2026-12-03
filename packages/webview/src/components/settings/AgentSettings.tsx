@@ -53,6 +53,27 @@ export const AgentSettings = forwardRef<
   const managerRef = useRef<{ save: () => Promise<boolean> }>(null);
 
   const parseError = useMemo(() => validateJsonText(text), [text]);
+  const replEnabled = useMemo(() => {
+    try {
+      const parsed = JSON.parse(text) as { enableRepl?: unknown };
+      return parsed.enableRepl !== false;
+    } catch {
+      return true;
+    }
+  }, [text]);
+
+  const setReplEnabled = useCallback(
+    (enabled: boolean) => {
+      try {
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        parsed.enableRepl = enabled;
+        setText(`${JSON.stringify(parsed, null, 2)}\n`);
+      } catch {
+        // The raw editor's parse error is already surfaced; don't guess.
+      }
+    },
+    [text],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -124,6 +145,23 @@ export const AgentSettings = forwardRef<
       data-testid="agent-settings"
       className="muse-settings-stack agent-settings"
     >
+      {/* Repl / Code Mode：一个总开关 */}
+      <div className="agent-settings-repl">
+        <label className="agent-settings-repl-row">
+          <input
+            type="checkbox"
+            data-testid="repl-toggle"
+            checked={replEnabled}
+            disabled={Boolean(parseError) || saving || Boolean(loadError)}
+            onChange={(event) => setReplEnabled(event.target.checked)}
+          />
+          <span>启用 Repl（脚本化工具 + Code Mode）</span>
+        </label>
+        <p className="agent-settings-hint">
+          助手会话始终关闭；其他场景默认开启。关闭后回到平铺工具。
+        </p>
+      </div>
+
       {/* 各场景默认模型 */}
       <AgentManager api={client} ref={managerRef} />
 

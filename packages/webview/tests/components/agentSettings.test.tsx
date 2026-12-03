@@ -96,6 +96,20 @@ describe("AgentSettings", () => {
     expect(api.putSettingsRaw).not.toHaveBeenCalled();
   });
 
+  it("toggles the single Repl switch in settings.json", async () => {
+    const api = baseApi() as unknown as MuseApiClient;
+    renderAgent(api);
+
+    const toggle = await screen.findByTestId("repl-toggle");
+    expect(toggle).toBeChecked();
+
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("agent-settings-editor")).toHaveValue(
+      '{\n  "enableRepl": false\n}\n',
+    );
+    expect(toggle).not.toBeChecked();
+  });
+
   it("saves valid JSON via putSettingsRaw", async () => {
     const api = {
       ...baseApi(),
