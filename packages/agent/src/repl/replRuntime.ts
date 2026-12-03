@@ -4,7 +4,11 @@
  * A deliberately small subset of upstream's REPL: run one JavaScript script per
  * tool call, expose the session's tools as async globals, and return what the
  * script logged plus its return value. It does not hide core tools (no Code
- * Mode), does not persist variables across calls, and does not implement `$`.
+ * Mode) and does not implement `$`. The vm context is cached per session, so
+ * explicit globals (`globalThis.x = …`) survive to the next call; top-level
+ * `var` / `let` / `const` / function declarations do not, because each script
+ * runs inside its own async wrapper (which is how top-level `return` works).
+ * Persisting declarations needs the source rewrite upstream does with acorn.
  *
  * Security note: Node's `vm` is not a security boundary. The context blocks
  * `require` / `process` / dynamic code generation, and every nested tool call
@@ -39,6 +43,83 @@ export interface ReplRunResult {
   error?: string;
   /** Names of the tools the script actually called, in order. */
   calls: string[];
+}
+
+/**
+ * One vm context per session. Keyed by a session-owned object (the message
+ * manager, else the tool manager) so it dies with the agent instead of leaking
+ * one context per process.
+ */
+interface ReplSessionContext {
+  replContext: vm.Context;
+  sandbox: Record<string, unknown>;
+  wrapHostFn: (
+    fn: (...args: unknown[]) => unknown,
+  ) => (...args: unknown[]) => unknown;
+  makeContainer: () => Record<string, unknown>;
+  makeLogObject: (
+    log: (...args: unknown[]) => void,
+  ) => Record<string, unknown>;
+  toolNames: Set<string>;
+}
+
+const sessionContexts = new WeakMap<object, ReplSessionContext>();
+
+function createSessionContext(): ReplSessionContext {
+  const sandbox: Record<string, unknown> = {};
+  const replContext = vm.createContext(sandbox, {
+    codeGeneration: { strings: false, wasm: false },
+  });
+
+  // Hardening: a host function exposed directly leaks the host realm's
+  // `Function` through `.constructor`, and `codeGeneration: false` does not
+  // cover that. Every host function is wrapped by a *context-created* arrow, and
+  // containers the script can touch are created inside the context too, so the
+  // only constructors reachable from the script are the context's own (where
+  // string code generation is disabled). `globalThis.constructor` is shadowed
+  // for the same reason. This is still not a security boundary, just the
+  // cheapest way to close the obvious escapes.
+  const wrapHostFn = vm.runInContext(
+    "(fn) => (...args) => fn(...args)",
+    replContext,
+  ) as ReplSessionContext["wrapHostFn"];
+  const makeContainer = vm.runInContext(
+    "() => Object.create(null)",
+    replContext,
+  ) as ReplSessionContext["makeContainer"];
+  const makeLogObject = vm.runInContext(
+    "(log) => { const f = (...a) => log(...a); return { log: f, info: f, warn: f, error: f }; }",
+    replContext,
+  ) as ReplSessionContext["makeLogObject"];
+
+  Object.defineProperty(sandbox, "constructor", {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+
+  return {
+    replContext,
+    sandbox,
+    wrapHostFn,
+    makeContainer,
+    makeLogObject,
+    toolNames: new Set(),
+  };
+}
+
+function getSessionContext(context: ToolContext): ReplSessionContext {
+  const key = (context.messageManager ?? context.toolManager) as
+    | object
+    | undefined;
+  if (!key) return createSessionContext();
+
+  const existing = sessionContexts.get(key);
+  if (existing) return existing;
+
+  const created = createSessionContext();
+  sessionContexts.set(key, created);
+  return created;
 }
 
 function formatValue(value: unknown): string {
@@ -135,31 +216,9 @@ export async function runReplScript(
   const logs: string[] = [];
   const calls: string[] = [];
 
-  const sandbox: Record<string, unknown> = {};
-  const replContext = vm.createContext(sandbox, {
-    codeGeneration: { strings: false, wasm: false },
-  });
-
-  // Hardening: a host function exposed directly leaks the host realm's
-  // `Function` through `.constructor`, and `codeGeneration: false` does not
-  // cover that. Every host function is wrapped by a *context-created* arrow, and
-  // containers the script can touch are created inside the context too, so the
-  // only constructors reachable from the script are the context's own (where
-  // string code generation is disabled). `globalThis.constructor` is shadowed
-  // for the same reason. This is still not a security boundary, just the
-  // cheapest way to close the obvious escapes.
-  const wrapHostFn = vm.runInContext(
-    "(fn) => (...args) => fn(...args)",
-    replContext,
-  ) as (fn: (...args: unknown[]) => unknown) => (...args: unknown[]) => unknown;
-  const makeContainer = vm.runInContext(
-    "() => Object.create(null)",
-    replContext,
-  ) as () => Record<string, unknown>;
-  const makeLogObject = vm.runInContext(
-    "(log) => { const f = (...a) => log(...a); return { log: f, info: f, warn: f, error: f }; }",
-    replContext,
-  ) as (log: (...args: unknown[]) => void) => Record<string, unknown>;
+  const session = getSessionContext(context);
+  const { replContext, sandbox, wrapHostFn, makeContainer, makeLogObject } =
+    session;
 
   const log = (...args: unknown[]) => {
     logs.push(args.map(formatValue).join(" "));
@@ -167,18 +226,19 @@ export async function runReplScript(
   const wrappedLog = wrapHostFn(log);
   sandbox.self = makeLogObject(wrappedLog);
   sandbox.console = makeLogObject(wrappedLog);
-  // Shadow the host-realm constructor lookup on the contextified global.
-  Object.defineProperty(sandbox, "constructor", {
-    value: undefined,
-    configurable: true,
-    writable: true,
-  });
 
   // The tools this call may reach: everything the agent can call flat, minus
   // the ones that would recurse into the tool loop or need a human.
   const tools = toolManager
     .list()
     .filter((tool: ToolPlugin) => !NON_SCRIPTABLE_TOOLS.has(tool.name));
+
+  // Drop the previous call's bare globals first: a tool removed since then
+  // must not stay callable in the persistent context.
+  for (const name of session.toolNames) {
+    if (isIdentifier(name)) delete sandbox[name];
+  }
+  session.toolNames.clear();
 
   const toolsObject = makeContainer();
   for (const tool of tools) {
@@ -198,6 +258,7 @@ export async function runReplScript(
       call as (...args: unknown[]) => unknown,
     );
     toolsObject[name] = wrapped;
+    session.toolNames.add(name);
     if (isIdentifier(name)) {
       sandbox[name] = wrapped;
     }

@@ -86,6 +86,32 @@ describe("Repl tool (phase 1 prototype)", () => {
     expect(result.content).toBe("undefined,undefined,undefined,undefined");
   });
 
+  it("keeps explicit globals across calls in one session", async () => {
+    const context = makeContext();
+
+    await run(
+      "globalThis.counter = 41; globalThis.bump = (n) => n + 1;",
+      context,
+    );
+    const result = await run("return globalThis.bump(globalThis.counter);", context);
+
+    expect(result.success).toBe(true);
+    expect(result.content).toBe("42");
+  });
+
+  it("fails fast when the call was already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const context = makeContext();
+    (context as { abortSignal?: AbortSignal }).abortSignal =
+      controller.signal;
+
+    const result = await run("return 1;", context);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("aborted");
+  });
+
   it("blocks the obvious constructor escapes from the sandbox", async () => {
     const viaTool = await run(
       'try { return typeof tools.Read.constructor("return process")(); } catch { return "blocked"; }',

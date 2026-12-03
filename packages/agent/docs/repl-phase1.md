@@ -18,10 +18,31 @@
 ## 已知限制（阶段 1 刻意不做）
 
 - **没有 Code Mode**：核心工具仍然平铺，`Repl` 只是额外入口。
-- **变量不跨调用持久化**：每次脚本包在 async IIFE 里；重启/压缩/恢复后更没有上下文。
+- **顶层变量不跨调用持久化**：每次脚本包在 async IIFE 里（这是 `return` 能用的原因），`var/let/const/function` 都不保留；只有显式 `globalThis.x = …` 能跨调用。真正的变量持久化需要 acorn 级别的声明改写，留到阶段 2。
 - **没有 `$` shell、watchdog、dispatch 回执、preview、图片、工具池公告**。
 - **不是安全边界**：已把宿主函数用 context 内箭头包一层、容器在 context 内创建、关闭字符串代码生成并遮蔽 `globalThis.constructor`，挡掉常见 `constructor` 逃逸；但 `vm` 本身不提供隔离，仍应视为实验能力，只给可信用户开。
 - Windows 未专门验证。
+
+## 怎么测
+
+不花钱的：
+
+```bash
+cd .worktrees/repl-phase1/packages/agent
+npx vitest run tests/tools/replTool.test.ts tests/agent/agent.repl.test.ts
+```
+
+真实模型（需要 `~/.muse-work/settings.json` 或 MUSE_* 里已有可用网关）：
+
+```bash
+cd .worktrees/repl-phase1
+MUSE_ENABLE_REPL=1 npx tsx scripts/repl-smoke.ts \
+  "用 Repl 一次读完 package.json 和 README.md，返回各自的字符数"
+```
+
+脚本会打印流式回答，以及每个工具块的 `shortResult`；`Repl` 的结果会整段打印出来，里面应该能看到脚本 `self.log` / `return` 的内容。换任务就换最后的提示词；`MUSE_SMOKE_WORKDIR` 可以指定工作目录。
+
+要观察的核心信号：模型是否主动用 `tools.Read` / 裸 `Read`、是否写对 `await`、一次脚本覆盖了几个工具调用，以及失败时结果里有没有可诊断的错误。
 
 ## 下一步
 
