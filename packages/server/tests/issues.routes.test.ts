@@ -103,6 +103,8 @@ describe("issues HTTP", () => {
     expect(askBtw).toHaveBeenCalledOnce();
     expect(askBtw.mock.calls[0]?.[1]).toContain("生成完成总结");
     expect(askBtw.mock.calls[0]?.[1]).toContain("最终结论");
+    expect(askBtw.mock.calls[0]?.[1]).toContain("不要写分支");
+    expect(askBtw.mock.calls[0]?.[1]).toContain("已经合入");
     expect(askBtw.mock.calls[0]?.[2]).toBeInstanceOf(AbortSignal);
 
     const cached = await fetch(`${app.baseUrl}/issues/${issue.id}/summary`, {

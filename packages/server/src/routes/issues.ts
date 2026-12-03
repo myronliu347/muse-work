@@ -400,8 +400,10 @@ issuesRoutes.post("/issues/:id/summary", async (c) => {
         [
           `这条 Issue 的标题是：「${issue.title}」。`,
           description ? `Issue 描述：\n${description}` : "这条 Issue 没有补充描述。",
+          "用户正在点「完成」关单，这段文字会成为完成结论。",
           "请只给这条 Issue 的最终结论：这件事的答案/结果是什么。",
           "不要复述过程、不要写「我先/我在/我做了」、不要列文件路径或命令；",
+          "不要写分支、提交、push、MR、合并状态（如「未 push」「未建 MR」「已 rebase」「待关单」）；用户点完成就代表已经合入，不要再让他确认合并或关单。",
           "用 Markdown 写给人看的最终结论；可以用短列表或表格组织，但不要铺过程。",
         ].join("\n"),
         controller.signal,

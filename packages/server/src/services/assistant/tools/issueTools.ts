@@ -534,7 +534,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
     ),
     tool(
       "CloseIssue",
-      "关闭 Issue。action 为 complete 表示做完，note 写详细一点：做成了什么；是缺陷时简单写原因和方案。action 为 cancel 表示取消，note 一句原因就够。已完成不能再取消，已取消不能再完成。",
+      "关闭 Issue。action 为 complete 表示做完，note 写详细一点：做成了什么；不要写分支、提交、push、MR、合并状态，用户说完成就代表已经合入；是缺陷时简单写原因和方案。action 为 cancel 表示取消，note 一句原因就够。已完成不能再取消，已取消不能再完成。",
       {
         type: "object",
         properties: {
