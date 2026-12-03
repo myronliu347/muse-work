@@ -8,6 +8,7 @@ import { askUserQuestionTool } from "../tools/askUserQuestion.js";
 import { webFetchTool } from "../tools/webFetchTool.js";
 import { workflowTool } from "../tools/workflowTool.js";
 import { replTool } from "../tools/replTool.js";
+import { pollTool } from "../tools/pollTool.js";
 // New tools
 import { globTool } from "../tools/globTool.js";
 import { grepTool } from "../tools/grepTool.js";
@@ -159,10 +160,11 @@ class ToolManager {
         >("ConfigurationService")
       : undefined;
     if (configurationService?.resolveEnableRepl?.()) {
-      builtInTools.push(replTool);
+      builtInTools.push(replTool, pollTool);
     } else {
-      // A live reload can turn the experiment off; drop the declaration.
+      // A live reload can turn the experiment off; drop the declarations.
       this.toolsRegistry.delete(REPL_TOOL_NAME);
+      this.toolsRegistry.delete("Poll");
     }
 
     for (const tool of builtInTools) {

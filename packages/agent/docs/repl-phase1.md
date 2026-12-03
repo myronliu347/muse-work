@@ -18,10 +18,20 @@
 ## 已知限制（阶段 1 刻意不做）
 
 - **没有 Code Mode**：核心工具仍然平铺，`Repl` 只是额外入口。
-- **顶层变量不跨调用持久化**：每次脚本包在 async IIFE 里（这是 `return` 能用的原因），`var/let/const/function` 都不保留；只有显式 `globalThis.x = …` 能跨调用。真正的变量持久化需要 acorn 级别的声明改写，留到阶段 2。
-- **没有 `$` shell、watchdog、dispatch 回执、preview、图片、工具池公告**。
+- **变量只在进程内持久**：`const/let/var`、函数、类跨调用保留，但不跨重启/压缩/恢复。
+- **工具池公告未做**：Code Mode 的六个核心工具是固定集合，直接写在 Repl prompt 里。
 - **不是安全边界**：已把宿主函数用 context 内箭头包一层、容器在 context 内创建、关闭字符串代码生成并遮蔽 `globalThis.constructor`，挡掉常见 `constructor` 逃逸；但 `vm` 本身不提供隔离，仍应视为实验能力，只给可信用户开。
 - Windows 未专门验证。
+
+## 阶段 3 已实现
+
+- **变量持久化**：用 acorn 做顶层声明改写——`const/let/var`、函数、类挂到 `globalThis`，下一次脚本可以直接读；顶层 `return` 改写成 `globalThis.__repl_return__`，仍支持顶层 `await`。跨重启/压缩不保留。
+- **`$` shell**：`` await $`command ${value}` `` 走 Bash 工具、沿用权限；插入值按单个参数加单引号，`{ raw: value }` 原样拼接；`.nothrow()` 读失败退出码，`.timeout(ms)` 设命令超时；返回 `{ stdout, stderr, exitCode, output, text(), lines(), json() }`。
+- **后台脚本 + Poll**：脚本超过等待窗口（默认 10s，`MUSE_REPL_WAIT_MS` 可调）返回 `(dispatched #N)` 回执，继续在后台跑；新增 `Poll` 工具按 id 取结果。后台脚本在进程退出时丢失。
+- **结果与会话 API**：`preview(value, n?)`、`tools.list()`、`describeTool(name)`；沙箱内 `setTimeout/clearTimeout/setInterval/clearInterval`（脚本结束即清理）。
+- **图片与长输出**：嵌套工具返回的图片透传给 Repl 结果；输出超过 30k 字符时落盘到 `muse-tool-results`，结果里给 `<persisted-output>` 和文件路径（Read 可取全文）。
+
+仍未做：Windows 专项验证；MCP/插件工具动态入池（当前池固定六个核心工具，名字写在 prompt 里）；脚本变量在压缩/重启后的恢复。
 
 ## 怎么测
 
@@ -36,7 +46,7 @@ npx vitest run tests/tools/replTool.test.ts tests/agent/agent.repl.test.ts
 
 ```bash
 cd .worktrees/repl-phase1
-MUSE_ENABLE_REPL=1 npx tsx scripts/repl-smoke.ts \
+MUSE_ENABLE_REPL=1 ./packages/server/node_modules/.bin/tsx scripts/repl-smoke.ts \
   "用 Repl 一次读完 package.json 和 README.md，返回各自的字符数"
 ```
 

@@ -12,7 +12,10 @@ const REPL_DESCRIPTION = `Run JavaScript in this session's REPL, where the tools
 - The value is the tool's result text. A failed call throws, so wrap it in try/catch if the script should continue.
 - \`self.log(...)\` (and \`console.log\`) writes a line into the result; \`return <value>\` hands a value back.
 - Top-level \`await\` and \`return\` work. There is no \`import\`, \`require\` or \`process\`.
-- Variables do not persist between calls in this phase; keep everything one script.
+- Top-level declarations (\`const\`, \`let\`, \`var\`, functions, classes) persist across calls in this session — not across a restart or compaction. Keep what you will reuse.
+- \`await $\`command \${value}\`\` runs a shell command (Bash tool, same permissions). Interpolated values are quoted as one argument; \`{ raw: value }\` splices raw. It throws on failure unless you use \`.nothrow()\`; \`.timeout(ms)\` sets the command timeout.
+- \`preview(value, n?)\` cuts a long string to the first n characters (default 2000); \`tools.list()\` and \`describeTool(name)\` help find tools.
+- A script that outlives the wait window answers with a \`(dispatched #N)\` receipt; read it later with the \`Poll\` tool (id included in the receipt), do not run the script again.
 - Code Mode: when enabled, Read / Write / Edit / Bash / Grep / Glob are not declared as flat tools; this script entrance is the only way to call them (\`tools.Read\`, …). Other tools stay flat.
 - Every nested call still goes through the normal permission check and can be denied.`;
 
@@ -85,7 +88,8 @@ export const replTool: ToolPlugin = {
     return {
       success: true,
       content: result.output,
-      shortResult: summary,
+      ...(result.images?.length ? { images: result.images } : {}),
+      shortResult: result.dispatched ? "dispatched" : summary,
     };
   },
 
