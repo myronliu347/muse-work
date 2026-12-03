@@ -196,6 +196,8 @@ export function loadScenarioRepl(home = os.homedir()): ScenarioReplSettings {
   for (const key of AGENT_SCENARIO_KEYS) {
     if (fromFile[key] !== undefined) merged[key] = fromFile[key]!;
   }
+  // Temporarily hard-off: the assistant is not allowed to use the Repl yet.
+  merged.assistant = false;
   return merged;
 }
 

@@ -518,7 +518,12 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       // Repl is a per-scenario setting (scenario-models.json `repl`):
       // assistant defaults off, coding scenarios default on.
       ...(session
-        ? { enableRepl: loadScenarioRepl(home)[sessionScenarioKey(session, home)] }
+        ? {
+            enableRepl:
+              sessionScenarioKey(session, home) === "assistant"
+                ? false
+                : loadScenarioRepl(home)[sessionScenarioKey(session, home)],
+          }
         : {}),
       restoreSessionId,
       // agent 的 tools（允许列表）与 permission（拒绝/豁免）展开后存在会话里，透传 SDK

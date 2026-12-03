@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { Text } from "@radix-ui/themes";
+import { Switch, Text } from "@radix-ui/themes";
 import { MuseApiClient } from "../../muse/apiClient";
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
 import { useScenarioModelsStore } from "../../stores/scenarioModelsStore";
@@ -84,7 +84,7 @@ export const AgentManager = forwardRef<
           session: repl.session ?? true,
           "issue-plan": repl["issue-plan"] ?? true,
           "issue-exec": repl["issue-exec"] ?? true,
-          assistant: repl.assistant ?? false,
+          assistant: false,
         },
       });
       setModels(res.models);
@@ -125,20 +125,19 @@ export const AgentManager = forwardRef<
                 triggerVariant="surface"
                 testId={`scenario-model-${s.key}`}
               />
-              <label className="agent-manager-scenario-repl">
-                <input
-                  type="checkbox"
+              <div className="agent-manager-scenario-repl">
+                <Switch
+                  size="1"
                   data-testid={`scenario-repl-${s.key}`}
-                  checked={repl[s.key] ?? s.key !== "assistant"}
-                  onChange={(event) =>
-                    setRepl((prev) => ({
-                      ...prev,
-                      [s.key]: event.target.checked,
-                    }))
+                  checked={s.key === "assistant" ? false : (repl[s.key] ?? true)}
+                  disabled={s.key === "assistant"}
+                  onCheckedChange={(checked) =>
+                    setRepl((prev) => ({ ...prev, [s.key]: checked }))
                   }
+                  aria-label={`${s.label}：启用 Repl`}
                 />
-                Repl
-              </label>
+                <span>{s.key === "assistant" ? "暂不可用" : "启用 Repl"}</span>
+              </div>
             </div>
           ))}
         </div>

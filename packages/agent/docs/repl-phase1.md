@@ -4,7 +4,7 @@
 
 ## 开关
 
-- **按场景设置**：设置页 Agent → 场景默认模型，每一行（普通会话 / Issue 规划 / Issue 执行 / AI 助手）各有一个 Repl 复选框。默认勾选普通会话、Issue 规划、Issue 执行；AI 助手默认不勾。
+- **按场景设置**：设置页 Agent → 场景默认模型，每一行（普通会话 / Issue 规划 / Issue 执行 / AI 助手）各有一个 Repl 复选框。默认勾选普通会话、Issue 规划、Issue 执行；AI 助手暂时禁用（灰色开关，显示「暂不可用」），文件里即使写成 true 也会被强制关掉。
 - 写入 `scenario-models.json` 的 `repl` 字段；新会话或重建 Agent 时生效。
 - 程序化会话级覆盖：`Agent.create({ enableRepl: false })` 优先级最高；测试/临时关闭可用 `MUSE_DISABLE_REPL=1`。
 - 配置加载后和热重载都会重新评估工具集；关掉会移除 `Repl`/`Poll` 声明。

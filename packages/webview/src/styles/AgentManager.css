@@ -59,13 +59,8 @@
 .agent-manager-scenario-repl {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex: 0 0 auto;
   font-size: var(--font-size-1);
   color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.agent-manager-scenario-repl input {
-  accent-color: var(--selection-indicator);
 }

@@ -215,10 +215,17 @@ describe("AgentSettings", () => {
     await waitFor(() => {
       expect(screen.getByTestId("scenario-repl-session")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("scenario-repl-session")).toBeChecked();
-    expect(screen.getByTestId("scenario-repl-assistant")).not.toBeChecked();
+    expect(screen.getByTestId("scenario-repl-session")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const assistant = screen.getByTestId("scenario-repl-assistant");
+    expect(assistant).toHaveAttribute("aria-checked", "false");
+    expect(assistant).toBeDisabled();
+    expect(screen.getByText("暂不可用")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("scenario-repl-assistant"));
+    // Assistant stays off; a normal scenario can still be turned off.
+    fireEvent.click(screen.getByTestId("scenario-repl-session"));
     const ok = await ref.current!.save();
     expect(ok).toBe(true);
 
@@ -226,10 +233,10 @@ describe("AgentSettings", () => {
       repl: Record<string, boolean>;
     };
     expect(payload.repl).toEqual({
-      session: true,
+      session: false,
       "issue-plan": true,
       "issue-exec": true,
-      assistant: true,
+      assistant: false,
     });
   });
 
