@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-import React from "react";
+import React, { useEffect } from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Tooltip } from "../../src/components/shared/Tooltip";
 import {
   renderInEditorHost,
@@ -42,7 +42,7 @@ describe("editor React chip roots", () => {
       expect(document.querySelector(".tooltip-box.visible")).toBeNull();
     });
 
-    act(() => {
+    await act(async () => {
       unmountDisconnectedEditorHosts();
     });
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
@@ -67,9 +67,42 @@ describe("editor React chip roots", () => {
       expect(document.querySelector(".tooltip-box.visible")).not.toBeNull();
     });
 
-    act(() => {
+    await act(async () => {
       unmountEditorHostsIn(editor);
     });
     expect(document.querySelector(".tooltip-box.visible")).toBeNull();
+  });
+
+  it("defers unmount out of the parent commit so React does not warn", async () => {
+    const errors: unknown[][] = [];
+    const errorSpy = vi.spyOn(console, "error").mockImplementation((...args) => {
+      errors.push(args);
+    });
+    const editor = document.createElement("div");
+    document.body.appendChild(editor);
+    const host = document.createElement("span");
+    editor.appendChild(host);
+    renderInEditorHost(host, <span>chip</span>);
+    await waitFor(() => {
+      expect(host.textContent).toBe("chip");
+    });
+
+    function Parent() {
+      useEffect(() => () => unmountEditorHostsIn(editor), []);
+      return null;
+    }
+
+    const view = render(<Parent />);
+    act(() => view.unmount());
+    await waitFor(() => {
+      expect(host.textContent).toBe("");
+    });
+
+    expect(
+      errors.some((args) =>
+        String(args[0]).includes("synchronously unmount"),
+      ),
+    ).toBe(false);
+    errorSpy.mockRestore();
   });
 });
