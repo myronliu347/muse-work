@@ -1,0 +1,81 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Agent } from "@/agent.js";
+import * as aiService from "@/services/aiService.js";
+
+vi.mock("@/services/aiService");
+
+describe("Agent + Repl (phase 1)", () => {
+  let agent: Agent;
+  let tempDir: string;
+  let filePath: string;
+
+  beforeEach(async () => {
+    process.env.MUSE_ENABLE_REPL = "1";
+    process.env.MUSE_DISABLE_AUTO_MEMORY = "true";
+    vi.mocked(aiService.callAgent).mockReset();
+
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-repl-agent-"));
+    filePath = path.join(tempDir, "hello.txt");
+    fs.writeFileSync(filePath, "hello repl\n");
+
+    agent = await Agent.create({ callbacks: {} });
+  });
+
+  afterEach(async () => {
+    delete process.env.MUSE_ENABLE_REPL;
+    delete process.env.MUSE_DISABLE_AUTO_MEMORY;
+    await agent?.destroy();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("exposes Repl and feeds a nested Read result back to the model", async () => {
+    const calls: Array<{
+      tools?: Array<{ function?: { name?: string } }>;
+      messages: Array<{ role: string; content?: unknown }>;
+    }> = [];
+
+    vi.mocked(aiService.callAgent).mockImplementation(async (options) => {
+      calls.push(options as never);
+      const hasToolResult = options.messages.some(
+        (message) => message.role === "tool",
+      );
+      if (!hasToolResult) {
+        return {
+          content: "",
+          finish_reason: "tool_calls",
+          tool_calls: [
+            {
+              id: "repl-call-1",
+              type: "function" as const,
+              function: {
+                name: "Repl",
+                arguments: JSON.stringify({
+                  description: "read hello.txt through Repl",
+                  code: `return await tools.Read({ file_path: ${JSON.stringify(
+                    filePath,
+                  )} });`,
+                }),
+              },
+            },
+          ],
+        };
+      }
+      return { content: "The file says hello repl.", finish_reason: "stop" };
+    });
+
+    await agent.sendMessage("read hello.txt through the repl");
+
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(
+      calls[0].tools?.some((tool) => tool.function?.name === "Repl"),
+    ).toBe(true);
+
+    const toolMessage = calls[1].messages.find(
+      (message) => message.role === "tool",
+    );
+    expect(String(toolMessage?.content)).toContain("hello repl");
+  });
+});
