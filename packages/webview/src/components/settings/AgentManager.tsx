@@ -42,6 +42,9 @@ export const AgentManager = forwardRef<
   const [models, setModels] = useState<
     Partial<Record<(typeof SCENARIO_LABELS)[number]["key"], string>>
   >({});
+  const [repl, setRepl] = useState<
+    Partial<Record<(typeof SCENARIO_LABELS)[number]["key"], boolean>>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -49,6 +52,7 @@ export const AgentManager = forwardRef<
     try {
       const res = await client.getScenarioModels();
       setModels(res.models);
+      setRepl(res.repl ?? {});
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err));
@@ -76,15 +80,22 @@ export const AgentManager = forwardRef<
           "issue-exec": models["issue-exec"]!,
           assistant: models.assistant!,
         },
+        repl: {
+          session: repl.session ?? true,
+          "issue-plan": repl["issue-plan"] ?? true,
+          "issue-exec": repl["issue-exec"] ?? true,
+          assistant: repl.assistant ?? false,
+        },
       });
       setModels(res.models);
+      setRepl(res.repl ?? {});
       void useScenarioModelsStore.getState().refresh();
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       return false;
     }
-  }, [client, models]);
+  }, [client, models, repl]);
 
   useImperativeHandle(ref, () => ({ save }), [save]);
 
@@ -114,6 +125,20 @@ export const AgentManager = forwardRef<
                 triggerVariant="surface"
                 testId={`scenario-model-${s.key}`}
               />
+              <label className="agent-manager-scenario-repl">
+                <input
+                  type="checkbox"
+                  data-testid={`scenario-repl-${s.key}`}
+                  checked={repl[s.key] ?? s.key !== "assistant"}
+                  onChange={(event) =>
+                    setRepl((prev) => ({
+                      ...prev,
+                      [s.key]: event.target.checked,
+                    }))
+                  }
+                />
+                Repl
+              </label>
             </div>
           ))}
         </div>

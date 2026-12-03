@@ -263,7 +263,7 @@ describe("sessionRunner concurrency / dispose", () => {
     await expect.poll(() => seen.length).toBe(2);
 
     expect(seen[0].enableRepl).toBe(false);
-    expect(seen[1].enableRepl).toBeUndefined();
+    expect(seen[1].enableRepl).toBe(true);
   });
 
   it("recreates agent when credential fingerprint changes (e.g. token renew)", async () => {

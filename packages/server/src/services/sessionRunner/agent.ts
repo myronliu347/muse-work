@@ -10,7 +10,11 @@ import type { GatewayResolution } from "@muse-work/provider";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { AGENT_TOOL_NAME } from "@muse-work/agent/constants";
-import { resolveScenarioAgent } from "../agentConfig.js";
+import {
+  loadScenarioRepl,
+  resolveScenarioAgent,
+  type AgentScenarioKey,
+} from "../agentConfig.js";
 import { createWebSearchTool } from "../assistant/webSearchTool.js";
 import { planningCodeWriteDecision } from "../issuePlanning.js";
 import { pluginDirIfPresent } from "../museSettings.js";
@@ -468,6 +472,20 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
     return [...assistant, createWebSearchTool({ home })];
   }
 
+  function sessionScenarioKey(
+    session: { origin?: "user" | "automation" | "assistant"; agentName?: string },
+    homeDir: string,
+  ): AgentScenarioKey {
+    if (session.origin === "assistant") return "assistant";
+    if (session.agentName === resolveScenarioAgent("issue-exec", homeDir)) {
+      return "issue-exec";
+    }
+    if (session.agentName === resolveScenarioAgent("issue-plan", homeDir)) {
+      return "issue-plan";
+    }
+    return "session";
+  }
+
   async function createAgentWithRestore(
     sessionId: string,
     workdir: string,
@@ -497,10 +515,11 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       ...(session?.autoMemoryEnabled === false
         ? { autoMemoryEnabled: false }
         : {}),
-      // The Repl is on by default for every scenario except the assistant:
-      // it is a coding surface, and the assistant orchestrates sessions with
-      // its own tools. An explicit settings.json switch can still turn it off.
-      ...(session?.origin === "assistant" ? { enableRepl: false } : {}),
+      // Repl is a per-scenario setting (scenario-models.json `repl`):
+      // assistant defaults off, coding scenarios default on.
+      ...(session
+        ? { enableRepl: loadScenarioRepl(home)[sessionScenarioKey(session, home)] }
+        : {}),
       restoreSessionId,
       // agent 的 tools（允许列表）与 permission（拒绝/豁免）展开后存在会话里，透传 SDK
       ...(session?.tools && session.tools.length > 0 ? { tools: session.tools } : {}),

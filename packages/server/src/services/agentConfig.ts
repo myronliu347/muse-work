@@ -44,7 +44,24 @@ export interface Agent {
 export type ScenarioModelsFile = {
   version: 1;
   models: Partial<Record<AgentScenarioKey, string>>;
+  /** Per-scenario Repl/Code-Mode switch. Missing keys use the defaults below. */
+  repl?: Partial<Record<AgentScenarioKey, boolean>>;
 };
+
+export type ScenarioReplSettings = Record<AgentScenarioKey, boolean>;
+
+/**
+ * Repl default per scenario: off for the assistant (it orchestrates sessions
+ * with its own tools), on for the coding scenarios.
+ */
+export function defaultScenarioRepl(): ScenarioReplSettings {
+  return {
+    session: true,
+    "issue-plan": true,
+    "issue-exec": true,
+    assistant: false,
+  };
+}
 
 export function defaultAgents(): Record<string, Agent> {
   return {
@@ -151,6 +168,37 @@ export function loadScenarioModels(
   return merged;
 }
 
+function parseScenarioReplFile(
+  home: string,
+): Partial<Record<AgentScenarioKey, boolean>> {
+  const file = scenarioModelsConfigPath(home);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object") return {};
+  const repl = (parsed as { repl?: unknown }).repl;
+  if (!repl || typeof repl !== "object" || Array.isArray(repl)) return {};
+  const out: Partial<Record<AgentScenarioKey, boolean>> = {};
+  for (const key of AGENT_SCENARIO_KEYS) {
+    const value = (repl as Record<string, unknown>)[key];
+    if (typeof value === "boolean") out[key] = value;
+  }
+  return out;
+}
+
+/** 各场景的 Repl 开关：文件值覆盖默认（助手默认关，其余默认开）。 */
+export function loadScenarioRepl(home = os.homedir()): ScenarioReplSettings {
+  const merged = defaultScenarioRepl();
+  const fromFile = parseScenarioReplFile(home);
+  for (const key of AGENT_SCENARIO_KEYS) {
+    if (fromFile[key] !== undefined) merged[key] = fromFile[key]!;
+  }
+  return merged;
+}
+
 export function resolveScenarioModel(
   scenario: AgentScenarioKey,
   home = os.homedir(),
@@ -241,7 +289,7 @@ function writeIfMissing(file: string, data: unknown): void {
 }
 
 export function saveScenarioModelsFile(
-  payload: { version?: unknown; models: unknown },
+  payload: { version?: unknown; models: unknown; repl?: unknown },
   home = os.homedir(),
 ): Record<AgentScenarioKey, string> {
   const models = payload.models;
@@ -262,11 +310,34 @@ export function saveScenarioModelsFile(
   for (const key of AGENT_SCENARIO_KEYS) {
     if (out[key]) resolved[key] = out[key]!;
   }
+
+  const resolvedRepl = loadScenarioRepl(home);
+  if (payload.repl !== undefined) {
+    if (
+      !payload.repl ||
+      typeof payload.repl !== "object" ||
+      Array.isArray(payload.repl)
+    ) {
+      throw new Error("repl must be an object");
+    }
+    for (const key of AGENT_SCENARIO_KEYS) {
+      const value = (payload.repl as Record<string, unknown>)[key];
+      if (value === undefined) continue;
+      if (typeof value !== "boolean") {
+        throw new Error(`scenario ${key}: repl must be a boolean`);
+      }
+      resolvedRepl[key] = value;
+    }
+  }
   const file = scenarioModelsConfigPath(home);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(
     file,
-    JSON.stringify({ version: 1, models: resolved }, null, 2) + "\n",
+    JSON.stringify(
+      { version: 1, models: resolved, repl: resolvedRepl },
+      null,
+      2,
+    ) + "\n",
     { encoding: "utf-8", mode: 0o600 },
   );
   return resolved;

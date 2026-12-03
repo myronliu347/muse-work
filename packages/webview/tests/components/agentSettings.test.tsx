@@ -96,20 +96,6 @@ describe("AgentSettings", () => {
     expect(api.putSettingsRaw).not.toHaveBeenCalled();
   });
 
-  it("toggles the single Repl switch in settings.json", async () => {
-    const api = baseApi() as unknown as MuseApiClient;
-    renderAgent(api);
-
-    const toggle = await screen.findByTestId("repl-toggle");
-    expect(toggle).toBeChecked();
-
-    fireEvent.click(toggle);
-    expect(screen.getByTestId("agent-settings-editor")).toHaveValue(
-      '{\n  "enableRepl": false\n}\n',
-    );
-    expect(toggle).not.toBeChecked();
-  });
-
   it("saves valid JSON via putSettingsRaw", async () => {
     const api = {
       ...baseApi(),
@@ -194,6 +180,57 @@ describe("AgentSettings", () => {
       models: { session: string };
     };
     expect(payload.models.session).toBe("m2");
+  });
+
+  it("renders one Repl switch per scenario and saves the flags", async () => {
+    const putScenarioModels = vi.fn().mockResolvedValue({
+      models: {
+        session: "deepseek-v4-flash",
+        "issue-plan": "deepseek-v4-flash",
+        "issue-exec": "deepseek-v4-flash",
+        assistant: "deepseek-v4-flash",
+      },
+      repl: {
+        session: true,
+        "issue-plan": true,
+        "issue-exec": true,
+        assistant: true,
+      },
+    });
+    const api = {
+      ...baseApi(),
+      putScenarioModels,
+    } as unknown as MuseApiClient;
+
+    const ref = React.createRef<{
+      save: () => Promise<boolean>;
+      isDirty: () => boolean;
+    }>();
+    render(
+      <Theme>
+        <AgentSettings api={api} ref={ref} />
+      </Theme>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("scenario-repl-session")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("scenario-repl-session")).toBeChecked();
+    expect(screen.getByTestId("scenario-repl-assistant")).not.toBeChecked();
+
+    fireEvent.click(screen.getByTestId("scenario-repl-assistant"));
+    const ok = await ref.current!.save();
+    expect(ok).toBe(true);
+
+    const payload = putScenarioModels.mock.calls[0][0] as {
+      repl: Record<string, boolean>;
+    };
+    expect(payload.repl).toEqual({
+      session: true,
+      "issue-plan": true,
+      "issue-exec": true,
+      assistant: true,
+    });
   });
 
   it("refreshes scenarioModelsStore after saving scenario default models", async () => {
