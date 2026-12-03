@@ -19,7 +19,7 @@
 
 - **没有 Code Mode**：核心工具仍然平铺，`Repl` 只是额外入口。
 - **变量只在进程内持久**：`const/let/var`、函数、类跨调用保留，但不跨重启/压缩/恢复。
-- **工具池公告未做**：Code Mode 的六个核心工具是固定集合，直接写在 Repl prompt 里。
+- Windows 未验证；插件自定义工具仍平铺（只有内置核心工具 + MCP 入池）。
 - **不是安全边界**：已把宿主函数用 context 内箭头包一层、容器在 context 内创建、关闭字符串代码生成并遮蔽 `globalThis.constructor`，挡掉常见 `constructor` 逃逸；但 `vm` 本身不提供隔离，仍应视为实验能力，只给可信用户开。
 - Windows 未专门验证。
 
@@ -31,7 +31,9 @@
 - **结果与会话 API**：`preview(value, n?)`、`tools.list()`、`describeTool(name)`；沙箱内 `setTimeout/clearTimeout/setInterval/clearInterval`（脚本结束即清理）。
 - **图片与长输出**：嵌套工具返回的图片透传给 Repl 结果；输出超过 30k 字符时落盘到 `muse-tool-results`，结果里给 `<persisted-output>` 和文件路径（Read 可取全文）。
 
-仍未做：Windows 专项验证；MCP/插件工具动态入池（当前池固定六个核心工具，名字写在 prompt 里）；脚本变量在压缩/重启后的恢复。
+- **动态池 + catalog 公告**：Code Mode 的池 = 六个核心工具 + 当前连接的 MCP 工具；`tools[]` 里不再声明它们，池内容变化时以 meta 消息公告（带 hash，内容不变不重复）。
+
+仍未做：Windows 专项验证；脚本变量/后台脚本在压缩或重启后的恢复。
 
 ## 怎么测
 

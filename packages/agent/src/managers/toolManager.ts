@@ -23,7 +23,11 @@ import {
   taskListTool,
 } from "../tools/taskManagementTools.js";
 import { REPL_TOOL_NAME } from "../constants/tools.js";
-import { isReplPooledTool } from "../repl/codeMode.js";
+import {
+  isReplPooledTool,
+  REPL_POOLED_TOOL_NAMES,
+} from "../repl/codeMode.js";
+import type { ReplCatalogEntry } from "../repl/catalog.js";
 import { McpManager } from "./mcpManager.js";
 import { PermissionManager } from "./permissionManager.js";
 import { ChatCompletionFunctionTool } from "openai/resources.js";
@@ -216,6 +220,35 @@ class ToolManager {
     return Boolean(
       this.configurationService()?.resolveEnableReplCoreTools?.(),
     );
+  }
+
+  /**
+   * The Code Mode pool: core file/shell tools plus connected MCP tools, with
+   * the descriptions the catalog announcement shows. Empty when Code Mode is
+   * off, so callers can use it as the feature gate too.
+   */
+  public getReplPool(): ReplCatalogEntry[] {
+    if (!this.isReplCoreToolsEnabled()) return [];
+    const permissionManager = this.getPermissionManager();
+    const entries: ReplCatalogEntry[] = [];
+
+    for (const name of REPL_POOLED_TOOL_NAMES) {
+      const tool = this.toolsRegistry.get(name);
+      if (!tool) continue;
+      if (permissionManager?.isToolDenied(name)) continue;
+      entries.push({
+        name,
+        description: tool.config?.function?.description ?? "",
+      });
+    }
+    for (const tool of this.mcpManager.getMcpToolPlugins()) {
+      if (permissionManager?.isToolDenied(tool.name)) continue;
+      entries.push({
+        name: tool.name,
+        description: tool.config?.function?.description ?? "",
+      });
+    }
+    return entries;
   }
 
   /**
@@ -487,7 +520,10 @@ class ToolManager {
           return false;
         }
         // Code Mode: the core file/shell tools are declared inside Repl.
-        if (replCoreMode && isReplPooledTool(tool.name)) {
+        if (
+          replCoreMode &&
+          (isReplPooledTool(tool.name) || this.mcpManager.isMcpTool(tool.name))
+        ) {
           return false;
         }
         return true;
@@ -517,6 +553,8 @@ class ToolManager {
           if (permissionManager?.isToolDenied(tool.function.name)) {
             return false;
           }
+          // Code Mode: MCP tools are declared inside Repl too.
+          if (replCoreMode) return false;
           return true;
         });
     return [...builtInToolsConfig, ...mcpToolsConfig];

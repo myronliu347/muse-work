@@ -16,7 +16,7 @@ const REPL_DESCRIPTION = `Run JavaScript in this session's REPL, where the tools
 - \`await $\`command \${value}\`\` runs a shell command (Bash tool, same permissions). Interpolated values are quoted as one argument; \`{ raw: value }\` splices raw. It throws on failure unless you use \`.nothrow()\`; \`.timeout(ms)\` sets the command timeout.
 - \`preview(value, n?)\` cuts a long string to the first n characters (default 2000); \`tools.list()\` and \`describeTool(name)\` help find tools.
 - A script that outlives the wait window answers with a \`(dispatched #N)\` receipt; read it later with the \`Poll\` tool (id included in the receipt), do not run the script again.
-- Code Mode: when enabled, Read / Write / Edit / Bash / Grep / Glob are not declared as flat tools; this script entrance is the only way to call them (\`tools.Read\`, …). Other tools stay flat.
+- Code Mode: when enabled, Read / Write / Edit / Bash / Grep / Glob and connected MCP tools are not declared as flat tools; this script entrance is the only way to call them (\`tools.Read\`, …). The current pool is announced in the conversation, and \`tools.list()\` always returns it. Other tools stay flat.
 - Every nested call still goes through the normal permission check and can be denied.`;
 
 export const replTool: ToolPlugin = {
