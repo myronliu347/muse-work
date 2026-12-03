@@ -15,6 +15,7 @@ import { ResolvedImage, useResolvedImageSrc } from "./ResolvedImage";
 import { ToolLine } from "./ToolActivityGroup";
 import { toolHasDetail, toolOpenTarget, toolPresentation } from "./toolActivity";
 import { WriteToolPreview } from "./WriteToolPreview";
+import { ReplToolPreview } from "./ReplToolPreview";
 
 function UserImageThumb({
   imageUrl,
@@ -207,6 +208,13 @@ const renderToolDetail = (toolBlock: ToolBlock, index: number) => {
     return (
       <div key={index} className="tool-detail">
         {bashContent}
+      </div>
+    );
+  }
+  if (toolBlock.name === "Repl") {
+    return (
+      <div key={index} className="tool-detail">
+        <ReplToolPreview toolBlock={toolBlock} />
       </div>
     );
   }

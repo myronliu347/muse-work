@@ -13,6 +13,7 @@ const REPL_DESCRIPTION = `Run JavaScript in this session's REPL, where the tools
 - \`self.log(...)\` (and \`console.log\`) writes a line into the result; \`return <value>\` hands a value back.
 - Top-level \`await\` and \`return\` work. There is no \`import\`, \`require\` or \`process\`.
 - Variables do not persist between calls in this phase; keep everything one script.
+- Code Mode: when enabled, Read / Write / Edit / Bash / Grep / Glob are not declared as flat tools; this script entrance is the only way to call them (\`tools.Read\`, …). Other tools stay flat.
 - Every nested call still goes through the normal permission check and can be denied.`;
 
 export const replTool: ToolPlugin = {

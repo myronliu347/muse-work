@@ -172,6 +172,15 @@ export function validateConfigurationObject(
     }
   }
 
+  // Validate enableReplCoreTools if present
+  if (
+    config.enableReplCoreTools !== undefined &&
+    typeof config.enableReplCoreTools !== "boolean"
+  ) {
+    result.isValid = false;
+    result.errors.push("enableReplCoreTools configuration must be a boolean");
+  }
+
   // Validate enableRepl if present
   if (
     config.enableRepl !== undefined &&
@@ -755,6 +764,23 @@ export class ConfigurationService {
   }
 
   /**
+   * Code Mode. Requires the Repl itself to be enabled — pooling the core tools
+   * without a Repl would take them away from the model entirely.
+   */
+  resolveEnableReplCoreTools(): boolean {
+    if (!this.resolveEnableRepl()) return false;
+    if (this.liveConfiguration?.enableReplCoreTools !== undefined) {
+      return this.liveConfiguration.enableReplCoreTools;
+    }
+    const fromEnv = envGet(
+      MUSE_ENV.ENABLE_REPL_CORE_TOOLS,
+      this.liveEnvSnapshot,
+      process.env,
+    );
+    return fromEnv === "1" || fromEnv === "true";
+  }
+
+  /**
    * Same resolution chain but read from the live merged configuration, ignoring
    * the turn snapshot. The permission safe zone is a live mechanism (like
    * permission rules, applied by LiveConfigManager on reload), so its sync must
@@ -1281,6 +1307,10 @@ export function loadMuseConfigFromFile(
           : undefined,
       enableRepl:
         config.enableRepl !== undefined ? config.enableRepl : undefined,
+      enableReplCoreTools:
+        config.enableReplCoreTools !== undefined
+          ? config.enableReplCoreTools
+          : undefined,
       autoMemoryFrequency:
         config.autoMemoryFrequency !== undefined
           ? config.autoMemoryFrequency
@@ -1447,6 +1477,11 @@ export function loadMergedMuseConfig(
       mergedConfig.enableRepl = config.enableRepl;
     }
 
+    // Merge enableReplCoreTools (last one wins)
+    if (config.enableReplCoreTools !== undefined) {
+      mergedConfig.enableReplCoreTools = config.enableReplCoreTools;
+    }
+
     // Merge autoMemoryEnabled (last one wins)
     if (config.autoMemoryEnabled !== undefined) {
       mergedConfig.autoMemoryEnabled = config.autoMemoryEnabled;
@@ -1499,6 +1534,7 @@ export function loadMergedMuseConfig(
     fastModel: mergedConfig.fastModel,
     autoMemoryEnabled: mergedConfig.autoMemoryEnabled,
     enableRepl: mergedConfig.enableRepl,
+    enableReplCoreTools: mergedConfig.enableReplCoreTools,
     autoMemoryFrequency: mergedConfig.autoMemoryFrequency,
     cleanupPeriodDays: mergedConfig.cleanupPeriodDays,
     leanPrompt: mergedConfig.leanPrompt,

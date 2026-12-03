@@ -44,6 +44,15 @@ MUSE_ENABLE_REPL=1 npx tsx scripts/repl-smoke.ts \
 
 要观察的核心信号：模型是否主动用 `tools.Read` / 裸 `Read`、是否写对 `await`、一次脚本覆盖了几个工具调用，以及失败时结果里有没有可诊断的错误。
 
+## 阶段 2 已实现（agent + UI）
+
+- **Code Mode**：`enableReplCoreTools: true`（或 `MUSE_ENABLE_REPL_CORE_TOOLS=1`）时，`Read / Write / Edit / Bash / Grep / Glob` 不再作为平铺工具声明，只能从 `Repl` 里用 `tools.<name>` 调用。Repl 未启用/被权限拒绝时不会池化，避免核心工具不可达。
+- **Repl 卡片**（webview）：展开工具行可以看到模型写的脚本（`code`）和脚本输出（`result`），失败时显示 `error`；行标签优先用模型写的 `description`。
+- **设置入口**：设置页的 Agent 标签就是 `settings.json` 原文编辑器，直接加 `"enableRepl": true` / `"enableReplCoreTools": true` 即可，不需要新的开关控件。
+- 新增测试：Code Mode 工具声明池化/回退/拒绝、Repl 卡片渲染（脚本/输出/错误/流式参数回退）。
+
+尚未做：pool catalog 公告（当前池内容固定，prompt 里直接写死六个名字）、顶层变量持久化、`$` shell、watchdog、preview、MCP/插件工具入池。
+
 ## 下一步
 
 1. 用真实模型跑一批「一次读多文件 + 搜索 + 编辑」的脚本，对比平铺工具的成功率与往返次数。

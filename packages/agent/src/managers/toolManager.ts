@@ -22,6 +22,7 @@ import {
   taskListTool,
 } from "../tools/taskManagementTools.js";
 import { REPL_TOOL_NAME } from "../constants/tools.js";
+import { isReplPooledTool } from "../repl/codeMode.js";
 import { McpManager } from "./mcpManager.js";
 import { PermissionManager } from "./permissionManager.js";
 import { ChatCompletionFunctionTool } from "openai/resources.js";
@@ -183,6 +184,36 @@ class ToolManager {
    */
   public reloadFeatureGatedTools(): void {
     this.initializeBuiltInTools();
+  }
+
+  private configurationService():
+    | import("../services/configurationService.js").ConfigurationService
+    | undefined {
+    return this.container.has("ConfigurationService")
+      ? this.container.get<
+          import("../services/configurationService.js").ConfigurationService
+        >("ConfigurationService")
+      : undefined;
+  }
+
+  /** Whether the experimental Repl is configured on for this session. */
+  public isReplEnabled(): boolean {
+    return Boolean(this.configurationService()?.resolveEnableRepl?.());
+  }
+
+  /**
+   * Code Mode: core file/shell tools are pooled into Repl. Only effective when
+   * the Repl itself is registered and not denied — otherwise the model would
+   * lose those tools with no script entrance to reach them.
+   */
+  public isReplCoreToolsEnabled(): boolean {
+    if (!this.isReplEnabled()) return false;
+    const permissionManager = this.getPermissionManager();
+    if (!this.toolsRegistry.has(REPL_TOOL_NAME)) return false;
+    if (permissionManager?.isToolDenied(REPL_TOOL_NAME)) return false;
+    return Boolean(
+      this.configurationService()?.resolveEnableReplCoreTools?.(),
+    );
   }
 
   /**
@@ -447,9 +478,14 @@ class ToolManager {
     const permissionManager = this.getPermissionManager();
     const leanPromptEnabled = isLeanPromptEnabled(options?.workdir);
 
+    const replCoreMode = this.isReplCoreToolsEnabled();
     const builtInToolsConfig = Array.from(this.toolsRegistry.values())
       .filter((tool) => {
         if (permissionManager?.isToolDenied(tool.name)) {
+          return false;
+        }
+        // Code Mode: the core file/shell tools are declared inside Repl.
+        if (replCoreMode && isReplPooledTool(tool.name)) {
           return false;
         }
         return true;

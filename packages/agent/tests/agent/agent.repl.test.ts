@@ -78,4 +78,56 @@ describe("Agent + Repl (phase 1)", () => {
     );
     expect(String(toolMessage?.content)).toContain("hello repl");
   });
-});
+
+  it("removes the core tools from the flat list under Code Mode", async () => {
+    // The switch is read at init; a second agent sees it.
+    process.env.MUSE_ENABLE_REPL_CORE_TOOLS = "1";
+    const coreAgent = await Agent.create({ callbacks: {} });
+    try {
+      const calls: Array<{
+        tools?: Array<{ function?: { name?: string } }>;
+        messages: Array<{ role: string; content?: unknown }>;
+      }> = [];
+      vi.mocked(aiService.callAgent).mockImplementation(async (options) => {
+        calls.push(options as never);
+        const hasToolResult = options.messages.some(
+          (message) => message.role === "tool",
+        );
+        if (!hasToolResult) {
+          return {
+            content: "",
+            finish_reason: "tool_calls",
+            tool_calls: [
+              {
+                id: "repl-code-mode-1",
+                type: "function" as const,
+                function: {
+                  name: "Repl",
+                  arguments: JSON.stringify({
+                    code: `return await tools.Read({ file_path: ${JSON.stringify(
+                      filePath,
+                    )} });`,
+                  }),
+                },
+              },
+            ],
+          };
+        }
+        return { content: "done", finish_reason: "stop" };
+      });
+
+      await coreAgent.sendMessage("read through code mode");
+
+      const names = (calls[0].tools ?? []).map((tool) => tool.function?.name);
+      expect(names).toContain("Repl");
+      expect(names).not.toContain("Read");
+      const toolMessage = calls[1].messages.find(
+        (message) => message.role === "tool",
+      );
+      expect(String(toolMessage?.content)).toContain("hello repl");
+    } finally {
+      delete process.env.MUSE_ENABLE_REPL_CORE_TOOLS;
+      await coreAgent.destroy();
+    }
+  });
+})
