@@ -388,3 +388,89 @@ Muse 是 raw-fetch 的 `/chat/completions` 客户端（`openaiClient.ts:93`）�
 | `f12721dbf` 阶段 2 | 等平台排期 | `/proc` 身份令牌 + Windows `killProcessTree`，~300 行 |
 
 不搬的见 C 节。
+
+## F. 附：REPL（Code Mode）搬迁评估
+
+> 这是评估，不是本批同步项。REPL 在上游不是「一个工具」，而是运行时 + 工具池 + 公告 + 渲染 + UI 的一整套子系统。
+
+### F0. 上游的实际体量
+
+| 部分 | 文件 | 行数 |
+| :--- | :--- | ---: |
+| REPL 运行时 | `repl/replRuntime.ts` | 2080 |
+| 沙箱 | `repl/replSandbox.ts` | 1613 |
+| 工具池 | `repl/catalog.ts` | 881 |
+| 清单公告 | `repl/catalogAnnouncement.ts` | 435 |
+| 边界 / 拒绝 | `repl/replBoundary.ts`、`replRejectionClaim.ts` | 974 |
+| 延期与常量 | `repl/deferral.ts`、`constants.ts`、`sessionKey.ts` | 454 |
+| Repl 工具 | `tools/replTool.ts` | 427 |
+| 结果渲染 | `tools/resultData/repl.ts`、`patch.ts` | 566 |
+| 测试 | `tests/{repl,tools/replTool,tools/resultData/repl,managers/toolManager.repl,aiManager.replCatalog}` | 13 个文件 |
+
+合计约 7.4k 行源码 + 13 个测试文件；`toolManager` 里还有池化、声明/执行门控、`undeclaredToolResult` 等约 200~300 行改动；webview 另有 REPL 卡片与嵌套调用渲染。
+
+### F1. 它在上游到底做什么
+
+- `Repl` 工具执行 JavaScript：会话内工具是全局函数 / `tools.<name>`，支持 `await`、`return`、`self.log`，变量跨调用保留。
+- **Code Mode**：`enableReplCoreTools` 打开后，`Read` / `Write` / `Edit` / `Bash` / `Grep` / `Glob` 等从平铺工具列表收进池，模型只看到 `Repl` + 少量工具，必须写脚本调用。
+- 配套：工具池 catalog 公告、脚本看门狗与派发回执、`$` shell、结果持久化、嵌套调用 trace、webview 卡片。
+- 上游默认开启 REPL；`enableRepl: false` 关闭；Code Mode 是另一个开关。
+
+### F2. Muse 的缺口
+
+| 缺口 | 影响 |
+| :--- | :--- |
+| 没有 `vm` 沙箱 / 无 REPL 运行时 | 要新写或移植，`vm` 不是安全边界，需额外加固与评审 |
+| 没有 `ToolResult.data` + renderer 协议 | REPL 的结构化结果（文件操作、退出码、嵌套调用）无法照搬；最小版只能退化为文本 |
+| webview 没有 REPL 卡片 | 不隐藏工具时可用普通工具卡；Code Mode 必须配代码/日志/调用列表 UI，否则用户看不出脚本做了什么 |
+| 没有 shell provider / `$` | 上游 `$` 依赖 provider 与 shellExitCode；阶段 3 才能接 |
+| 模型适配未知 | REPL prompt 是围绕 Claude Code 调的；Muse 走 DeepSeek 网关，是否稳定写 JS / 用 `await tools.x` 需要 A/B |
+
+**一个有利条件**：Muse 的 `ToolManager.execute(name, args, context)` 已经统一处理权限、hook、上下文增强。REPL 的工具桥可以直接复用它，不必重写嵌套调用的权限层。
+
+### F3. 三种处理方式
+
+| 方案 | 内容 | 成本 | 风险 |
+| :--- | :--- | :--- | :--- |
+| A. 全量搬 | repl 9 文件 + replTool + resultData + toolManager 池化 + webview 卡片 | 2~4 周 | 高：依赖 `data` 协议与 UI，维护面大 |
+| B. 精简 Repl（推荐先做） | 只加一个 `Repl` 工具：`vm` 里执行 JS，工具桥走 `ToolManager.execute`；不隐藏任何工具，不改 UI；`enableRepl` 默认关 | 600~900 行 + 测试，3~5 天 | 中：沙箱逃逸、abort、输出截断、模型适配 |
+| C. 不做 | 用 Workflow / 子代理做编排；或只加一个窄的「批量只读」工具 | 0 | 低，但失去「代码即编排」与 Code Mode 的减工具面收益 |
+
+### F4. 建议的落地顺序（方案 B）
+
+**阶段 1：最小可用（建议先做）**
+
+- 新增 `Repl` 工具，参数 `code` / `description` / `timeout`；`enableRepl` 默认 false，先内部开关。
+- `vm` 上下文注入：`tools.<name>(args)`（只暴露当前会话可用工具，排除 `Repl`、`AskUserQuestion`、`Agent` 等交互/递归工具）、`self.log`、`return`。
+- 每次嵌套调用走 `ToolManager.execute`，沿用原 `ToolContext`、`abortSignal`、权限与 hook；`Repl` 自身 `isConcurrencySafe: false`。
+- 输出：代码首行 + `self.log` + 返回值文本；沿用现有工具卡，不改 webview。
+- 测试：工具桥、权限拒绝、abort、输出截断、递归拒绝、空脚本。
+- 硬性约束：`vm` 内禁 `require` / `process` / `fetch` / `import`；不把宿主对象（container、manager）泄进上下文。
+
+**阶段 2：Code Mode（阶段 1 验证有价值再做）**
+
+- `toolManager` 池化：`enableReplCoreTools` 打开时把核心工具从 flat 列表移入池，并加 catalog 公告（可借鉴刚搬的 `skillListing` 的 marker/hash 协议，但 REPL 有自己的 catalog）。
+- 配 webview：代码、日志、嵌套调用列表、折叠行与失败态。
+- 这一阶段的主要成本在 UI 与工具声明/执行的一致性，不在 JS 运行时。
+
+**阶段 3：上游其余特性**
+
+- `$` shell、脚本看门狗与派发回执、变量持久化/恢复、preview、图片、Windows 路径；每项独立，按需再搬。
+
+### F5. 结论
+
+- **不建议整体搬**：它是 7k+ 行的子系统，且强依赖 `ToolResult.data` 协议、工具池和 webview 卡片；Muse 目前这三块都不具备。
+- **建议先做精简版 Repl（阶段 1）**，用现有工具卡与权限桥验证「模型是否愿意写 JS、是否真能减少往返」。如果数据好，再投入阶段 2 的 Code Mode 与 UI。
+- 如果内部判断 Muse 的模型/用户不偏好脚本化操作，**直接不做**也是合理选择——Workflow 与子代理已经覆盖了大部分「一次编排多步」的需求。
+
+### F6. 实施结果与以后同步的备注（2026-12-03）
+
+评估后按「精简 Repl + Code Mode + 阶段 3」落地，已合入 `main`：
+
+- 运行时：`packages/agent/src/repl/`（`replRuntime`、`transform`、`codeMode`、`catalog`）
+- 工具：`src/tools/replTool.ts`、`src/tools/pollTool.ts`
+- 配置：`scenario-models.json` 的 `repl` 字段（普通会话 / Issue 规划 / Issue 执行默认开，AI 助手暂时硬关）；`AgentOptions.enableRepl` 可程序化覆盖
+- UI：Repl 工具卡、场景行「启用代码模式」开关
+- 能力：变量持久化、`$` shell、后台脚本 + `Poll`、`preview`、图片透传、长输出落盘、动态 MCP 池 + catalog 公告
+
+**同步注意**：Muse 早期精简时删掉了上游的 Exec/REPL，这段历史容易让人误以为 REPL 与 Muse 无关。以后同步 `wave-agent-sdk` 时，**REPL 相关改动必须纳入评估，不能默认跳过**。重点文件：上游 `src/repl/`、`src/tools/replTool.ts`、`src/tools/pollTool.ts`、`src/tools/resultData/repl.ts`、`toolManager` 的池化/声明门控、`aiManager` 的 catalog 公告，以及 webview 的 Repl 卡片。上游 watermark 目前在 `01185c685`（SDK v1.7.3）。
