@@ -4,7 +4,7 @@
 
 ## 开关
 
-- **按场景设置**：设置页 Agent → 场景默认模型，每一行（普通会话 / Issue 规划 / Issue 执行 / AI 助手）各有一个 Repl 复选框。默认勾选普通会话、Issue 规划、Issue 执行；AI 助手暂时禁用（灰色开关，显示「暂不可用」），文件里即使写成 true 也会被强制关掉。
+- **按场景设置**：设置页 Agent → 场景默认模型，每一行（普通会话 / Issue 规划 / Issue 执行 / AI 助手）各有一个「启用脚本」开关。默认勾选普通会话、Issue 规划、Issue 执行；AI 助手暂时禁用（灰色开关，显示「暂不可用」），文件里即使写成 true 也会被强制关掉。
 - 写入 `scenario-models.json` 的 `repl` 字段；新会话或重建 Agent 时生效。
 - 程序化会话级覆盖：`Agent.create({ enableRepl: false })` 优先级最高；测试/临时关闭可用 `MUSE_DISABLE_REPL=1`。
 - 配置加载后和热重载都会重新评估工具集；关掉会移除 `Repl`/`Poll` 声明。
@@ -61,7 +61,7 @@ cd .worktrees/repl-phase1
 
 - **Code Mode**：`enableReplCoreTools: true`（或 `MUSE_ENABLE_REPL_CORE_TOOLS=1`）时，`Read / Write / Edit / Bash / Grep / Glob` 不再作为平铺工具声明，只能从 `Repl` 里用 `tools.<name>` 调用。Repl 未启用/被权限拒绝时不会池化，避免核心工具不可达。
 - **Repl 卡片**（webview）：展开工具行可以看到模型写的脚本（`code`）和脚本输出（`result`），失败时显示 `error`；行标签优先用模型写的 `description`。
-- **设置入口**：设置页 → Agent → 场景默认模型，每个场景行一个 Repl 复选框；旁边的原始 JSON 编辑器仍可手改其他配置。
+- **设置入口**：设置页 → Agent → 场景默认模型，每个场景行一个「启用脚本」开关；旁边的原始 JSON 编辑器仍可手改其他配置。
 - 新增测试：Code Mode 工具声明池化/回退/拒绝、Repl 卡片渲染（脚本/输出/错误/流式参数回退）。
 
 尚未做：pool catalog 公告（当前池内容固定，prompt 里直接写死六个名字）、顶层变量持久化、`$` shell、watchdog、preview、MCP/插件工具入池。

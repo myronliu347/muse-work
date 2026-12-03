@@ -138,7 +138,7 @@ export function toolLineLabel(block: ToolBlock): string {
   }
   if (name === "Repl") {
     const description = stringParam(params, "description").trim();
-    return description || "Repl";
+    return description || "脚本";
   }
   if (name === BASH_TOOL_NAME) {
     const description = stringParam(params, "description").trim();

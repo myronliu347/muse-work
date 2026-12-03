@@ -134,9 +134,9 @@ export const AgentManager = forwardRef<
                   onCheckedChange={(checked) =>
                     setRepl((prev) => ({ ...prev, [s.key]: checked }))
                   }
-                  aria-label={`${s.label}：启用 Repl`}
+                  aria-label={`${s.label}：启用脚本`}
                 />
-                <span>{s.key === "assistant" ? "暂不可用" : "启用 Repl"}</span>
+                <span>{s.key === "assistant" ? "暂不可用" : "启用脚本"}</span>
               </div>
             </div>
           ))}
