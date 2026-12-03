@@ -87,6 +87,15 @@ describe("Repl tool (phase 1 prototype)", () => {
     expect(result.content).toBe("undefined,undefined,undefined,undefined");
   });
 
+  it("short-circuits on a return inside a top-level block", async () => {
+    const result = await run(
+      'if (true) { return "early"; } return "late";',
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.content).toBe("early");
+  });
+
   it("keeps top-level declarations across calls in one session", async () => {
     const context = makeContext();
 

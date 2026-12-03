@@ -466,7 +466,17 @@ export async function runReplScript(
       // script see what this one declared.
       const transformed = transformReplSource(code);
       delete sandbox.__repl_return__;
-      const wrapped = `(async () => {\n${transformed.code}\n})()`;
+      const wrapped = `(async () => {
+        try {
+          ${transformed.code}
+        } catch (error) {
+          if (error && error.__replReturn === true) {
+            globalThis.__repl_return__ = error.value;
+            return;
+          }
+          throw error;
+        }
+      })()`;
       const script = new vm.Script(wrapped, { filename: "repl-script.js" });
       const completion = script.runInContext(replContext, {
         timeout: Math.min(timeout, REPL_SYNC_TIMEOUT_MS),

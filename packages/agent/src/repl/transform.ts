@@ -9,7 +9,9 @@
  * - top-level `const/let/var x = expr` → `globalThis.x = expr` (simple
  *   identifier declarators only; destructuring is left as-is)
  * - top-level `function f() {}` / `class C {}` → `globalThis.f = function …`
- * - top-level `return expr` → `__repl_return__ = expr` (the runtime reads it)
+ * - a non-function `return expr` → `throw { __replReturn: true, value: expr }`;
+ *   the wrapper catches that sentinel, so an early return inside a top-level
+ *   `if`/loop short-circuits instead of just assigning and carrying on
  *
  * `return` inside a function/method is left alone. Unsupported syntax is
  * reported as a normal script syntax error.
@@ -108,10 +110,10 @@ function walk(
     const argument = node(current.argument);
     edits.push({
       start: current.start,
-      end: current.start + "return".length,
-      text: argument
-        ? "globalThis.__repl_return__ ="
-        : "globalThis.__repl_return__ = undefined",
+      end: current.end,
+      text: `throw { __replReturn: true, value: ${
+        argument ? source.slice(argument.start, argument.end) : "undefined"
+      } };`,
     });
   }
 
