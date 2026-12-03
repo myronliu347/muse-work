@@ -1259,3 +1259,48 @@
 .markdown-content > *:last-child {
   margin-bottom: 0;
 }
+
+/* Repl: the script the model wrote plus what it returned */
+.repl-block {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+.repl-description {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--font-size-1);
+  border-bottom: var(--hairline) solid var(--border-subtle);
+}
+
+.repl-code,
+.repl-output {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--surface-code);
+  color: var(--text-primary);
+  font-family: Menlo, Monaco, "Courier New", monospace;
+  font-size: var(--font-size-1);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+}
+
+.repl-code {
+  max-height: 180px;
+  border-bottom: var(--hairline) solid var(--border-subtle);
+}
+
+.repl-output {
+  max-height: 320px;
+  color: var(--text-secondary);
+}
+
+.repl-error {
+  padding: var(--space-2) var(--space-3);
+  color: var(--status-danger-text);
+  font-size: var(--font-size-1);
+  border-top: var(--hairline) solid var(--border-subtle);
+}

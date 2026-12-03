@@ -57,6 +57,12 @@ export interface AgentOptions {
    * `autoMemoryEnabled`：设置页的值不在这一层。
    */
   autoMemoryFrequency?: number;
+  /**
+   * Per-session Repl switch (Repl tool + Code Mode). When unset, the resolver
+   * uses settings.json, then defaults to ON — except the server passes `false`
+   * for the assistant scenario, which is off by design.
+   */
+  enableRepl?: boolean;
 
   // Existing options (preserved)
   callbacks?: AgentCallbacks;

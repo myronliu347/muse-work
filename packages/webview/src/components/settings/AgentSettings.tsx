@@ -53,7 +53,6 @@ export const AgentSettings = forwardRef<
   const managerRef = useRef<{ save: () => Promise<boolean> }>(null);
 
   const parseError = useMemo(() => validateJsonText(text), [text]);
-
   useEffect(() => {
     let cancelled = false;
     void client.getSettingsRaw().then(

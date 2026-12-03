@@ -136,6 +136,10 @@ export function toolLineLabel(block: ToolBlock): string {
     const base = path ? baseName(path) : block.compactParams || "文件";
     return `编辑 ${base}`;
   }
+  if (name === "Repl") {
+    const description = stringParam(params, "description").trim();
+    return description || "脚本";
+  }
   if (name === BASH_TOOL_NAME) {
     const description = stringParam(params, "description").trim();
     const command = stringParam(params, "command").trim();
@@ -208,6 +212,14 @@ export function toolHasDetail(block: ToolBlock): boolean {
   if (block.error || block.success === false) return false;
   const params = parseParams(block);
   const name = block.name;
+  if (name === "Repl") {
+    return Boolean(
+      stringParam(params, "code") ||
+        block.compactParams ||
+        block.result ||
+        block.shortResult,
+    );
+  }
   if (name === BASH_TOOL_NAME) {
     return Boolean(
       stringParam(params, "command") ||

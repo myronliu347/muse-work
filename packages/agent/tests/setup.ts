@@ -2,6 +2,10 @@ import { vi, afterEach } from "vitest";
 import * as os from "os";
 import { MUSE_ENV, museEnvLegacy } from "../src/utils/museEnv.js";
 
+// The Repl is on by default outside the assistant scenario; existing suites
+// assume the flat tool surface. Feature tests opt back in explicitly.
+process.env.MUSE_DISABLE_REPL = "1";
+
 // Host shells often still export WAVE_* after the MUSE_* rename. Dual-read
 // would leak those into tests that only clear MUSE_*. Strip aliases here;
 // individual tests can set WAVE_* again when they assert legacy fallback.

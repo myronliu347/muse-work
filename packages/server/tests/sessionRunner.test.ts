@@ -193,6 +193,79 @@ describe("sessionRunner concurrency / dispose", () => {
     expect(disposedModels).toEqual(["gpt-4.1"]);
   });
 
+  it("passes enableRepl:false for the assistant and leaves others default", async () => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-runner-repl-"));
+    saveProvidersConfig(
+      {
+        ...loadProvidersConfig(home),
+        activeProviderId: "openai-compatible",
+        activeModelId: "gpt-4.1",
+      },
+      home,
+    );
+
+    const provider: AiProvider = {
+      id: "openai-compatible",
+      displayName: "OpenAI Compatible",
+      async getAuthStatus(): Promise<AuthStatus> {
+        return {
+          state: "authenticated",
+          providerId: "openai-compatible",
+          user: "t",
+        };
+      },
+      async beginLogin() {
+        return { reused: true };
+      },
+      async completeLogin() {
+        return { state: "authenticated", providerId: "openai-compatible" };
+      },
+      async logout() {},
+      async listModels(): Promise<ModelInfo[]> {
+        return [{ id: "gpt-4.1", label: "GPT-4.1" }];
+      },
+      async resolveGateway(modelId: string) {
+        return {
+          baseURL: "https://api.example.com/v1",
+          apiKey: "sk-test",
+          model: modelId,
+        };
+      },
+    };
+
+    const store = createSessionStore({ home });
+    const hub = createWsHub();
+    const registry = createProviderRegistry([provider], home);
+    const seen: Array<{ enableRepl?: boolean }> = [];
+    const runner = createSessionRunner({
+      store,
+      hub,
+      registry,
+      home,
+      createAgent: async (options) => {
+        seen.push({ enableRepl: options.enableRepl });
+        return {
+          sendMessage: async () => {},
+          dispose: async () => {},
+        };
+      },
+    });
+
+    const assistant = store.create({
+      workdir: home,
+      model: "gpt-4.1",
+      origin: "assistant",
+    });
+    const normal = store.create({ workdir: home, model: "gpt-4.1" });
+
+    await runner.sendMessage(assistant.id, "hi");
+    await runner.sendMessage(normal.id, "hi");
+    await expect.poll(() => seen.length).toBe(2);
+
+    expect(seen[0].enableRepl).toBe(false);
+    expect(seen[1].enableRepl).toBe(true);
+  });
+
   it("recreates agent when credential fingerprint changes (e.g. token renew)", async () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-runner-cred-"));
     saveProvidersConfig(

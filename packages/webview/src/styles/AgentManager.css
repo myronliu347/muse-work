@@ -55,3 +55,12 @@
   min-width: 0;
   max-width: 280px;
 }
+
+.agent-manager-scenario-repl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  font-size: var(--font-size-1);
+  color: var(--text-secondary);
+}

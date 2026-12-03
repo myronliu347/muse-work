@@ -27,11 +27,15 @@ export interface MuseProvidersResponse {
 }
 
 /** 各场景默认 model id（GET /scenarios/models）。 */
+export type MuseScenarioKey =
+  | "session"
+  | "issue-plan"
+  | "issue-exec"
+  | "assistant";
+
 export interface MuseScenarioModels {
-  models: Record<
-    "session" | "issue-plan" | "issue-exec" | "assistant",
-    string
-  >;
+  models: Record<MuseScenarioKey, string>;
+  repl?: Partial<Record<MuseScenarioKey, boolean>>;
 }
 
 /** 网页搜索密钥状态。接口不返回密钥本身。 */
@@ -1253,6 +1257,7 @@ export class MuseApiClient {
   async putScenarioModels(payload: {
     version?: number;
     models: Partial<MuseScenarioModels["models"]>;
+    repl?: Partial<Record<MuseScenarioKey, boolean>>;
   }): Promise<MuseScenarioModels> {
     const res = await this.request("/scenarios/models", {
       method: "PUT",

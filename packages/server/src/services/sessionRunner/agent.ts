@@ -10,7 +10,11 @@ import type { GatewayResolution } from "@muse-work/provider";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { AGENT_TOOL_NAME } from "@muse-work/agent/constants";
-import { resolveScenarioAgent } from "../agentConfig.js";
+import {
+  loadScenarioRepl,
+  resolveScenarioAgent,
+  type AgentScenarioKey,
+} from "../agentConfig.js";
 import { createWebSearchTool } from "../assistant/webSearchTool.js";
 import { planningCodeWriteDecision } from "../issuePlanning.js";
 import { pluginDirIfPresent } from "../museSettings.js";
@@ -468,6 +472,20 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
     return [...assistant, createWebSearchTool({ home })];
   }
 
+  function sessionScenarioKey(
+    session: { origin?: "user" | "automation" | "assistant"; agentName?: string },
+    homeDir: string,
+  ): AgentScenarioKey {
+    if (session.origin === "assistant") return "assistant";
+    if (session.agentName === resolveScenarioAgent("issue-exec", homeDir)) {
+      return "issue-exec";
+    }
+    if (session.agentName === resolveScenarioAgent("issue-plan", homeDir)) {
+      return "issue-plan";
+    }
+    return "session";
+  }
+
   async function createAgentWithRestore(
     sessionId: string,
     workdir: string,
@@ -496,6 +514,16 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       permissionMode: session?.permissionMode ?? "acceptEdits",
       ...(session?.autoMemoryEnabled === false
         ? { autoMemoryEnabled: false }
+        : {}),
+      // Repl is a per-scenario setting (scenario-models.json `repl`):
+      // assistant defaults off, coding scenarios default on.
+      ...(session
+        ? {
+            enableRepl:
+              sessionScenarioKey(session, home) === "assistant"
+                ? false
+                : loadScenarioRepl(home)[sessionScenarioKey(session, home)],
+          }
         : {}),
       restoreSessionId,
       // agent 的 tools（允许列表）与 permission（拒绝/豁免）展开后存在会话里，透传 SDK

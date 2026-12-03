@@ -172,6 +172,15 @@ export function validateConfigurationObject(
     }
   }
 
+  // Validate enableRepl if present
+  if (
+    config.enableRepl !== undefined &&
+    typeof config.enableRepl !== "boolean"
+  ) {
+    result.isValid = false;
+    result.errors.push("enableRepl configuration must be a boolean");
+  }
+
   // Validate autoMemoryEnabled if present
   if (
     config.autoMemoryEnabled !== undefined &&
@@ -729,6 +738,45 @@ export class ConfigurationService {
   }
 
   /**
+   * Experimental REPL switch. Off unless `enableRepl: true` or
+   * `MUSE_ENABLE_REPL=1`; a prototype must not change every session's tool
+   * surface by default.
+   */
+  resolveEnableRepl(): boolean {
+    // 1. Per-session AgentOptions (assistant passes false; hosts may override)
+    if (this.options.enableRepl !== undefined) {
+      return this.options.enableRepl;
+    }
+    // 2. settings.json merged config
+    if (this.liveConfiguration?.enableRepl !== undefined) {
+      return this.liveConfiguration.enableRepl;
+    }
+    // 3. Explicit env escape hatches (tests / power users)
+    if (
+      envGet(MUSE_ENV.ENABLE_REPL, this.liveEnvSnapshot, process.env) === "1" ||
+      envGet(MUSE_ENV.ENABLE_REPL, this.liveEnvSnapshot, process.env) === "true"
+    ) {
+      return true;
+    }
+    if (
+      envGet(MUSE_ENV.DISABLE_REPL, this.liveEnvSnapshot, process.env) === "1" ||
+      envGet(MUSE_ENV.DISABLE_REPL, this.liveEnvSnapshot, process.env) === "true"
+    ) {
+      return false;
+    }
+    // 4. Default: on for every non-assistant scenario (assistant sets 1. above)
+    return true;
+  }
+
+  /**
+   * Code Mode is part of the same switch now: there is no second user-facing
+   * flag. Kept as a method so the tool manager reads one gate.
+   */
+  resolveEnableReplCoreTools(): boolean {
+    return this.resolveEnableRepl();
+  }
+
+  /**
    * Same resolution chain but read from the live merged configuration, ignoring
    * the turn snapshot. The permission safe zone is a live mechanism (like
    * permission rules, applied by LiveConfigManager on reload), so its sync must
@@ -1253,6 +1301,8 @@ export function loadMuseConfigFromFile(
         config.autoMemoryEnabled !== undefined
           ? config.autoMemoryEnabled
           : undefined,
+      enableRepl:
+        config.enableRepl !== undefined ? config.enableRepl : undefined,
       autoMemoryFrequency:
         config.autoMemoryFrequency !== undefined
           ? config.autoMemoryFrequency
@@ -1414,6 +1464,11 @@ export function loadMergedMuseConfig(
       mergedConfig.fastModel = config.fastModel;
     }
 
+    // Merge enableRepl (last one wins)
+    if (config.enableRepl !== undefined) {
+      mergedConfig.enableRepl = config.enableRepl;
+    }
+
     // Merge autoMemoryEnabled (last one wins)
     if (config.autoMemoryEnabled !== undefined) {
       mergedConfig.autoMemoryEnabled = config.autoMemoryEnabled;
@@ -1465,6 +1520,7 @@ export function loadMergedMuseConfig(
     model: mergedConfig.model,
     fastModel: mergedConfig.fastModel,
     autoMemoryEnabled: mergedConfig.autoMemoryEnabled,
+    enableRepl: mergedConfig.enableRepl,
     autoMemoryFrequency: mergedConfig.autoMemoryFrequency,
     cleanupPeriodDays: mergedConfig.cleanupPeriodDays,
     leanPrompt: mergedConfig.leanPrompt,

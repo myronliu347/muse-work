@@ -7,6 +7,8 @@ import { writeTool } from "../tools/writeTool.js";
 import { askUserQuestionTool } from "../tools/askUserQuestion.js";
 import { webFetchTool } from "../tools/webFetchTool.js";
 import { workflowTool } from "../tools/workflowTool.js";
+import { replTool } from "../tools/replTool.js";
+import { pollTool } from "../tools/pollTool.js";
 // New tools
 import { globTool } from "../tools/globTool.js";
 import { grepTool } from "../tools/grepTool.js";
@@ -20,6 +22,12 @@ import {
   taskUpdateTool,
   taskListTool,
 } from "../tools/taskManagementTools.js";
+import { REPL_TOOL_NAME } from "../constants/tools.js";
+import {
+  isReplPooledTool,
+  REPL_POOLED_TOOL_NAMES,
+} from "../repl/codeMode.js";
+import type { ReplCatalogEntry } from "../repl/catalog.js";
 import { McpManager } from "./mcpManager.js";
 import { PermissionManager } from "./permissionManager.js";
 import { ChatCompletionFunctionTool } from "openai/resources.js";
@@ -149,6 +157,20 @@ class ToolManager {
       workflowTool,
     ];
 
+    // Experimental REPL: only when the session opted in.
+    const configurationService = this.container.has("ConfigurationService")
+      ? this.container.get<
+          import("../services/configurationService.js").ConfigurationService
+        >("ConfigurationService")
+      : undefined;
+    if (configurationService?.resolveEnableRepl?.()) {
+      builtInTools.push(replTool, pollTool);
+    } else {
+      // A live reload can turn the experiment off; drop the declarations.
+      this.toolsRegistry.delete(REPL_TOOL_NAME);
+      this.toolsRegistry.delete("Poll");
+    }
+
     for (const tool of builtInTools) {
       if (this.shouldEnableTool(tool.name)) {
         this.register(tool, { builtIn: true });
@@ -168,6 +190,65 @@ class ToolManager {
    */
   public reloadFeatureGatedTools(): void {
     this.initializeBuiltInTools();
+  }
+
+  private configurationService():
+    | import("../services/configurationService.js").ConfigurationService
+    | undefined {
+    return this.container.has("ConfigurationService")
+      ? this.container.get<
+          import("../services/configurationService.js").ConfigurationService
+        >("ConfigurationService")
+      : undefined;
+  }
+
+  /** Whether the experimental Repl is configured on for this session. */
+  public isReplEnabled(): boolean {
+    return Boolean(this.configurationService()?.resolveEnableRepl?.());
+  }
+
+  /**
+   * Code Mode: core file/shell tools are pooled into Repl. Only effective when
+   * the Repl itself is registered and not denied — otherwise the model would
+   * lose those tools with no script entrance to reach them.
+   */
+  public isReplCoreToolsEnabled(): boolean {
+    if (!this.isReplEnabled()) return false;
+    const permissionManager = this.getPermissionManager();
+    if (!this.toolsRegistry.has(REPL_TOOL_NAME)) return false;
+    if (permissionManager?.isToolDenied(REPL_TOOL_NAME)) return false;
+    return Boolean(
+      this.configurationService()?.resolveEnableReplCoreTools?.(),
+    );
+  }
+
+  /**
+   * The Code Mode pool: core file/shell tools plus connected MCP tools, with
+   * the descriptions the catalog announcement shows. Empty when Code Mode is
+   * off, so callers can use it as the feature gate too.
+   */
+  public getReplPool(): ReplCatalogEntry[] {
+    if (!this.isReplCoreToolsEnabled()) return [];
+    const permissionManager = this.getPermissionManager();
+    const entries: ReplCatalogEntry[] = [];
+
+    for (const name of REPL_POOLED_TOOL_NAMES) {
+      const tool = this.toolsRegistry.get(name);
+      if (!tool) continue;
+      if (permissionManager?.isToolDenied(name)) continue;
+      entries.push({
+        name,
+        description: tool.config?.function?.description ?? "",
+      });
+    }
+    for (const tool of this.mcpManager.getMcpToolPlugins()) {
+      if (permissionManager?.isToolDenied(tool.name)) continue;
+      entries.push({
+        name: tool.name,
+        description: tool.config?.function?.description ?? "",
+      });
+    }
+    return entries;
   }
 
   /**
@@ -432,9 +513,17 @@ class ToolManager {
     const permissionManager = this.getPermissionManager();
     const leanPromptEnabled = isLeanPromptEnabled(options?.workdir);
 
+    const replCoreMode = this.isReplCoreToolsEnabled();
     const builtInToolsConfig = Array.from(this.toolsRegistry.values())
       .filter((tool) => {
         if (permissionManager?.isToolDenied(tool.name)) {
+          return false;
+        }
+        // Code Mode: the core file/shell tools are declared inside Repl.
+        if (
+          replCoreMode &&
+          (isReplPooledTool(tool.name) || this.mcpManager.isMcpTool(tool.name))
+        ) {
           return false;
         }
         return true;
@@ -464,6 +553,8 @@ class ToolManager {
           if (permissionManager?.isToolDenied(tool.function.name)) {
             return false;
           }
+          // Code Mode: MCP tools are declared inside Repl too.
+          if (replCoreMode) return false;
           return true;
         });
     return [...builtInToolsConfig, ...mcpToolsConfig];

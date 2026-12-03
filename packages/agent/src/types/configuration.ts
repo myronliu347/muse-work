@@ -43,6 +43,8 @@ export interface MuseConfiguration {
   language?: string;
   /** Whether auto-memory is enabled */
   autoMemoryEnabled?: boolean;
+  /** Experimental: expose the `Repl` tool (JS script over the session's tools). */
+  enableRepl?: boolean;
   /** Frequency of auto-memory extraction turns */
   autoMemoryFrequency?: number;
   /** Persisted model selection (from /model command) */

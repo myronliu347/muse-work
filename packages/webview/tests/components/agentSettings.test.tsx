@@ -182,6 +182,65 @@ describe("AgentSettings", () => {
     expect(payload.models.session).toBe("m2");
   });
 
+  it("renders one Repl switch per scenario and saves the flags", async () => {
+    const putScenarioModels = vi.fn().mockResolvedValue({
+      models: {
+        session: "deepseek-v4-flash",
+        "issue-plan": "deepseek-v4-flash",
+        "issue-exec": "deepseek-v4-flash",
+        assistant: "deepseek-v4-flash",
+      },
+      repl: {
+        session: true,
+        "issue-plan": true,
+        "issue-exec": true,
+        assistant: true,
+      },
+    });
+    const api = {
+      ...baseApi(),
+      putScenarioModels,
+    } as unknown as MuseApiClient;
+
+    const ref = React.createRef<{
+      save: () => Promise<boolean>;
+      isDirty: () => boolean;
+    }>();
+    render(
+      <Theme>
+        <AgentSettings api={api} ref={ref} />
+      </Theme>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("scenario-repl-session")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("scenario-repl-session")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const assistant = screen.getByTestId("scenario-repl-assistant");
+    expect(assistant).toHaveAttribute("aria-checked", "false");
+    expect(assistant).toBeDisabled();
+    expect(screen.getByText("暂不可用")).toBeInTheDocument();
+    expect(screen.getAllByText("启用代码模式").length).toBe(3);
+
+    // Assistant stays off; a normal scenario can still be turned off.
+    fireEvent.click(screen.getByTestId("scenario-repl-session"));
+    const ok = await ref.current!.save();
+    expect(ok).toBe(true);
+
+    const payload = putScenarioModels.mock.calls[0][0] as {
+      repl: Record<string, boolean>;
+    };
+    expect(payload.repl).toEqual({
+      session: false,
+      "issue-plan": true,
+      "issue-exec": true,
+      assistant: false,
+    });
+  });
+
   it("refreshes scenarioModelsStore after saving scenario default models", async () => {
     const refresh = vi
       .spyOn(useScenarioModelsStore.getState(), "refresh")

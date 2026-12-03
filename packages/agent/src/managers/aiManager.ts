@@ -50,6 +50,10 @@ import type { SubagentManager } from "./subagentManager.js";
 import type { SkillManager } from "./skillManager.js";
 import type { LiveConfigManager } from "./liveConfigManager.js";
 import {
+  buildReplCatalogAnnouncement,
+  collectReplCatalogHash,
+} from "../repl/catalog.js";
+import {
   buildSystemPrompt,
   formatCompactSummary,
   getCompactPrompt,
@@ -864,6 +868,33 @@ export class AIManager {
     });
   }
 
+  /**
+   * Announce the Code Mode pool once per shape. The core tools are a constant,
+   * but MCP servers connect and disconnect mid-session, so this belongs at the
+   * tail like the skill list rather than in the cached `tools[]` prefix.
+   */
+  private maybeAnnounceReplCatalog(): void {
+    const toolManager = this.toolManager;
+    if (
+      typeof toolManager.isReplCoreToolsEnabled !== "function" ||
+      !toolManager.isReplCoreToolsEnabled()
+    ) {
+      return;
+    }
+    if (typeof toolManager.getReplPool !== "function") return;
+    const pool = toolManager.getReplPool();
+    const text = buildReplCatalogAnnouncement(
+      pool,
+      collectReplCatalogHash(this.messageManager.getMessages()),
+    );
+    if (!text) return;
+
+    this.messageManager.addUserMessage({
+      content: wrapInSystemReminder(text),
+      isMeta: true,
+    });
+  }
+
   private maybeAnnounceMcpInstructions(): void {
     const mcpManager = this.mcpManager;
     // Optional for the same reason as `getEffectiveAdditionalDirectories` above:
@@ -1644,6 +1675,10 @@ ${question}`;
           // The skill list, before the snapshot below, so a skill added by this
           // turn's watcher refresh lands in the request that can already use it.
           this.maybeAnnounceSkillListing();
+
+          // The Code Mode pool: announce it before the snapshot so a server
+          // that connected this turn is usable in the request going out.
+          this.maybeAnnounceReplCatalog();
 
           // Announce MCP servers' own usage notes (persisted meta message) before
           // the snapshot below, so a server that connected mid-session explains

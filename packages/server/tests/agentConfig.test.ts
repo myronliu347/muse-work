@@ -10,6 +10,8 @@ import {
   ensureDefaultConfigs,
   loadAgents,
   loadScenarioModels,
+  loadScenarioRepl,
+  defaultScenarioRepl,
   resolveAgent,
   resolveAgentForScenario,
   resolveScenarioAgent,
@@ -69,6 +71,24 @@ describe("agentConfig", () => {
     };
     expect(buildSystemPrompt(agent)).toBe(MUSE_BASE_SYSTEM_PROMPT);
     expect(buildSystemPrompt(agent, "extra")).toContain("extra");
+  });
+
+  it("loadScenarioRepl 默认助手关、其余开，并支持文件覆盖", () => {
+    expect(defaultScenarioRepl()).toEqual({
+      session: true,
+      "issue-plan": true,
+      "issue-exec": true,
+      assistant: false,
+    });
+    saveScenarioModelsFile(
+      { version: 1, models: {}, repl: { session: false, assistant: true } },
+      home,
+    );
+    const repl = loadScenarioRepl(home);
+    expect(repl.session).toBe(false);
+    // Temporarily hard-off regardless of the file value.
+    expect(repl.assistant).toBe(false);
+    expect(repl["issue-plan"]).toBe(true);
   });
 
   it("loadScenarioModels 文件损坏时回落内置默认", () => {
