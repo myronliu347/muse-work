@@ -223,7 +223,7 @@ describe("AgentSettings", () => {
     expect(assistant).toHaveAttribute("aria-checked", "false");
     expect(assistant).toBeDisabled();
     expect(screen.getByText("暂不可用")).toBeInTheDocument();
-    expect(screen.getAllByText("启用脚本").length).toBe(3);
+    expect(screen.getAllByText("启用代码模式").length).toBe(3);
 
     // Assistant stays off; a normal scenario can still be turned off.
     fireEvent.click(screen.getByTestId("scenario-repl-session"));
