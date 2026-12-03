@@ -7,6 +7,7 @@ import { writeTool } from "../tools/writeTool.js";
 import { askUserQuestionTool } from "../tools/askUserQuestion.js";
 import { webFetchTool } from "../tools/webFetchTool.js";
 import { workflowTool } from "../tools/workflowTool.js";
+import { replTool } from "../tools/replTool.js";
 // New tools
 import { globTool } from "../tools/globTool.js";
 import { grepTool } from "../tools/grepTool.js";
@@ -20,6 +21,7 @@ import {
   taskUpdateTool,
   taskListTool,
 } from "../tools/taskManagementTools.js";
+import { REPL_TOOL_NAME } from "../constants/tools.js";
 import { McpManager } from "./mcpManager.js";
 import { PermissionManager } from "./permissionManager.js";
 import { ChatCompletionFunctionTool } from "openai/resources.js";
@@ -148,6 +150,19 @@ class ToolManager {
       webFetchTool,
       workflowTool,
     ];
+
+    // Experimental REPL: only when the session opted in.
+    const configurationService = this.container.has("ConfigurationService")
+      ? this.container.get<
+          import("../services/configurationService.js").ConfigurationService
+        >("ConfigurationService")
+      : undefined;
+    if (configurationService?.resolveEnableRepl?.()) {
+      builtInTools.push(replTool);
+    } else {
+      // A live reload can turn the experiment off; drop the declaration.
+      this.toolsRegistry.delete(REPL_TOOL_NAME);
+    }
 
     for (const tool of builtInTools) {
       if (this.shouldEnableTool(tool.name)) {

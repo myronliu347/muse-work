@@ -143,6 +143,11 @@ export class InitializationService {
 
       hookManager.loadConfigurationFromMuseConfig(configResult.configuration);
 
+      // The REPL switch lives in settings.json and is only read after the
+      // merged configuration is available; tools were registered earlier in
+      // this phase, so re-evaluate the gated set now.
+      toolManager.reloadFeatureGatedTools?.();
+
       // Initialize permission manager with loaded rules
       if (configResult.configuration?.permissions) {
         const permissionManager =

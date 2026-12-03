@@ -1,4 +1,6 @@
 export const ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
+export const REPL_TOOL_NAME = "Repl";
+
 export const BASH_TOOL_NAME = "Bash";
 export const TASK_STOP_TOOL_NAME = "TaskStop";
 export const EDIT_TOOL_NAME = "Edit";
