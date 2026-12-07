@@ -35,6 +35,96 @@ export interface MuseChatLine {
    * 模型在 RecordProgress 里另抄一遍——抄漏了详情页就会挂着上一轮的旧截图。
    */
   files?: string[];
+  /**
+   * 系统事件行：开单、关单、回合结束、自动化跑完。message 为空，界面上按
+   * 事件卡 / 系统行渲染，不占气泡。
+   */
+  event?: AssistantChatEvent;
+}
+
+export type AssistantChatEvent =
+  | { kind: "issue-created"; issueId: string; title: string }
+  | {
+      kind: "issue-closed";
+      issueId: string;
+      title: string;
+      status: "completed" | "cancelled";
+      note?: string;
+    }
+  | {
+      kind: "issue-turn";
+      issueId: string;
+      title: string;
+      done: number;
+      total: number;
+    }
+  | {
+      kind: "automation";
+      automationId: string;
+      name: string;
+      status: "succeeded" | "failed" | "stopped" | "skipped";
+      summary?: string;
+      error?: string;
+    };
+
+const CHAT_EVENT_KINDS = new Set([
+  "issue-created",
+  "issue-closed",
+  "issue-turn",
+  "automation",
+]);
+
+function chatEventText(value: unknown, max = 200): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return [...trimmed].slice(0, max).join("");
+}
+
+function normalizeChatEvent(raw: unknown): AssistantChatEvent | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const value = raw as Record<string, unknown>;
+  const kind = typeof value.kind === "string" ? value.kind : "";
+  if (!CHAT_EVENT_KINDS.has(kind)) return undefined;
+  if (kind === "issue-created") {
+    const issueId = chatEventText(value.issueId, 120);
+    const title = chatEventText(value.title, 120);
+    if (!issueId || !title) return undefined;
+    return { kind, issueId, title };
+  }
+  if (kind === "issue-closed") {
+    const issueId = chatEventText(value.issueId, 120);
+    const title = chatEventText(value.title, 120);
+    const status = value.status === "cancelled" ? "cancelled" : value.status === "completed" ? "completed" : "";
+    if (!issueId || !title || !status) return undefined;
+    const note = chatEventText(value.note, 400);
+    return { kind, issueId, title, status, ...(note ? { note } : {}) };
+  }
+  if (kind === "issue-turn") {
+    const issueId = chatEventText(value.issueId, 120);
+    const title = chatEventText(value.title, 120);
+    const done = typeof value.done === "number" && Number.isFinite(value.done) ? Math.max(0, Math.floor(value.done)) : 0;
+    const total = typeof value.total === "number" && Number.isFinite(value.total) ? Math.max(0, Math.floor(value.total)) : 0;
+    if (!issueId || !title) return undefined;
+    return { kind, issueId, title, done, total };
+  }
+  const automationId = chatEventText(value.automationId, 120);
+  const name = chatEventText(value.name, 120);
+  const status =
+    value.status === "succeeded" || value.status === "failed" || value.status === "stopped" || value.status === "skipped"
+      ? value.status
+      : "";
+  if (!automationId || !name || !status) return undefined;
+  const summary = chatEventText(value.summary, 400);
+  const error = chatEventText(value.error, 400);
+  return {
+    kind: "automation",
+    automationId,
+    name,
+    status,
+    ...(summary ? { summary } : {}),
+    ...(error ? { error } : {}),
+  };
 }
 
 export interface MuseChatPage {
@@ -136,6 +226,9 @@ function parseLine(raw: string): MuseChatLine | undefined {
     const files = normalizeChatFiles((record as { files?: unknown }).files);
     if (files.length > 0) record.files = files;
     else delete record.files;
+    const event = normalizeChatEvent((record as { event?: unknown }).event);
+    if (event) record.event = event;
+    else delete record.event;
     return record;
   } catch {
     return undefined;
@@ -180,6 +273,7 @@ export function createAssistantMessageLog(options: {
     turnId?: string,
     files?: string[],
   ): MuseChatLine;
+  appendEvent(event: AssistantChatEvent): MuseChatLine;
   clear(): void;
   page(args?: { before?: string; limit?: number }): MuseChatPage;
   search(args: { q: string; before?: string; limit?: number }): MuseChatSearchPage;
@@ -187,6 +281,21 @@ export function createAssistantMessageLog(options: {
   const now = () => options.now?.() ?? Date.now();
   const newId = () => options.newId?.() ?? crypto.randomUUID();
   const dir = messagesDir(options.home);
+
+  function writeLine(base: Omit<MuseChatLine, "id">): MuseChatLine {
+    const line: MuseChatLine = { id: newId(), ...base };
+    fs.mkdirSync(dir, { recursive: true });
+    const names = listSliceNames(dir);
+    let name = names.at(-1) ?? "000001.jsonl";
+    let filePath = path.join(dir, name);
+    if (names.length > 0 && fs.statSync(filePath).size >= ASSISTANT_SLICE_BYTES) {
+      const next = Number(name.slice(0, 6)) + 1;
+      name = `${String(next).padStart(6, "0")}.jsonl`;
+      filePath = path.join(dir, name);
+    }
+    fs.appendFileSync(filePath, `${JSON.stringify(line)}\n`);
+    return line;
+  }
 
   function append(
     role: MuseChatRole,
@@ -198,24 +307,13 @@ export function createAssistantMessageLog(options: {
     turnId?: string,
     files?: string[],
   ): MuseChatLine {
-    fs.mkdirSync(dir, { recursive: true });
-    const names = listSliceNames(dir);
-    let name = names.at(-1) ?? "000001.jsonl";
-    let filePath = path.join(dir, name);
-    if (names.length > 0 && fs.statSync(filePath).size >= ASSISTANT_SLICE_BYTES) {
-      const next = Number(name.slice(0, 6)) + 1;
-      name = `${String(next).padStart(6, "0")}.jsonl`;
-      filePath = path.join(dir, name);
-    }
-    const at = now();
     const kept = normalizeAssistantImages(images);
     const keptIds = normalizeMsgIds(msgIds);
     const keptIssueId = typeof issueId === "string" ? issueId.trim() : "";
     const keptTurnId = typeof turnId === "string" ? turnId.trim() : "";
     const keptFiles = normalizeChatFiles(files);
-    const line: MuseChatLine = {
-      id: newId(),
-      at,
+    return writeLine({
+      at: now(),
       role,
       message,
       ...(kept.length > 0 ? { images: kept } : {}),
@@ -224,9 +322,12 @@ export function createAssistantMessageLog(options: {
       ...(keptIssueId ? { issueId: keptIssueId } : {}),
       ...(keptTurnId ? { turnId: keptTurnId } : {}),
       ...(keptFiles.length > 0 ? { files: keptFiles } : {}),
-    };
-    fs.appendFileSync(filePath, `${JSON.stringify(line)}\n`);
-    return line;
+    });
+  }
+
+  /** 事件行不是谁说的话，正文留空；界面按 event 渲染成卡片或系统行。 */
+  function appendEvent(event: AssistantChatEvent): MuseChatLine {
+    return writeLine({ at: now(), role: "assistant", message: "", event });
   }
 
   function clear(): void {
@@ -316,5 +417,5 @@ export function createAssistantMessageLog(options: {
       : { messages, hasMore };
   }
 
-  return { append, clear, page, search };
+  return { append, appendEvent, clear, page, search };
 }

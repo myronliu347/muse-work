@@ -50,7 +50,10 @@ import {
 import { createAutomationRuntime } from "./automationRuntime.js";
 import { buildAssistantSystemPrompt } from "./assistant/prompt.js";
 import { ASSISTANT_TOOLS } from "./assistant/session.js";
-import { createAssistantMessageLog } from "./assistant/messages.js";
+import {
+  createAssistantMessageLog,
+  type AssistantChatEvent,
+} from "./assistant/messages.js";
 import { collectQueueLabels } from "./assistant/events.js";
 import { createAssistantQueue } from "./assistant/queue.js";
 import {
@@ -209,6 +212,10 @@ export function createAppContext(
     getAssistantTools: () => assistantTools ?? [],
   });
   const assistantLog = createAssistantMessageLog({ home });
+  const appendChatEvent = (event: AssistantChatEvent) => {
+    const line = assistantLog.appendEvent(event);
+    sessions.hub.broadcastAll({ type: "assistant:chat", line });
+  };
   const apps = options?.apps ?? [];
   const assistantQueue = createAssistantQueue({
     home,
@@ -386,6 +393,14 @@ export function createAppContext(
         ) {
           return;
         }
+        appendChatEvent({
+          kind: "automation",
+          automationId: automation.id,
+          name: automation.name,
+          status: run.status,
+          ...(summary ? { summary } : {}),
+          ...(run.error ? { error: run.error } : {}),
+        });
         assistantRuntime.enqueue({
           type: "automation",
           automationId: automation.id,
@@ -432,6 +447,7 @@ export function createAppContext(
       recordIssueUpdate,
       runner: sessions.runner,
       enqueue: (event) => assistantRuntime.enqueue(event),
+      appendChatEvent,
       assistantSessionId: sessions.store
         .list()
         .find((session) => session.origin === "assistant")?.id,

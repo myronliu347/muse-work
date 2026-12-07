@@ -343,6 +343,14 @@ issuesRoutes.post("/issues/:id/complete", async (c) => {
       },
       { allowClosed: true },
     );
+    const closeLine = ctx.assistantLog.appendEvent({
+      kind: "issue-closed",
+      issueId: issue.id,
+      title: issue.title,
+      status: "completed",
+      note: plainCloseSummary(note),
+    });
+    ctx.hub.broadcastAll({ type: "assistant:chat", line: closeLine });
     if (CLOSE_EVENT_DELAY_MS > 0) {
       scheduleCloseEffects(ctx, issue, "completed", previousStatus);
     } else {
@@ -440,6 +448,14 @@ issuesRoutes.post("/issues/:id/cancel", async (c) => {
       },
       { allowClosed: true },
     );
+    const closeLine = ctx.assistantLog.appendEvent({
+      kind: "issue-closed",
+      issueId: issue.id,
+      title: issue.title,
+      status: "cancelled",
+      note: plainCloseSummary(note),
+    });
+    ctx.hub.broadcastAll({ type: "assistant:chat", line: closeLine });
     if (CLOSE_EVENT_DELAY_MS > 0) {
       scheduleCloseEffects(ctx, issue, "cancelled", previousStatus);
     } else {

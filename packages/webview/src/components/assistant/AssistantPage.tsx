@@ -55,6 +55,33 @@ import "../../styles/Message.css";
 import "../../styles/MessageInput.css";
 import "../../styles/AssistantPage.css";
 
+export type AssistantChatEvent =
+  | { kind: "issue-created"; issueId: string; title: string }
+  | {
+      kind: "issue-closed";
+      issueId: string;
+      title: string;
+      status: "completed" | "cancelled";
+      note?: string;
+    }
+  | {
+      kind: "issue-turn";
+      issueId: string;
+      title: string;
+      done: number;
+      total: number;
+      /** 同一条事项连续跑了几轮（相邻同进度合并）。 */
+      rounds?: number;
+    }
+  | {
+      kind: "automation";
+      automationId: string;
+      name: string;
+      status: "succeeded" | "failed" | "stopped" | "skipped";
+      summary?: string;
+      error?: string;
+    };
+
 export type AssistantLine = {
   id: string;
   at: number;
@@ -66,6 +93,8 @@ export type AssistantLine = {
   issueId?: string;
   /** 助手本轮的 id；同一轮的多条消息共用。 */
   turnId?: string;
+  /** 系统事件行（开单/关单/回合结束/自动化）；message 为空。 */
+  event?: AssistantChatEvent;
 };
 
 export type AssistantQueueItem = {
@@ -77,7 +106,76 @@ export type AssistantQueueItem = {
 
 type AssistantDisplayRow =
   | { kind: "line"; id: string; line: AssistantLine }
-  | { kind: "receipt"; id: string; turnId: string; lines: AssistantLine[] };
+  | { kind: "receipt"; id: string; turnId: string; lines: AssistantLine[] }
+  | { kind: "time"; id: string; at: number; label: string };
+
+const CHAT_TIME_WINDOW_MS = 5 * 60 * 1000;
+
+function chatTimeLabel(at: number, first: boolean): string {
+  const date = new Date(at);
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+  if (sameDay) return first ? `今天 ${hh}:${mm}` : `${hh}:${mm}`;
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`;
+}
+
+function asChatEvent(raw: unknown): AssistantChatEvent | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const value = raw as Record<string, unknown>;
+  const str = (input: unknown, max = 200): string | undefined =>
+    typeof input === "string" && input.trim() ? [...input.trim()].slice(0, max).join("") : undefined;
+  const num = (input: unknown): number =>
+    typeof input === "number" && Number.isFinite(input) ? Math.max(0, Math.floor(input)) : 0;
+  if (value.kind === "issue-created") {
+    const issueId = str(value.issueId, 120);
+    const title = str(value.title, 120);
+    return issueId && title ? { kind: "issue-created", issueId, title } : undefined;
+  }
+  if (value.kind === "issue-closed") {
+    const issueId = str(value.issueId, 120);
+    const title = str(value.title, 120);
+    const status = value.status === "completed" || value.status === "cancelled" ? value.status : undefined;
+    if (!issueId || !title || !status) return undefined;
+    const note = str(value.note, 400);
+    return { kind: "issue-closed", issueId, title, status, ...(note ? { note } : {}) };
+  }
+  if (value.kind === "issue-turn") {
+    const issueId = str(value.issueId, 120);
+    const title = str(value.title, 120);
+    if (!issueId || !title) return undefined;
+    const rounds = num(value.rounds);
+    return {
+      kind: "issue-turn",
+      issueId,
+      title,
+      done: num(value.done),
+      total: num(value.total),
+      ...(rounds > 1 ? { rounds } : {}),
+    };
+  }
+  if (value.kind === "automation") {
+    const automationId = str(value.automationId, 120);
+    const name = str(value.name, 120);
+    const status =
+      value.status === "succeeded" || value.status === "failed" || value.status === "stopped" || value.status === "skipped"
+        ? value.status
+        : undefined;
+    if (!automationId || !name || !status) return undefined;
+    const summary = str(value.summary, 400);
+    const error = str(value.error, 400);
+    return {
+      kind: "automation",
+      automationId,
+      name,
+      status,
+      ...(summary ? { summary } : {}),
+      ...(error ? { error } : {}),
+    };
+  }
+  return undefined;
+}
 
 /**
  * 同一轮里超过一个 Issue 的连续 assistant 消息合成一张回执。
@@ -111,7 +209,46 @@ function buildAssistantRows(lines: AssistantLine[]): AssistantDisplayRow[] {
     rows.push({ kind: "line", id: line.id, line });
     index += 1;
   }
-  return rows;
+
+  // 同一条事项连续几轮都没推进清单时，别刷一屏一样的「3/5」，并成「又跑了 N 轮」。
+  const merged: AssistantDisplayRow[] = [];
+  for (const row of rows) {
+    const prev = merged[merged.length - 1];
+    const current = row.kind === "line" ? row.line.event : undefined;
+    const before = prev?.kind === "line" ? prev.line.event : undefined;
+    if (
+      prev?.kind === "line" &&
+      row.kind === "line" &&
+      current?.kind === "issue-turn" &&
+      before?.kind === "issue-turn" &&
+      current.issueId === before.issueId &&
+      current.done === before.done &&
+      current.total === before.total
+    ) {
+      const rounds = (before.rounds ?? 1) + 1;
+      merged[merged.length - 1] = {
+        ...prev,
+        line: { ...prev.line, event: { ...before, rounds } },
+      };
+      continue;
+    }
+    merged.push(row);
+  }
+
+  // IM 那套时间：5 分钟一段，段与段之间一条时间，段内所有消息/事件都不带时间。
+  const out: AssistantDisplayRow[] = [];
+  let lastAt: number | undefined;
+  let first = true;
+  for (const row of merged) {
+    const at = row.kind === "line" ? row.line.at : row.kind === "receipt" ? row.lines[0]?.at ?? 0 : row.at;
+    if (lastAt === undefined || at - lastAt > CHAT_TIME_WINDOW_MS) {
+      out.push({ kind: "time", id: `time:${row.id}`, at, label: chatTimeLabel(at, first) });
+      first = false;
+    }
+    out.push(row);
+    lastAt = at;
+  }
+  return out;
 }
 
 export type AssistantPageApi = {
@@ -263,11 +400,13 @@ function asLine(value: unknown): AssistantLine | undefined {
         ? (line as { app: string }).app
         : undefined,
     );
+    const event = asChatEvent((line as { event?: unknown }).event);
     return {
       id: line.id,
       at: typeof line.at === "number" ? line.at : Date.now(),
       role: line.role,
       message: line.message,
+      ...(event ? { event } : {}),
       ...(app ? { app } : {}),
       ...(typeof (line as { issueId?: unknown }).issueId === "string" &&
       (line as { issueId: string }).issueId.trim()
@@ -341,12 +480,6 @@ function asQueueItem(value: unknown): AssistantQueueItem | undefined {
   };
 }
 
-function formatBubbleTime(at: number): string {
-  const date = new Date(at);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
 function assignInputRef(
   ref: Ref<MessageInputHandle> | undefined,
   value: MessageInputHandle | null,
@@ -404,14 +537,6 @@ function AssistantComposer({
         focusRef.current?.focus();
       }}
     />
-  );
-}
-
-function BubbleTime({ at }: { at: number }) {
-  return (
-    <time className="assistant-bubble-time" dateTime={new Date(at).toISOString()}>
-      {formatBubbleTime(at)}
-    </time>
   );
 }
 
@@ -554,7 +679,6 @@ function UserLine({
           ) : null}
         </div>
       </div>
-      <BubbleTime at={line.at} />
     </div>
   );
 }
@@ -695,7 +819,6 @@ function AssistantTurnReceipt({
     <section className="assistant-turn-receipt" data-testid="assistant-turn-receipt">
       <header className="assistant-turn-receipt-head">
         <span>本轮结果</span>
-        <BubbleTime at={row.lines[0].at} />
       </header>
       <div className="assistant-turn-receipt-rows">
         {groups.map((group) => (
@@ -723,6 +846,106 @@ function AssistantTurnReceipt({
         </div>
       </details>
     </section>
+  );
+}
+
+
+/** 事件行：开单、关单、自动化跑完走卡片；回合结束走中间的系统行。 */
+function AssistantEventRow({
+  event,
+  onSelectIssue,
+}: {
+  event: AssistantChatEvent;
+  onSelectIssue?: (issueId: string) => void;
+}): React.ReactElement {
+  if (event.kind === "issue-turn") {
+    const progress = event.total > 0 ? `清单 ${event.done}/${event.total}` : "";
+    const text =
+      event.rounds && event.rounds > 1
+        ? `「${event.title}」又跑了 ${event.rounds} 轮${progress ? ` · 还是 ${event.done}/${event.total}` : ""}`
+        : `「${event.title}」跑完一轮${progress ? ` · ${progress}` : ""}`;
+    return (
+      <div className="assistant-sysline" data-testid="assistant-event" data-kind="issue-turn">
+        <span className="assistant-sysline-rule" aria-hidden />
+        <span className="assistant-sysline-text">
+          <i className="codicon codicon-sync" aria-hidden />
+          {text}
+        </span>
+        <span className="assistant-sysline-rule" aria-hidden />
+      </div>
+    );
+  }
+
+  if (event.kind === "issue-created") {
+    return (
+      <div className="assistant-event assistant-event--created" data-testid="assistant-event" data-kind="issue-created">
+        <span className="assistant-event-icon">
+          <i className="codicon codicon-checklist" aria-hidden />
+        </span>
+        <div className="assistant-event-body">
+          <div className="assistant-event-kicker">事项</div>
+          <div className="assistant-event-title">开了《{event.title}》</div>
+        </div>
+        {onSelectIssue ? (
+          <button type="button" className="assistant-event-action" onClick={() => onSelectIssue(event.issueId)}>
+            看事项
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (event.kind === "issue-closed") {
+    const completed = event.status === "completed";
+    return (
+      <div
+        className={`assistant-event ${completed ? "assistant-event--done" : "assistant-event--cancel"}`}
+        data-testid="assistant-event"
+        data-kind="issue-closed"
+      >
+        <span className="assistant-event-icon">
+          <i className={`codicon ${completed ? "codicon-check" : "codicon-circle-slash"}`} aria-hidden />
+        </span>
+        <div className="assistant-event-body">
+          <div className="assistant-event-kicker">{completed ? "事项完成" : "事项取消"}</div>
+          <div className="assistant-event-title">
+            《{event.title}》{completed ? "已完成" : "取消了"}
+          </div>
+          {event.note ? (
+            <div className="assistant-event-note">
+              {completed ? event.note : `原因：${event.note}`}
+            </div>
+          ) : null}
+        </div>
+        {onSelectIssue ? (
+          <button type="button" className="assistant-event-action" onClick={() => onSelectIssue(event.issueId)}>
+            {completed ? "看总结" : "看记录"}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  const statusText =
+    event.status === "succeeded"
+      ? "跑完了"
+      : event.status === "failed"
+        ? "没跑成"
+        : event.status === "stopped"
+          ? "停下了"
+          : "跳过了";
+  const note = event.error ?? event.summary;
+  return (
+    <div className="assistant-event assistant-event--automation" data-testid="assistant-event" data-kind="automation">
+      <span className="assistant-event-icon">
+        <i className="codicon codicon-clock" aria-hidden />
+      </span>
+      <div className="assistant-event-body">
+        <div className="assistant-event-kicker">定时任务</div>
+        <div className="assistant-event-title">「{event.name}」{statusText}</div>
+        {note ? <div className="assistant-event-note">{note}</div> : null}
+      </div>
+    </div>
   );
 }
 
@@ -1463,7 +1686,6 @@ export const AssistantPage: React.FC<{
                       onPreviewImage={previewImage}
                     />
                   </div>
-                  <BubbleTime at={line.at} />
                 </div>
               );
             };
@@ -1474,7 +1696,11 @@ export const AssistantPage: React.FC<{
                 ref={measureRow}
                 className="virtual-row"
               >
-                {row.kind === "receipt" ? (
+                {row.kind === "time" ? (
+                  <div className="assistant-time-sep" data-testid="assistant-time-sep">
+                    {row.label}
+                  </div>
+                ) : row.kind === "receipt" ? (
                   <AssistantTurnReceipt
                     row={row}
                     onSelectIssue={onSelectIssue}
@@ -1492,6 +1718,8 @@ export const AssistantPage: React.FC<{
                     }
                     onPreviewImage={previewImage}
                   />
+                ) : row.line.event ? (
+                  <AssistantEventRow event={row.line.event} onSelectIssue={onSelectIssue} />
                 ) : (
                   renderAssistantLine(row.line)
                 )}

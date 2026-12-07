@@ -133,8 +133,8 @@ describe("AssistantPage", () => {
     expect(await screen.findByTestId("assistant-turn-receipt")).toBeTruthy();
     const spacer = container.querySelector(".virtual-spacer") as HTMLElement;
     expect(spacer).toBeTruthy();
-    // Two rows (user + receipt) at the 96px estimate plus one 18px gap.
-    expect(parseFloat(spacer.style.height)).toBe(2 * 96 + 18);
+    // 时间分隔 + 用户行 + 本轮结果：三行按 96px 估高，两个 18px 间距。
+    expect(parseFloat(spacer.style.height)).toBe(3 * 96 + 2 * 18);
   });
 
   it("follows the watched agent session over the socket instead of polling", async () => {
@@ -206,6 +206,106 @@ describe("AssistantPage", () => {
     interval.mockRestore();
   });
 
+  it("renders issue / automation records as cards and merges repeated turns", async () => {
+    const onSelectIssue = vi.fn();
+    const api = {
+      listAssistantMessages: vi.fn().mockResolvedValue({
+        messages: [
+          {
+            id: "e1",
+            at: 1,
+            role: "assistant",
+            message: "",
+            event: { kind: "issue-created", issueId: "i1", title: "修登录" },
+          },
+          {
+            id: "e2",
+            at: 10 * 60 * 1000,
+            role: "assistant",
+            message: "",
+            event: {
+              kind: "issue-closed",
+              issueId: "i1",
+              title: "修登录",
+              status: "completed",
+              note: "改好了，测试全绿",
+            },
+          },
+          {
+            id: "e3",
+            at: 10 * 60 * 1000 + 1,
+            role: "assistant",
+            message: "",
+            event: {
+              kind: "automation",
+              automationId: "au1",
+              name: "每日看 PR",
+              status: "failed",
+              error: "登录态过期",
+            },
+          },
+          {
+            id: "e4",
+            at: 10 * 60 * 1000 + 2,
+            role: "assistant",
+            message: "",
+            event: {
+              kind: "issue-turn",
+              issueId: "i2",
+              title: "跑测试",
+              done: 3,
+              total: 5,
+            },
+          },
+          {
+            id: "e5",
+            at: 10 * 60 * 1000 + 3,
+            role: "assistant",
+            message: "",
+            event: {
+              kind: "issue-turn",
+              issueId: "i2",
+              title: "跑测试",
+              done: 3,
+              total: 5,
+            },
+          },
+          {
+            id: "m1",
+            at: 10 * 60 * 1000 + 4,
+            role: "assistant",
+            message: "顺带说一句",
+          },
+        ],
+        hasMore: false,
+      }),
+    };
+    render(<AssistantPage api={api as never} onSelectIssue={onSelectIssue} />);
+
+    await screen.findAllByTestId("assistant-event");
+    // 事件是记录：不套气泡，只有最后那条真正的消息是气泡。
+    expect(document.querySelectorAll(".assistant-bubble-assistant")).toHaveLength(1);
+    expect(screen.getByText("开了《修登录》")).toBeTruthy();
+    expect(screen.getByText("《修登录》已完成")).toBeTruthy();
+    expect(screen.getByText("改好了，测试全绿")).toBeTruthy();
+    expect(screen.getByText("「每日看 PR」没跑成")).toBeTruthy();
+    expect(screen.getByText("登录态过期")).toBeTruthy();
+    // 同一条事项、同样的 3/5 连着两轮：并成一条，不刷屏。
+    expect(screen.getByText("「跑测试」又跑了 2 轮 · 还是 3/5")).toBeTruthy();
+    expect(screen.getAllByTestId("assistant-event")).toHaveLength(4);
+
+    // 时间按 5 分钟分段：开头一条，隔了 10 分钟再一条。
+    expect(screen.getAllByTestId("assistant-time-sep")).toHaveLength(2);
+
+    // 定时任务没有入口，只有开了的事项能跳过去。
+    const actions = [...document.querySelectorAll(".assistant-event-action")].map(
+      (node) => node.textContent,
+    );
+    expect(actions).toEqual(["看事项", "看总结"]);
+    fireEvent.click(screen.getByText("看事项"));
+    expect(onSelectIssue).toHaveBeenCalledWith("i1");
+  });
+
   it("renders jsonl roles and sends a user line", async () => {
     const api = {
       listAssistantMessages: vi.fn().mockResolvedValue({
@@ -224,7 +324,9 @@ describe("AssistantPage", () => {
     expect(screen.getByText("你好").closest(".assistant-bubble-user")).toBeTruthy();
     expect(screen.getByText("在").closest(".assistant-bubble-assistant")).toBeTruthy();
     expect(screen.getAllByText("小盏")).toHaveLength(1);
-    expect(document.querySelectorAll(".assistant-bubble-time").length).toBe(2);
+    // IM 式时间：不再逐条标时间，只在时间段之间出一条。
+    expect(document.querySelectorAll(".assistant-bubble-time").length).toBe(0);
+    expect(screen.getAllByTestId("assistant-time-sep").length).toBeGreaterThan(0);
     const input = screen.getByTestId("message-input");
     input.textContent = "继续";
     fireEvent.input(input);

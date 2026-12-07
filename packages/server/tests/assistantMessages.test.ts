@@ -130,6 +130,34 @@ describe("assistant message log", () => {
     expect(log.page().messages[0].images).toEqual(line.images);
   });
 
+  it("keeps event lines and drops a malformed event", () => {
+    const dirHome = home();
+    const log = createAssistantMessageLog({
+      home: dirHome,
+      now: () => 1,
+      newId: () => "ev",
+    });
+    const line = log.appendEvent({
+      kind: "issue-closed",
+      issueId: "issue-1",
+      title: "改登录",
+      status: "completed",
+      note: "测试全绿",
+    });
+    expect(line.message).toBe("");
+    expect(line.event).toMatchObject({ kind: "issue-closed", status: "completed" });
+    expect(log.page().messages[0]).toMatchObject({
+      role: "assistant",
+      event: { kind: "issue-closed", title: "改登录", note: "测试全绿" },
+    });
+
+    fs.appendFileSync(
+      path.join(getMuseHomeDir(dirHome), "db", "assistant-messages", "000001.jsonl"),
+      `${JSON.stringify({ id: "bad", at: 2, role: "assistant", message: "", event: { kind: "nope" } })}\n`,
+    );
+    expect(log.page().messages[1]?.event).toBeUndefined();
+  });
+
   it("keeps attached files on the stored line", () => {
     const log = createAssistantMessageLog({
       home: home(),

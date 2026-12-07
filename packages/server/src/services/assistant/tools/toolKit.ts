@@ -6,7 +6,7 @@ import type { SessionStore } from "../../sessionStore.js";
 import type { SessionRunner } from "../../sessionRunner/index.js";
 import type { AutomationStore } from "../../automationStore.js";
 import type { WsHub } from "../../wsHub.js";
-import type { createAssistantMessageLog } from "../messages.js";
+import type { AssistantChatEvent, createAssistantMessageLog } from "../messages.js";
 import { openIssueSession } from "../../issueOpen.js";
 import type { ServerWorktree } from "../../gitWorktree.js";
 import type { TavilyOptions } from "../tavily.js";
@@ -39,6 +39,12 @@ export type AssistantToolDeps = {
   /** 测试可替换 Tavily 的密钥和 fetch。 */
   tavily?: TavilyOptions;
 };
+
+/** 事件行写进聊天记录并广播；界面按卡片/系统行渲染。 */
+export function emitChatEvent(deps: AssistantToolDeps, event: AssistantChatEvent): void {
+  const line = deps.log.appendEvent(event);
+  deps.hub.broadcastAll({ type: "assistant:chat", line });
+}
 
 export function fail(error: string): ToolResult {
   return { success: false, content: "", error };

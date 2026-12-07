@@ -537,3 +537,120 @@
 
 /* Dark: the file chip sits on the assistant bubble; a raised translucent
    surface plus a hairline keeps it from looking like a cut-out. */
+
+/* IM 式时间分段：5 分钟一段，只在段与段之间出一条时间。 */
+.assistant-time-sep {
+  align-self: center;
+  margin: 4px 0 2px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* 事件卡：开单、关单、自动化。记录不是说话，所以不套气泡。 */
+.assistant-event {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(100%, 620px);
+  padding: 11px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+.assistant-event-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.assistant-event--done .assistant-event-icon {
+  background: var(--status-success-surface);
+  border: 1px solid var(--status-success-border);
+  color: var(--status-success-text);
+}
+.assistant-event--cancel .assistant-event-icon {
+  background: var(--status-danger-surface);
+  border: 1px solid var(--status-danger-border);
+  color: var(--status-danger-text);
+}
+.assistant-event--automation .assistant-event-icon {
+  background: var(--status-info-surface);
+  border: 1px solid var(--status-info-border);
+  color: var(--status-info-text);
+}
+.assistant-event-body {
+  flex: 1;
+  min-width: 0;
+}
+.assistant-event-kicker {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.assistant-event-title {
+  margin-top: 3px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.assistant-event-note {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.assistant-event-action {
+  flex: 0 0 auto;
+  align-self: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.assistant-event-action:hover {
+  background: var(--surface-hover);
+}
+
+/* 系统行：回合结束这类高频状态，压到最低存在感。 */
+.assistant-sysline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  padding: 2px 0;
+}
+.assistant-sysline-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.assistant-sysline-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.assistant-sysline-text .codicon {
+  font-size: 12px;
+  opacity: 0.8;
+}

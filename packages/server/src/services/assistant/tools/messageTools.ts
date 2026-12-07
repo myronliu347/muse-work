@@ -364,9 +364,11 @@ export function createMessageTools(deps: AssistantToolDeps) {
         const page = q
           ? deps.log.search({ q, before, limit })
           : deps.log.page({ before, limit });
+        // 事件行是给界面看的记录，不是对话，别混进给模型的历史里。
+        const messages = page.messages.filter((line) => !line.event);
         return ok({
           ...page,
-          messages: page.messages.map((line) => {
+          messages: messages.map((line) => {
             const clipped = truncateCodePoints(line.message, ASSISTANT_TEXT_MAX);
             const truncated =
               clipped.truncated ||

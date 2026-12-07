@@ -2,7 +2,7 @@ import { lastAssistantText, lastTurnChangedFiles } from "../issueDispatch.js";
 import type { IssueStore } from "../issueStore.js";
 import type { IssueUpdate, IssueUpdateInput } from "../issueProgress.js";
 import { userMessageText } from "../sessionRunner/serialization.js";
-import { ASSISTANT_TEXT_MAX } from "./messages.js";
+import { ASSISTANT_TEXT_MAX, type AssistantChatEvent } from "./messages.js";
 import {
   ASSISTANT_DESCRIPTION_NOTE,
   type AssistantEvent,
@@ -17,6 +17,8 @@ export async function enqueueIssueSessionTurn(args: {
     input: IssueUpdateInput,
   ) => IssueUpdate | undefined;
   enqueue: (event: AssistantEvent) => void;
+  /** 往聊天记录写一条事件行（回合结束系统行）。 */
+  appendChatEvent?: (event: AssistantChatEvent) => void;
   assistantSessionId?: string;
   sessionId: string;
 }): Promise<void> {
@@ -54,6 +56,14 @@ export async function enqueueIssueSessionTurn(args: {
     .filter(Boolean)
     .join(" · ");
   const changedFiles = lastTurnChangedFiles(messages).slice(0, 20);
+
+  args.appendChatEvent?.({
+    kind: "issue-turn",
+    issueId: issue.id,
+    title: issue.title,
+    done,
+    total,
+  });
 
   if (args.recordIssueUpdate) {
     args.recordIssueUpdate(issue.id, {

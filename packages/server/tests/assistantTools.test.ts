@@ -198,7 +198,8 @@ describe("assistant tools", () => {
       context,
     );
     expect(muse.success).toBe(true);
-    expect(log.page().messages[0]?.role).toBe("assistant");
+    const chatLines = () => log.page().messages.filter((line) => !line.event);
+    expect(chatLines()[0]?.role).toBe("assistant");
     expect(replyCount).toBe(repliesBeforeMuse + 1);
 
     const unknown = await tool(tools, "SendMessage").execute(
@@ -207,7 +208,9 @@ describe("assistant tools", () => {
     );
     expect(unknown.success).toBe(false);
     expect(replyCount).toBe(repliesBeforeMuse + 1);
-    expect(log.page().messages).toHaveLength(1);
+    expect(chatLines()).toHaveLength(1);
+    // 开单会往聊天记录里补一条事件行（界面画事件卡）。
+    expect(log.page().messages.filter((line) => line.event?.kind === "issue-created")).toHaveLength(2);
 
     log.append("user", "你".repeat(8001));
     const listed = await tool(tools, "ListMuseMessages").execute({}, context);

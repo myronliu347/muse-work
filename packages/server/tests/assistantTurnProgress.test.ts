@@ -19,6 +19,7 @@ describe("issue turn progress", () => {
 
     const calls: Array<{ issueId: string; input: IssueUpdateInput }> = [];
     const events: unknown[] = [];
+    const chatEvents: unknown[] = [];
     await enqueueIssueSessionTurn({
       issues,
       runner: {
@@ -35,6 +36,7 @@ describe("issue turn progress", () => {
         ],
       },
       enqueue: (event) => events.push(event),
+      appendChatEvent: (event) => chatEvents.push(event),
       assistantSessionId: "assistant",
       sessionId: "plan-1",
       recordIssueUpdate: (issueId, input) => {
@@ -54,6 +56,10 @@ describe("issue turn progress", () => {
     });
     expect(calls[0].input).not.toHaveProperty("detail");
     expect(events).toHaveLength(1);
+    // 聊天里补一条「跑完一轮」系统行，带事项名和清单进度。
+    expect(chatEvents).toEqual([
+      { kind: "issue-turn", issueId: issue.id, title: "改一下", done: 0, total: 0 },
+    ]);
   });
 
   it("does not enqueue the assistant for an execution turn", async () => {

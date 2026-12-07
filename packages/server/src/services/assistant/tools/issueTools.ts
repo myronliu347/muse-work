@@ -4,7 +4,15 @@ import { openIssueSession, type OpenIssueBody } from "../../issueOpen.js";
 import { deleteIssueSessions, plainCloseSummary } from "../../issueClose.js";
 import { createServerWorktree } from "../../gitWorktree.js";
 import { ASSISTANT_TEXT_MAX } from "../messages.js";
-import { compactText, fail, ok, text, tool, type AssistantToolDeps } from "./toolKit.js";
+import {
+  compactText,
+  emitChatEvent,
+  fail,
+  ok,
+  text,
+  tool,
+  type AssistantToolDeps,
+} from "./toolKit.js";
 
 function clipAnswer(answer: string): { answer: string; truncated?: true } {
   const chars = [...answer];
@@ -198,6 +206,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
           args.note === undefined
             ? created
             : deps.issues.setReplyNote(created.id, text(args.note)) ?? created;
+        emitChatEvent(deps, { kind: "issue-created", issueId: issue.id, title: issue.title });
         return ok(
           issueAck(issue, [
             "title",
@@ -574,6 +583,13 @@ export function createIssueTools(deps: AssistantToolDeps) {
             );
             await deleteIssueSessions(deps.runner, closed);
             deps.hub.broadcastAll({ type: "issue:changed" });
+            emitChatEvent(deps, {
+              kind: "issue-closed",
+              issueId: closed.id,
+              title: closed.title,
+              status: "completed",
+              note: plainCloseSummary(note),
+            });
             return ok({ id: closed.id, status: closed.status, closeNote: closed.closeNote });
           }
           if (args.action === "cancel") {
@@ -592,6 +608,13 @@ export function createIssueTools(deps: AssistantToolDeps) {
             );
             await deleteIssueSessions(deps.runner, closed);
             deps.hub.broadcastAll({ type: "issue:changed" });
+            emitChatEvent(deps, {
+              kind: "issue-closed",
+              issueId: closed.id,
+              title: closed.title,
+              status: "cancelled",
+              note: plainCloseSummary(note),
+            });
             return ok({ id: closed.id, status: closed.status, closeNote: closed.closeNote });
           }
         } catch (err) {
