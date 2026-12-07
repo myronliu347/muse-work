@@ -294,7 +294,8 @@ describe("AssistantPage", () => {
     expect(screen.getByText("「每日看 PR」没跑成")).toBeTruthy();
     expect(screen.getByText("登录态过期")).toBeTruthy();
     // 同一条事项、同样的 3/5 连着两轮：并成一条，不刷屏。
-    expect(screen.getByText("「跑测试」又跑了 2 轮 · 还是 3/5")).toBeTruthy();
+    expect(screen.getByText("「跑测试」")).toBeTruthy();
+    expect(screen.getByText("又跑了 2 轮 · 还是 3/5")).toBeTruthy();
     expect(screen.getAllByTestId("assistant-event")).toHaveLength(4);
 
     // 时间按 5 分钟分段：开头一条，隔了 10 分钟再一条。

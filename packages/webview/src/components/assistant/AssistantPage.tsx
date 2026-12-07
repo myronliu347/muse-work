@@ -876,16 +876,20 @@ function AssistantEventRow({
 }): React.ReactElement {
   if (event.kind === "issue-turn") {
     const progress = event.total > 0 ? `清单 ${event.done}/${event.total}` : "";
-    const text =
+    const meta =
       event.rounds && event.rounds > 1
-        ? `「${event.title}」又跑了 ${event.rounds} 轮${progress ? ` · 还是 ${event.done}/${event.total}` : ""}`
-        : `「${event.title}」跑完一轮${progress ? ` · ${progress}` : ""}`;
+        ? `又跑了 ${event.rounds} 轮${progress ? ` · 还是 ${event.done}/${event.total}` : ""}`
+        : `跑完一轮${progress ? ` · ${progress}` : ""}`;
     return (
       <div className="assistant-sysline" data-testid="assistant-event" data-kind="issue-turn">
         <span className="assistant-sysline-rule" aria-hidden />
         <span className="assistant-sysline-text">
           <IssueTypeIcon type={event.type} />
-          {text}
+          {/* 事项名可能很长：截断标题，保住后面的进度。 */}
+          <span className="assistant-sysline-title" title={event.title}>
+            「{event.title}」
+          </span>
+          <span className="assistant-sysline-meta">{meta}</span>
         </span>
         <span className="assistant-sysline-rule" aria-hidden />
       </div>

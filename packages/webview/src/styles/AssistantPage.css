@@ -647,9 +647,24 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .assistant-sysline-text .codicon {
   font-size: 12px;
   opacity: 0.8;
+}
+.assistant-sysline-text .issue-type-icon {
+  flex: 0 0 auto;
+}
+/* 事项名可以很长：只截标题，进度那截必须留着。 */
+.assistant-sysline-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assistant-sysline-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
