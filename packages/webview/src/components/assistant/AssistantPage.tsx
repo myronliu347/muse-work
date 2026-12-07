@@ -939,14 +939,11 @@ function AssistantEventRow({
         )}
       </span>
       <div className="assistant-event-body">
-        <div className="assistant-event-line">
+        <p className="assistant-event-line">
           <span className="assistant-event-kicker">{kicker}</span>
-          <span className="assistant-event-sep" aria-hidden>
-            ·
-          </span>
-          <span className="assistant-event-title">{title}</span>
-        </div>
-        {note ? <div className="assistant-event-note">{note}</div> : null}
+          {title}
+        </p>
+        {note ? <p className="assistant-event-note">{note}</p> : null}
       </div>
       {action && onSelectIssue && event.kind !== "automation" ? (
         <button

@@ -566,9 +566,9 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 16px;
+  width: 14px;
   height: 16px;
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--text-secondary);
 }
 .assistant-event-body {
@@ -576,17 +576,17 @@
   min-width: 0;
 }
 .assistant-event-line {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .assistant-event-kicker {
-  flex: 0 0 auto;
+  margin-right: 4px;
   color: var(--text-tertiary);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 .assistant-event--done .assistant-event-kicker {
@@ -595,17 +595,8 @@
 .assistant-event--cancel .assistant-event-kicker {
   color: var(--status-danger-text);
 }
-.assistant-event-sep {
-  color: var(--text-tertiary);
-}
-.assistant-event-title {
-  min-width: 0;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
 .assistant-event-note {
-  margin-top: 2px;
+  margin: 2px 0 0;
   color: var(--text-secondary);
   font-size: 11.5px;
   line-height: 1.45;
@@ -616,7 +607,8 @@
 }
 .assistant-event-action {
   flex: 0 0 auto;
-  align-self: center;
+  align-self: flex-start;
+  margin-top: 1px;
   padding: 2px;
   border: 0;
   background: transparent;
