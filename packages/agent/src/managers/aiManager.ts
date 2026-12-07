@@ -411,7 +411,7 @@ export class AIManager {
   /**
    * Get filtered tool configuration based on tools list
    */
-  private getFilteredToolsConfig() {
+  private getFilteredToolsConfig(includePooledTools = false) {
     // Get available subagents and skills for dynamic prompts
     const availableSubagents = this.subagentManager?.getConfigurations();
     const availableSkills = this.skillManager
@@ -423,6 +423,7 @@ export class AIManager {
       availableSkills,
       workdir: this.getWorkdir(),
       isSubagent: !!this.subagentType,
+      ...(includePooledTools ? { includePooledTools: true } : {}),
     });
   }
 
@@ -928,8 +929,10 @@ export class AIManager {
     });
   }
 
-  private resolveFilteredTools() {
-    const toolsConfig = this.getFilteredToolsConfig();
+  private resolveFilteredTools(forFork = false) {
+    const toolsConfig = this.getFilteredToolsConfig(forFork).filter(
+      (tool) => !(forFork && (tool.function.name === "Repl" || tool.function.name === "Poll")),
+    );
     const toolNames = new Set(toolsConfig.map((t) => t.function.name));
     const filteredToolPlugins = this.toolManager
       .getTools()
@@ -983,7 +986,10 @@ export class AIManager {
 
     forkMessages.push({ role: "user", content: prompt });
 
-    const { toolsConfig, filteredToolPlugins } = this.resolveFilteredTools();
+    // Forks gate tool calls by name (auto-memory allows Read/Write/Edit/Bash,
+    // not Repl), so they must see the flat declarations even in Code Mode.
+    const { toolsConfig, filteredToolPlugins } =
+      this.resolveFilteredTools(true);
     const systemPrompt = await this.buildMainSystemPrompt(filteredToolPlugins);
 
     // Clone the parent session's read state so the fork inherits the read/dedup

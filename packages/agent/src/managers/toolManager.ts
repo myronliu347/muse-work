@@ -509,11 +509,16 @@ class ToolManager {
     availableSkills?: SkillMetadata[];
     workdir?: string;
     isSubagent?: boolean;
+    /**
+     * Forks (auto-memory extraction, compaction) gate tools by name and must
+     * keep the flat declarations even in Code Mode.
+     */
+    includePooledTools?: boolean;
   }): ChatCompletionFunctionTool[] {
     const permissionManager = this.getPermissionManager();
     const leanPromptEnabled = isLeanPromptEnabled(options?.workdir);
 
-    const replCoreMode = this.isReplCoreToolsEnabled();
+    const replCoreMode = this.isReplCoreToolsEnabled() && !options?.includePooledTools;
     const builtInToolsConfig = Array.from(this.toolsRegistry.values())
       .filter((tool) => {
         if (permissionManager?.isToolDenied(tool.name)) {

@@ -86,6 +86,18 @@ describe("ToolManager Code Mode", () => {
     expect(toolNames(manager)).toEqual(["Bash", "Read", "WebFetch"]);
   });
 
+  it("keeps the flat declarations when a fork asks for them", () => {
+    const manager = harness({ repl: true, mcpTools: ["mcp__srv__search"] });
+
+    const names = manager
+      .getToolsConfig({ workdir: "/repo", includePooledTools: true })
+      .map((entry) => entry.function.name);
+
+    expect(names).toEqual(
+      expect.arrayContaining(["Read", "Bash", "mcp__srv__search"]),
+    );
+  });
+
   it("still lets the Repl runtime reach pooled tools through list()", () => {
     const manager = harness({ repl: true });
 
