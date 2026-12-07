@@ -245,6 +245,7 @@ export function createMessageTools(deps: AssistantToolDeps) {
             undefined,
             issueId || citedIssueId,
             turn?.turnId,
+            files,
           );
           if (issueId) deps.issues.clearReplyPending(issueId);
           deps.hub.broadcastAll({ type: "assistant:chat", line });

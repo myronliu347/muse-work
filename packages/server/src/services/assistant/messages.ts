@@ -30,6 +30,11 @@ export interface MuseChatLine {
   issueId?: string;
   /** 助手本轮的 id；同一轮的多条消息共用。 */
   turnId?: string;
+  /**
+   * 这条消息附带的本地文件绝对路径。进展账本的「产物」直接取它，不再让
+   * 模型在 RecordProgress 里另抄一遍——抄漏了详情页就会挂着上一轮的旧截图。
+   */
+  files?: string[];
 }
 
 export interface MuseChatPage {
@@ -88,6 +93,21 @@ function normalizeMsgIds(raw: unknown): string[] {
   return ids;
 }
 
+function normalizeChatFiles(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const files: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const filePath = item.trim();
+    if (!filePath || seen.has(filePath)) continue;
+    seen.add(filePath);
+    files.push(filePath);
+    if (files.length >= 20) break;
+  }
+  return files;
+}
+
 function parseLine(raw: string): MuseChatLine | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
@@ -113,6 +133,9 @@ function parseLine(raw: string): MuseChatLine | undefined {
     const turnId = (record as { turnId?: unknown }).turnId;
     if (typeof turnId === "string" && turnId.trim()) record.turnId = turnId.trim();
     else delete record.turnId;
+    const files = normalizeChatFiles((record as { files?: unknown }).files);
+    if (files.length > 0) record.files = files;
+    else delete record.files;
     return record;
   } catch {
     return undefined;
@@ -155,6 +178,7 @@ export function createAssistantMessageLog(options: {
     msgIds?: string[],
     issueId?: string,
     turnId?: string,
+    files?: string[],
   ): MuseChatLine;
   clear(): void;
   page(args?: { before?: string; limit?: number }): MuseChatPage;
@@ -172,6 +196,7 @@ export function createAssistantMessageLog(options: {
     msgIds?: string[],
     issueId?: string,
     turnId?: string,
+    files?: string[],
   ): MuseChatLine {
     fs.mkdirSync(dir, { recursive: true });
     const names = listSliceNames(dir);
@@ -187,6 +212,7 @@ export function createAssistantMessageLog(options: {
     const keptIds = normalizeMsgIds(msgIds);
     const keptIssueId = typeof issueId === "string" ? issueId.trim() : "";
     const keptTurnId = typeof turnId === "string" ? turnId.trim() : "";
+    const keptFiles = normalizeChatFiles(files);
     const line: MuseChatLine = {
       id: newId(),
       at,
@@ -197,6 +223,7 @@ export function createAssistantMessageLog(options: {
       ...(keptIds.length > 0 ? { msgIds: keptIds } : {}),
       ...(keptIssueId ? { issueId: keptIssueId } : {}),
       ...(keptTurnId ? { turnId: keptTurnId } : {}),
+      ...(keptFiles.length > 0 ? { files: keptFiles } : {}),
     };
     fs.appendFileSync(filePath, `${JSON.stringify(line)}\n`);
     return line;

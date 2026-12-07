@@ -130,6 +130,26 @@ describe("assistant message log", () => {
     expect(log.page().messages[0].images).toEqual(line.images);
   });
 
+  it("keeps attached files on the stored line", () => {
+    const log = createAssistantMessageLog({
+      home: home(),
+      now: () => 1,
+      newId: () => "files",
+    });
+    const line = log.append(
+      "assistant",
+      "截图在下面",
+      undefined,
+      undefined,
+      undefined,
+      "issue-1",
+      "turn-1",
+      ["/tmp/a.png", "/tmp/b.png", " /tmp/a.png "],
+    );
+    expect(line.files).toEqual(["/tmp/a.png", "/tmp/b.png"]);
+    expect(log.page().messages[0].files).toEqual(line.files);
+  });
+
   it("clear drops every slice", () => {
     const dirHome = home();
     const log = createAssistantMessageLog({

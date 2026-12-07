@@ -5,20 +5,19 @@ import {
 import {
   compactText,
   fail,
-  localFile,
   ok,
-  stringList,
   text,
   tool,
   type AssistantToolDeps,
 } from "./toolKit.js";
 
 /**
- * 进展正文取自这一轮对用户说的那句话，模型不再另写一条摘要。
+ * 进展正文和产物都取自这一轮对用户说的那句话，模型不再另写一份。
  *
  * 分开写容易漂：同一件事，聊天里是「主线上就两件：…」，账本里变成
- * 「已完成…并作为附件发给用户」，结论全丢了。只取这一轮、只取归到这条
- * Issue（或没归属）的助手消息。
+ * 「已完成…并作为附件发给用户」，结论全丢了；产物更直接——聊天里附了
+ * 两张图，账本里只抄了一张，详情页就挂着上一轮的旧截图。正文和附件都
+ * 只取这一轮、只取归到这条 Issue（或没归属）的助手消息。
  */
 function turnLines(
   log: AssistantToolDeps["log"],
@@ -49,13 +48,12 @@ export function createProgressTools(deps: AssistantToolDeps) {
   return [
     tool(
       "RecordProgress",
-      "把这一轮对用户说的话记进某条 Issue 的进展，进详情页的时间线。正文自动取你刚用 SendMessage 发的那句，不用另写摘要；你只补 next 和产物。它不发给用户，也不撕 replyPending 纸条；要对人说话用 SendMessage。next 是这一步之后的下一步，一句话，只在能确定时写。files 是给人看的产物绝对路径。",
+      "把这一轮对用户说的话记进某条 Issue 的进展，进详情页的时间线。正文和产物都自动取你刚用 SendMessage 发的那句和它附的文件，不用另写摘要，也不用再抄一遍文件路径；你只补 next。它不发给用户，也不撕 replyPending 纸条；要对人说话用 SendMessage。next 是这一步之后的下一步，一句话，只在能确定时写。",
       {
         type: "object",
         properties: {
           issueId: { type: "string" },
           next: { type: "string" },
-          files: { type: "array", items: { type: "string" } },
         },
         required: ["issueId"],
       },
@@ -68,16 +66,12 @@ export function createProgressTools(deps: AssistantToolDeps) {
         if (issue.status === "completed" || issue.status === "cancelled") {
           return fail("issue is closed");
         }
-        const files = [...new Set(stringList(args.files))];
-        if (files.length > ISSUE_UPDATE_FILES_MAX) {
-          return fail(`最多 ${ISSUE_UPDATE_FILES_MAX} 个文件`);
-        }
-        for (const filePath of files) {
-          const problem = localFile(filePath);
-          if (problem) return fail(problem);
-        }
         const turn = deps.getTurnContext?.();
         const lines = turnLines(deps.log, turn?.turnId, issueId);
+        // 产物跟正文同源：SendMessage 附了什么，账本就记什么。
+        const files = [
+          ...new Set(lines.flatMap((line) => line.files ?? [])),
+        ].slice(0, ISSUE_UPDATE_FILES_MAX);
         const body = lines
           .map((line) => stripQuote(line.message))
           .filter(Boolean)
@@ -107,6 +101,7 @@ export function createProgressTools(deps: AssistantToolDeps) {
           issueId,
           summary: update.summary,
           ...(update.next ? { next: update.next } : {}),
+          ...(files.length > 0 ? { files } : {}),
         });
       },
       (params) => compactText(params.issueId) || compactText(params.next),

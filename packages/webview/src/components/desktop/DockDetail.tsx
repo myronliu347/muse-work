@@ -1118,6 +1118,8 @@ export function DockDetail({
     ledgerChangedFiles.length > 0 || previewIssue
       ? ledgerChangedFiles
       : uniquePaths(recentChangedFiles);
+  // 产物累计去重。updates 已按时间倒序（见 mergeUpdates），所以最新一轮的
+  // 附件天然排在最前，被替代的旧截图跟在后面，不再盖住这一轮的结果。
   const artifactFiles = uniquePaths(updates.flatMap((update) => update.files ?? []));
   // 主卡已经展示最新一条；时间线只留历史增量。空回合标记没有信息量，
   // 全部从时间线隐藏，避免“回合结束”刷屏；最新的 turn 仍由主卡兜底。

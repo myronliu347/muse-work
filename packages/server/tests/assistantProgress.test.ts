@@ -112,6 +112,35 @@ describe("assistant issue progress", () => {
     });
   });
 
+  it("records the files attached to the same message", async () => {
+    const turn: AssistantTurnContext = { turnId: "turn-8", eventCount: 1, issueIds: [] };
+    const { home, issues, tools, calls } = setup(turn);
+    const issue = issues.create({ title: "A" });
+    turn.issueIds = [issue.id];
+    turn.singleIssueId = issue.id;
+    const first = path.join(home, "title-compare.png");
+    const second = path.join(home, "emoji-2-expanded.png");
+    fs.writeFileSync(first, "a");
+    fs.writeFileSync(second, "b");
+
+    const told = await tool(tools, "SendMessage").execute(
+      { app: "muse", message: "改成 💡 了，两张图在这", files: [first, second] },
+      {},
+    );
+    expect(told.success).toBe(true);
+
+    const recorded = await tool(tools, "RecordProgress").execute(
+      { issueId: issue.id },
+      {},
+    );
+
+    expect(recorded.success).toBe(true);
+    // 产物跟正文一样自动取自那条消息：聊天里附了两张，账本就记两张，
+    // 不再让模型在 RecordProgress 里手抄（漏一张详情页就挂着旧截图）。
+    expect(calls[0].input.files).toEqual([first, second]);
+    expect(JSON.parse(recorded.content).files).toEqual([first, second]);
+  });
+
   it("keeps a long message in detail instead of dropping the conclusion", async () => {
     const turn: AssistantTurnContext = { turnId: "turn-5", eventCount: 1, issueIds: [] };
     const { home, issues, tools, calls } = setup(turn);

@@ -1989,6 +1989,51 @@ describe("assistant dock detail", () => {
     );
   });
 
+  it("lists the newest round's artifacts before older ones", async () => {
+    const now = Date.now();
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "u-new",
+          at: now,
+          kind: "assistant",
+          summary: "改成 emoji 了",
+          files: ["/work/radii/title-compare.png", "/work/radii/emoji-2.png"],
+        },
+        {
+          id: "u-old",
+          at: now - 600_000,
+          kind: "assistant",
+          summary: "先补了图标",
+          files: ["/work/radii/after-2.png"],
+        },
+      ],
+      updateCount: 2,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+        />
+      </MuseTheme>,
+    );
+
+    const chips = within(screen.getByTestId("dock-detail-artifacts")).getAllByTestId(
+      "file-chip",
+    );
+    // 累计历史产物，但最新一轮排最前：被替代的 after-2.png 不能盖住这一轮。
+    expect(chips.map((chip) => chip.getAttribute("data-path"))).toEqual([
+      "/work/radii/title-compare.png",
+      "/work/radii/emoji-2.png",
+      "/work/radii/after-2.png",
+    ]);
+  });
+
   it("renders a pending permission as read-only", () => {
     const now = Date.now();
     const radii = {
