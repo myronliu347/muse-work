@@ -37,6 +37,10 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("彼此并行，没有先后串联");
     expect(first.systemPrompt).toContain("阶段完成只算进度，不算完成");
     expect(first.systemPrompt).toContain("事件只是感知");
+    // 有 chat 事件先回一句再干活：放在主链路里，别只沉在 1.4.1 里。
+    expect(first.systemPrompt).toContain("用户一开口就先回一句");
+    expect(first.systemPrompt).toContain("先回，再派活、查证");
+    expect(first.systemPrompt).toContain("用户说话的 `chat` 事件不在其中");
     expect(first.systemPrompt).toContain("只汇报不算动作");
     expect(first.systemPrompt).toContain("这一轮完成后你做什么");
     expect(first.systemPrompt).toContain("不要只看眼前这一条");
@@ -78,7 +82,7 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("`userPresent` 为 true");
     expect(first.systemPrompt).toContain("他正在看");
     expect(first.systemPrompt).toContain("SendMessage` 带上 `issueId`");
-    expect(first.systemPrompt).toContain("进展另用 `RecordProgress` 记一条");
+    expect(first.systemPrompt).toContain("再 `RecordProgress` 记一条");
     expect(first.systemPrompt).toContain("说话和记账分开");
     expect(first.systemPrompt).toContain("`RecordProgress` 写的是 Issue 详情的时间线");
     expect(first.systemPrompt).toContain("完全做完再告诉我");
