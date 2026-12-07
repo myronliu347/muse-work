@@ -206,7 +206,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
           args.note === undefined
             ? created
             : deps.issues.setReplyNote(created.id, text(args.note)) ?? created;
-        emitChatEvent(deps, { kind: "issue-created", issueId: issue.id, title: issue.title });
+        emitChatEvent(deps, { kind: "issue-created", issueId: issue.id, title: issue.title, type: issue.type });
         return ok(
           issueAck(issue, [
             "title",
@@ -589,6 +589,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
               title: closed.title,
               status: "completed",
               note: plainCloseSummary(note),
+              type: closed.type,
             });
             return ok({ id: closed.id, status: closed.status, closeNote: closed.closeNote });
           }
@@ -614,6 +615,7 @@ export function createIssueTools(deps: AssistantToolDeps) {
               title: closed.title,
               status: "cancelled",
               note: plainCloseSummary(note),
+              type: closed.type,
             });
             return ok({ id: closed.id, status: closed.status, closeNote: closed.closeNote });
           }

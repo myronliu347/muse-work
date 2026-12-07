@@ -38,6 +38,7 @@ import { resolveImageSrc } from "../../utils/resolveImageSrc";
 import { pathToFileUrl } from "../../utils/pathToFileUrl";
 import { isImageFileName } from "../../utils/localFileMention";
 import { fileBaseName } from "../../utils/fileLinkKind";
+import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import {
   readAssistantTranscriptCache,
   writeAssistantTranscriptCache,
@@ -56,13 +57,14 @@ import "../../styles/MessageInput.css";
 import "../../styles/AssistantPage.css";
 
 export type AssistantChatEvent =
-  | { kind: "issue-created"; issueId: string; title: string }
+  | { kind: "issue-created"; issueId: string; title: string; type?: string }
   | {
       kind: "issue-closed";
       issueId: string;
       title: string;
       status: "completed" | "cancelled";
       note?: string;
+      type?: string;
     }
   | {
       kind: "issue-turn";
@@ -70,6 +72,7 @@ export type AssistantChatEvent =
       title: string;
       done: number;
       total: number;
+      type?: string;
       /** 同一条事项连续跑了几轮（相邻同进度合并）。 */
       rounds?: number;
     }
@@ -131,7 +134,10 @@ function asChatEvent(raw: unknown): AssistantChatEvent | undefined {
   if (value.kind === "issue-created") {
     const issueId = str(value.issueId, 120);
     const title = str(value.title, 120);
-    return issueId && title ? { kind: "issue-created", issueId, title } : undefined;
+    const type = str(value.type, 40);
+    return issueId && title
+      ? { kind: "issue-created", issueId, title, ...(type ? { type } : {}) }
+      : undefined;
   }
   if (value.kind === "issue-closed") {
     const issueId = str(value.issueId, 120);
@@ -139,19 +145,29 @@ function asChatEvent(raw: unknown): AssistantChatEvent | undefined {
     const status = value.status === "completed" || value.status === "cancelled" ? value.status : undefined;
     if (!issueId || !title || !status) return undefined;
     const note = str(value.note, 400);
-    return { kind: "issue-closed", issueId, title, status, ...(note ? { note } : {}) };
+    const type = str(value.type, 40);
+    return {
+      kind: "issue-closed",
+      issueId,
+      title,
+      status,
+      ...(note ? { note } : {}),
+      ...(type ? { type } : {}),
+    };
   }
   if (value.kind === "issue-turn") {
     const issueId = str(value.issueId, 120);
     const title = str(value.title, 120);
     if (!issueId || !title) return undefined;
     const rounds = num(value.rounds);
+    const type = str(value.type, 40);
     return {
       kind: "issue-turn",
       issueId,
       title,
       done: num(value.done),
       total: num(value.total),
+      ...(type ? { type } : {}),
       ...(rounds > 1 ? { rounds } : {}),
     };
   }
@@ -868,7 +884,7 @@ function AssistantEventRow({
       <div className="assistant-sysline" data-testid="assistant-event" data-kind="issue-turn">
         <span className="assistant-sysline-rule" aria-hidden />
         <span className="assistant-sysline-text">
-          <i className="codicon codicon-sync" aria-hidden />
+          <IssueTypeIcon type={event.type} />
           {text}
         </span>
         <span className="assistant-sysline-rule" aria-hidden />
@@ -876,75 +892,67 @@ function AssistantEventRow({
     );
   }
 
-  if (event.kind === "issue-created") {
-    return (
-      <div className="assistant-event assistant-event--created" data-testid="assistant-event" data-kind="issue-created">
-        <span className="assistant-event-icon">
-          <i className="codicon codicon-checklist" aria-hidden />
-        </span>
-        <div className="assistant-event-body">
-          <div className="assistant-event-kicker">事项</div>
-          <div className="assistant-event-title">开了《{event.title}》</div>
-        </div>
-        {onSelectIssue ? (
-          <button type="button" className="assistant-event-action" onClick={() => onSelectIssue(event.issueId)}>
-            看事项
-          </button>
-        ) : null}
-      </div>
-    );
-  }
+  const completed = event.kind === "issue-closed" && event.status === "completed";
+  const cancelled = event.kind === "issue-closed" && event.status === "cancelled";
+  const kicker =
+    event.kind === "issue-created" ? "开了" : completed ? "完成" : cancelled ? "取消" : "定时任务";
+  const title =
+    event.kind === "automation"
+      ? `「${event.name}」${
+          event.status === "succeeded"
+            ? "跑完了"
+            : event.status === "failed"
+              ? "没跑成"
+              : event.status === "stopped"
+                ? "停下了"
+                : "跳过了"
+        }`
+      : `《${event.title}》`;
+  const note =
+    event.kind === "automation"
+      ? event.error ?? event.summary
+      : event.kind === "issue-closed"
+        ? completed
+          ? event.note
+          : event.note
+            ? `原因：${event.note}`
+            : undefined
+        : undefined;
+  const action = event.kind === "issue-created" ? "看事项" : event.kind === "issue-closed" ? "看总结" : null;
+  const mod = event.kind === "automation" ? "automation" : completed ? "done" : cancelled ? "cancel" : "created";
 
-  if (event.kind === "issue-closed") {
-    const completed = event.status === "completed";
-    return (
-      <div
-        className={`assistant-event ${completed ? "assistant-event--done" : "assistant-event--cancel"}`}
-        data-testid="assistant-event"
-        data-kind="issue-closed"
-      >
-        <span className="assistant-event-icon">
-          <i className={`codicon ${completed ? "codicon-check" : "codicon-circle-slash"}`} aria-hidden />
-        </span>
-        <div className="assistant-event-body">
-          <div className="assistant-event-kicker">{completed ? "事项完成" : "事项取消"}</div>
-          <div className="assistant-event-title">
-            《{event.title}》{completed ? "已完成" : "取消了"}
-          </div>
-          {event.note ? (
-            <div className="assistant-event-note">
-              {completed ? event.note : `原因：${event.note}`}
-            </div>
-          ) : null}
-        </div>
-        {onSelectIssue ? (
-          <button type="button" className="assistant-event-action" onClick={() => onSelectIssue(event.issueId)}>
-            {completed ? "看总结" : "看记录"}
-          </button>
-        ) : null}
-      </div>
-    );
-  }
-
-  const statusText =
-    event.status === "succeeded"
-      ? "跑完了"
-      : event.status === "failed"
-        ? "没跑成"
-        : event.status === "stopped"
-          ? "停下了"
-          : "跳过了";
-  const note = event.error ?? event.summary;
   return (
-    <div className="assistant-event assistant-event--automation" data-testid="assistant-event" data-kind="automation">
+    <div
+      className={`assistant-event assistant-event--${mod}`}
+      data-testid="assistant-event"
+      data-kind={event.kind}
+    >
       <span className="assistant-event-icon">
-        <i className="codicon codicon-clock" aria-hidden />
+        {event.kind === "automation" ? (
+          <i className="codicon codicon-clock" aria-hidden />
+        ) : (
+          <IssueTypeIcon type={event.type} />
+        )}
       </span>
       <div className="assistant-event-body">
-        <div className="assistant-event-kicker">定时任务</div>
-        <div className="assistant-event-title">「{event.name}」{statusText}</div>
+        <div className="assistant-event-line">
+          <span className="assistant-event-kicker">{kicker}</span>
+          <span className="assistant-event-sep" aria-hidden>
+            ·
+          </span>
+          <span className="assistant-event-title">{title}</span>
+        </div>
         {note ? <div className="assistant-event-note">{note}</div> : null}
       </div>
+      {action && onSelectIssue && event.kind !== "automation" ? (
+        <button
+          type="button"
+          className="assistant-event-action"
+          onClick={() => onSelectIssue(event.issueId)}
+        >
+          {action}
+        </button>
+      ) : null}
     </div>
   );
 }

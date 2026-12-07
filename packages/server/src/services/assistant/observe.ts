@@ -63,6 +63,7 @@ export async function enqueueIssueSessionTurn(args: {
     title: issue.title,
     done,
     total,
+    ...(issue.type ? { type: issue.type } : {}),
   });
 
   if (args.recordIssueUpdate) {

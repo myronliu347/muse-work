@@ -58,7 +58,13 @@ describe("issue turn progress", () => {
     expect(events).toHaveLength(1);
     // 聊天里补一条「跑完一轮」系统行，带事项名和清单进度。
     expect(chatEvents).toEqual([
-      { kind: "issue-turn", issueId: issue.id, title: "改一下", done: 0, total: 0 },
+      expect.objectContaining({
+        kind: "issue-turn",
+        issueId: issue.id,
+        title: "改一下",
+        done: 0,
+        total: 0,
+      }),
     ]);
   });
 

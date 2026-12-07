@@ -349,6 +349,7 @@ issuesRoutes.post("/issues/:id/complete", async (c) => {
       title: issue.title,
       status: "completed",
       note: plainCloseSummary(note),
+      type: issue.type,
     });
     ctx.hub.broadcastAll({ type: "assistant:chat", line: closeLine });
     if (CLOSE_EVENT_DELAY_MS > 0) {
@@ -454,6 +455,7 @@ issuesRoutes.post("/issues/:id/cancel", async (c) => {
       title: issue.title,
       status: "cancelled",
       note: plainCloseSummary(note),
+      type: issue.type,
     });
     ctx.hub.broadcastAll({ type: "assistant:chat", line: closeLine });
     if (CLOSE_EVENT_DELAY_MS > 0) {

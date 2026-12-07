@@ -43,13 +43,14 @@ export interface MuseChatLine {
 }
 
 export type AssistantChatEvent =
-  | { kind: "issue-created"; issueId: string; title: string }
+  | { kind: "issue-created"; issueId: string; title: string; type?: string }
   | {
       kind: "issue-closed";
       issueId: string;
       title: string;
       status: "completed" | "cancelled";
       note?: string;
+      type?: string;
     }
   | {
       kind: "issue-turn";
@@ -57,6 +58,7 @@ export type AssistantChatEvent =
       title: string;
       done: number;
       total: number;
+      type?: string;
     }
   | {
       kind: "automation";
@@ -89,8 +91,9 @@ function normalizeChatEvent(raw: unknown): AssistantChatEvent | undefined {
   if (kind === "issue-created") {
     const issueId = chatEventText(value.issueId, 120);
     const title = chatEventText(value.title, 120);
+    const type = chatEventText(value.type, 40);
     if (!issueId || !title) return undefined;
-    return { kind, issueId, title };
+    return { kind, issueId, title, ...(type ? { type } : {}) };
   }
   if (kind === "issue-closed") {
     const issueId = chatEventText(value.issueId, 120);
@@ -98,15 +101,24 @@ function normalizeChatEvent(raw: unknown): AssistantChatEvent | undefined {
     const status = value.status === "cancelled" ? "cancelled" : value.status === "completed" ? "completed" : "";
     if (!issueId || !title || !status) return undefined;
     const note = chatEventText(value.note, 400);
-    return { kind, issueId, title, status, ...(note ? { note } : {}) };
+    const type = chatEventText(value.type, 40);
+    return {
+      kind,
+      issueId,
+      title,
+      status,
+      ...(note ? { note } : {}),
+      ...(type ? { type } : {}),
+    };
   }
   if (kind === "issue-turn") {
     const issueId = chatEventText(value.issueId, 120);
     const title = chatEventText(value.title, 120);
     const done = typeof value.done === "number" && Number.isFinite(value.done) ? Math.max(0, Math.floor(value.done)) : 0;
     const total = typeof value.total === "number" && Number.isFinite(value.total) ? Math.max(0, Math.floor(value.total)) : 0;
+    const type = chatEventText(value.type, 40);
     if (!issueId || !title) return undefined;
-    return { kind, issueId, title, done, total };
+    return { kind, issueId, title, done, total, ...(type ? { type } : {}) };
   }
   const automationId = chatEventText(value.automationId, 120);
   const name = chatEventText(value.name, 120);

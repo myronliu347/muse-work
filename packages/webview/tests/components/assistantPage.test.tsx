@@ -285,8 +285,11 @@ describe("AssistantPage", () => {
     await screen.findAllByTestId("assistant-event");
     // 事件是记录：不套气泡，只有最后那条真正的消息是气泡。
     expect(document.querySelectorAll(".assistant-bubble-assistant")).toHaveLength(1);
-    expect(screen.getByText("开了《修登录》")).toBeTruthy();
-    expect(screen.getByText("《修登录》已完成")).toBeTruthy();
+    // 卡片：状态词在 kicker 上，标题只留《标题》，图标复用事项类型图标。
+    expect(screen.getAllByText("《修登录》")).toHaveLength(2);
+    expect(screen.getByText("开了")).toBeTruthy();
+    expect(screen.getByText("完成")).toBeTruthy();
+    expect(screen.getAllByTestId("issue-type-work").length).toBeGreaterThan(0);
     expect(screen.getByText("改好了，测试全绿")).toBeTruthy();
     expect(screen.getByText("「每日看 PR」没跑成")).toBeTruthy();
     expect(screen.getByText("登录态过期")).toBeTruthy();
