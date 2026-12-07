@@ -884,7 +884,7 @@ function AssistantEventRow({
       <div className="assistant-sysline" data-testid="assistant-event" data-kind="issue-turn">
         <span className="assistant-sysline-rule" aria-hidden />
         <span className="assistant-sysline-text">
-          <IssueTypeIcon type={event.type} />
+          {/* 系统行不放图标：这里不是入口，图标容易看着像能点。 */}
           {/* 事项名可能很长：截断标题，保住后面的进度。 */}
           <span className="assistant-sysline-title" title={event.title}>
             「{event.title}」

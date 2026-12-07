@@ -654,9 +654,6 @@
   font-size: 12px;
   opacity: 0.8;
 }
-.assistant-sysline-text .issue-type-icon {
-  flex: 0 0 auto;
-}
 /* 事项名可以很长：只截标题，进度那截必须留着。 */
 .assistant-sysline-title {
   min-width: 0;
