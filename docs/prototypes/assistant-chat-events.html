@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>小盏 · 对话密度 / 事件 / 工作态原型</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #060607;
+    --bg: #0b0b0d;
+    --rail: #09090b;
+    --panel: #121214;
+    --panel-2: #17171a;
+    --panel-3: #1c1c20;
+    --bubble-user: #2a2a2f;
+    --line: rgba(255, 255, 255, 0.075);
+    --line-strong: rgba(255, 255, 255, 0.13);
+    --text: #f0f0f2;
+    --muted: #9a9aa2;
+    --faint: #6a6a73;
+    --accent: #a7b8ff;
+    --accent-soft: rgba(140, 160, 255, 0.12);
+    --amber: #e9bd78;
+    --amber-soft: rgba(233, 189, 120, 0.12);
+    --red: #e59a9a;
+    --red-soft: rgba(229, 154, 154, 0.12);
+    --green: #86d2a2;
+    --green-soft: rgba(134, 210, 162, 0.12);
+    --purple: #c4a7ff;
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(60% 45% at 50% 0%, rgba(120, 130, 200, 0.07), transparent 70%),
+      var(--page);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  ::selection { background: rgba(167, 184, 255, 0.26); }
+
+  .page {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 22px 20px 26px;
+    gap: 14px;
+  }
+
+  .page-head {
+    width: min(1180px, 100%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .page-head .sub {
+    color: var(--faint);
+    font-size: 11.5px;
+  }
+  .legend {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--muted);
+    font-size: 11.5px;
+    cursor: default;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .legend-chip:hover { border-color: var(--line-strong); color: var(--text); }
+  .legend-chip b {
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .stage {
+    width: min(1180px, 100%);
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 18px;
+  }
+
+  /* ---------------------------------- app --------------------------------- */
+  .app {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    max-width: 880px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  }
+
+  .app-head {
+    flex: 0 0 auto;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.015), transparent);
+  }
+  .avatar {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background:
+      radial-gradient(120% 120% at 30% 25%, rgba(255, 255, 255, 0.3), transparent 46%),
+      linear-gradient(150deg, #3b3b44, #17171b);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: grid;
+    place-items: center;
+    color: #dcdce4;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .avatar::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #57c785;
+    border: 2px solid var(--bg);
+  }
+  .app-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .app-sub {
+    color: var(--faint);
+    font-size: 11.5px;
+  }
+  .tabs {
+    margin-left: auto;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
+  }
+  .tab {
+    height: 22px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .tab.is-on {
+    background: #2b2b31;
+    color: var(--text);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  }
+
+  /* -------------------------------- stream ------------------------------- */
+  .stream {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px 22px 10px;
+    scrollbar-width: thin;
+  }
+  .stream-inner {
+    width: 100%;
+    max-width: 700px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .stream::-webkit-scrollbar { width: 8px; }
+  .stream::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    border: 2px solid var(--bg);
+  }
+
+  .day {
+    align-self: center;
+    color: var(--faint);
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    padding: 2px 0 4px;
+  }
+
+  /* message rows */
+  .row {
+    display: flex;
+    flex-direction: column;
+    max-width: 100%;
+  }
+  .row.assistant { align-items: flex-start; max-width: min(100%, 660px); }
+  .row.user { align-items: flex-end; max-width: min(100%, 520px); align-self: flex-end; }
+  .row + .row { margin-top: 0; }
+  .row.tight { margin-top: 6px; }
+  .row.gap { margin-top: 16px; }
+
+  .bubble {
+    position: relative;
+    padding: 9px 13px;
+    line-height: 1.62;
+    border-radius: 14px;
+    font-size: 14px;
+    color: #e9e9ee;
+  }
+  .row.assistant .bubble {
+    background: var(--panel-3);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    border-top-left-radius: 4px;
+  }
+  .row.user .bubble {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bubble-user);
+    border-top-right-radius: 4px;
+  }
+  .bubble code {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e6e6ec;
+  }
+  .time-sep {
+    align-self: center;
+    margin-top: 10px;
+    color: var(--faint);
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    animation: stamp-in 0.3s ease both;
+  }
+  @keyframes stamp-in {
+    from { opacity: 0; transform: translateY(-2px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* attachment inside a user bubble */
+  .shot {
+    align-self: center;
+    width: 208px;
+    height: 126px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    background: #f4f3f0;
+    position: relative;
+  }
+  .shot::after {
+    content: "IMG_3127.png";
+    position: absolute;
+    left: 8px;
+    bottom: 6px;
+    font-size: 9px;
+    color: rgba(30, 30, 34, 0.5);
+    font-family: var(--mono);
+  }
+  .shot .paper { padding: 10px 12px; font-family: var(--mono); }
+  .shot .paper .ln {
+    height: 5px;
+    margin-bottom: 5px;
+    border-radius: 3px;
+    background: rgba(35, 35, 42, 0.22);
+  }
+  .shot .paper .ln.s { width: 42%; }
+  .shot .paper .ln.m { width: 68%; }
+  .shot .paper .ln.l { width: 86%; }
+  .shot .paper .hd {
+    width: 46%;
+    height: 7px;
+    margin-bottom: 9px;
+    border-radius: 3px;
+    background: rgba(35, 35, 42, 0.4);
+  }
+  .shot .paper .row2 { display: flex; gap: 5px; }
+  .shot .paper .row2 i {
+    flex: 1;
+    height: 34px;
+    border: 1px solid rgba(35, 35, 42, 0.16);
+    border-radius: 4px;
+    background: rgba(35, 35, 42, 0.05);
+  }
+
+  /* ------------------------------- events -------------------------------- */
+  .event {
+    align-self: flex-start;
+    width: min(100%, 620px);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+    color: var(--text);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .event:hover { border-color: var(--line-strong); }
+  .event-icon {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .event-icon svg { width: 14px; height: 14px; }
+  .event-issue .event-icon { background: var(--accent-soft); color: var(--accent); }
+  .event-artifact .event-icon { background: var(--green-soft); color: var(--green); }
+  .event-done .event-icon { background: var(--green-soft); color: var(--green); }
+  .event-cancel .event-icon { background: var(--red-soft); color: var(--red); }
+  .event-automation .event-icon { background: rgba(196, 167, 255, 0.12); color: var(--purple); }
+  .event-fail .event-icon { background: var(--amber-soft); color: var(--amber); }
+  .event-handoff { background: rgba(255, 255, 255, 0.02); }
+  .event-handoff .event-icon { background: rgba(255, 255, 255, 0.055); color: var(--muted); }
+  .event-cancel .event-title b { color: var(--muted); }
+  .event-body { flex: 1; min-width: 0; }
+  .event-kicker {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--faint);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .event-kicker .dot-sep { width: 2px; height: 2px; border-radius: 50%; background: currentColor; }
+  .event-title {
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text);
+  }
+  .event-title b { font-weight: 600; }
+  .event-meta {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .event-side {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    align-self: center;
+    padding-left: 4px;
+  }
+  .event-time {
+    color: var(--faint);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .event-go {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .event-go:hover { background: rgba(255, 255, 255, 0.08); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+    color: #d9d9e0;
+    font-size: 11.5px;
+    font-family: var(--mono);
+  }
+  .chip svg { width: 12px; height: 12px; color: var(--green); }
+  /* system line: 回合结束 / 已读 */
+  .sysline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 0;
+    color: var(--faint);
+    font-size: 11.5px;
+  }
+  .sysline .rule { flex: 1; height: 1px; background: rgba(255, 255, 255, 0.055); }
+  .sysline .mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .sysline .mark svg { width: 12px; height: 12px; opacity: 0.8; }
+  .sysline time { font-variant-numeric: tabular-nums; }
+
+  /* ------------------------------ working -------------------------------- */
+  .working {
+    align-self: flex-start;
+    width: min(100%, 620px);
+    margin-top: 18px;
+    border-radius: 12px;
+    border: 1px solid rgba(167, 184, 255, 0.22);
+    background:
+      linear-gradient(180deg, rgba(167, 184, 255, 0.075), rgba(255, 255, 255, 0.015));
+    overflow: hidden;
+    position: relative;
+  }
+  .working.is-hidden { display: none; }
+  .working-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+  }
+  .pulse {
+    position: relative;
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    display: grid;
+    place-items: center;
+  }
+  .pulse::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 0 rgba(167, 184, 255, 0.5);
+    animation: pulse 1.8s ease-out infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(167, 184, 255, 0.45); }
+    70% { box-shadow: 0 0 0 7px rgba(167, 184, 255, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(167, 184, 255, 0); }
+  }
+  .working-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #ececf2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .working-title code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--accent);
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(167, 184, 255, 0.1);
+  }
+  .working-time {
+    margin-left: auto;
+    color: var(--faint);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+  }
+  .working-chev {
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    transition: transform 0.18s ease;
+  }
+  .working.open .working-chev { transform: rotate(90deg); }
+  .working-sub {
+    padding: 0 12px 10px 34px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .working-sub .sep { color: var(--faint); }
+  .working-steps {
+    display: none;
+    padding: 0 12px 10px 34px;
+  }
+  .working.open .working-sub { display: none; }
+  .working.open .working-steps { display: block; }
+  .step {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .step .ico { flex: 0 0 auto; width: 12px; height: 12px; position: relative; top: 2px; }
+  .step.done .ico { color: var(--green); }
+  .step.run { color: var(--text); }
+  .step.run .ico { color: var(--accent); }
+  .step.todo { color: var(--faint); }
+  .step .what { min-width: 0; }
+  .step .detail {
+    margin-left: auto;
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 46%;
+  }
+  .working-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(167, 184, 255, 0.12);
+    overflow: hidden;
+  }
+  .working-bar::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 38%;
+    background: linear-gradient(90deg, transparent, rgba(167, 184, 255, 0.9), transparent);
+    animation: slide 2.4s ease-in-out infinite;
+  }
+  @keyframes slide {
+    0% { left: -40%; }
+    100% { left: 110%; }
+  }
+
+  /* -------------------------------- composer ----------------------------- */
+  .foot {
+    flex: 0 0 auto;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.012));
+    padding: 10px 16px 12px;
+  }
+  .capsules { display: flex; gap: 6px; padding: 0 2px 9px; }
+  .capsule {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .capsule:hover { color: var(--text); border-color: var(--line-strong); }
+  .capsule .count { color: var(--faint); font-size: 11px; }
+  .minispin {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-top-color: var(--accent);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 8px 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel-2);
+  }
+  .composer .ph { flex: 1; color: var(--faint); font-size: 13px; }
+  .send {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 0;
+    background: var(--panel-3);
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .send:hover { color: var(--text); background: #26262c; }
+
+  /* -------------------------------- controls ------------------------------ */
+  .console {
+    flex: 0 0 268px;
+    width: 268px;
+    align-self: flex-start;
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(18, 18, 22, 0.92);
+    backdrop-filter: blur(8px);
+  }
+  .console h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .console .hint {
+    margin: 0;
+    color: var(--faint);
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .group { display: flex; flex-direction: column; gap: 6px; }
+  .group + .group { margin-top: 4px; }
+  .group-label {
+    color: var(--faint);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
+    font-size: 11.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.07); border-color: var(--line-strong); }
+  .btn.is-on { border-color: rgba(167, 184, 255, 0.5); background: rgba(167, 184, 255, 0.12); color: #dfe4ff; }
+  .btn .k { color: var(--faint); font-family: var(--mono); font-size: 10px; }
+
+  .notes { display: flex; flex-direction: column; gap: 7px; margin-top: 2px; }
+  .note {
+    display: flex;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .note .b {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(167, 184, 255, 0.14);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  /* ------------------------------ annotations ----------------------------- */
+  .anno { display: none; }
+  body.annot .anno {
+    display: inline-grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: rgba(167, 184, 255, 0.16);
+    border: 1px solid rgba(167, 184, 255, 0.55);
+    color: #dfe4ff;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: 1px;
+  }
+  body.annot .event,
+  body.annot .working { outline: 1px dashed rgba(167, 184, 255, 0.38); outline-offset: 3px; }
+
+  @media (max-width: 1080px) {
+    .console { display: none; }
+  }
+  @media (max-width: 720px) {
+    .page { padding: 12px; }
+    .stage { gap: 0; }
+    .app { border-radius: 14px; }
+    .stream { padding: 12px 14px 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <h1>小盏 · 对话原型</h1>
+    <span class="sub">时间分组 / 事件行 / 工作态 v1</span>
+    <div class="legend">
+      <span class="legend-chip"><b>1</b> 时间只在段末</span>
+      <span class="legend-chip"><b>2</b> 事件独立成行</span>
+      <span class="legend-chip"><b>3</b> 实时在干啥</span>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="app">
+      <div class="app-head">
+        <div class="avatar">盏</div>
+        <div>
+          <div class="app-title">小盏</div>
+          <div class="app-sub">你的个人代理 · 4 条事项进行中</div>
+        </div>
+        <div class="tabs">
+          <button class="tab is-on">对话</button>
+          <button class="tab">轨迹</button>
+        </div>
+      </div>
+
+      <div class="stream" id="stream">
+        <div class="stream-inner" id="streamInner"></div>
+      </div>
+
+      <div class="foot">
+        <div class="capsules">
+          <button class="capsule"><span class="minispin"></span>进展 <span class="count">1</span></button>
+          <button class="capsule">事项 <span class="count">4</span></button>
+        </div>
+        <div class="composer">
+          <span class="ph">想让我做的事，写在这里</span>
+          <button class="send" aria-label="发送">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="console">
+      <h2>演示台</h2>
+      <p class="hint">点下面的按钮看行为；工作态会自己往前走。标注开关用来看三处改动。</p>
+
+      <div class="group">
+        <div class="group-label">工作态</div>
+        <div class="btns">
+          <button class="btn" id="btnWorking">暂停工作</button>
+          <button class="btn" id="btnAnnot">标注</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">消息</div>
+        <div class="btns">
+          <button class="btn" id="btnUser">用户消息</button>
+          <button class="btn" id="btnAi">小盏回复</button>
+          <button class="btn" id="btnFast">时间 +5 分钟</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">事件（点一下插进对话）</div>
+        <div class="btns">
+          <button class="btn" data-ev="issue">开单</button>
+          <button class="btn" data-ev="done">完成</button>
+          <button class="btn" data-ev="cancel">取消</button>
+          <button class="btn" data-ev="artifact">产物</button>
+          <button class="btn" data-ev="automation">定时跑完</button>
+          <button class="btn" data-ev="automationFail">定时失败</button>
+          <button class="btn" id="btnSys">回合结束</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">看这三点</div>
+        <div class="notes">
+          <div class="note"><span class="b">1</span><span>按 5 分钟分时间段，段与段之间一条时间；段内的消息、事件、系统行都不带时间，和微信 / 飞书一样。</span></div>
+          <div class="note"><span class="b">2</span><span>开单、完成（带关单结论）、取消、产物、定时任务（跑完/失败）走事件卡；定时任务只报结果，不放入口。审批不在这里，留在事项会话的确认框里。回合结束、清单变化走中间系统行。</span></div>
+          <div class="note"><span class="b">3</span><span>干活时在列表末尾挂一条工作态：当前在做什么、最近做完什么；派完活就收成一条回执，等待不画成 loading。</span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+  const WINDOW_MS = 5 * 60 * 1000;
+  const BASE = (() => {
+    const d = new Date();
+    d.setHours(16, 26, 0, 0);
+    return d.getTime();
+  })();
+
+  const ICONS = {
+    issue: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="m5.5 8 1.8 1.8L10.8 6"/></svg>',
+    artifact: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.8H4.6a1.6 1.6 0 0 0-1.6 1.6v9.2a1.6 1.6 0 0 0 1.6 1.6h6.8a1.6 1.6 0 0 0 1.6-1.6V5.8z"/><path d="M9 1.8v4h4"/></svg>',
+    file: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.8H4.6a1.6 1.6 0 0 0-1.6 1.6v9.2a1.6 1.6 0 0 0 1.6 1.6h6.8a1.6 1.6 0 0 0 1.6-1.6V5.8z"/><path d="M9 1.8v4h4"/></svg>',
+    turn: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.8v3h3"/></svg>',
+    check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+    run: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 8a5.5 5.5 0 0 1 11 0" opacity=".45"/><path d="M13.5 8a5.5 5.5 0 0 1-2.1 4.3"/></svg>',
+    dot: '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="2.2"/></svg>',
+    done: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="m5.4 8.2 1.8 1.8 3.4-3.9"/></svg>',
+    cancel: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="M5.8 8h4.4"/></svg>',
+    automation: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.4"/></svg>',
+    fail: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6 14 13H2z"/><path d="M8 6.6v2.9"/><path d="M8 11.7h.01"/></svg>',
+    handoff: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 8h9"/><path d="m8.6 4.8 3.2 3.2-3.2 3.2"/></svg>',
+  };
+
+  const fmt = (at) => {
+    const d = new Date(at);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  const hhmmss = (ms) => {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  };
+
+  let clock = BASE + 2 * 60 * 1000;
+  let seq = 0;
+  const at = (offsetSec) => clock + offsetSec * 1000;
+
+  const rows = [
+    { type: "assistant", at: at(-810), html: "自建的可以放同一个目录，加载器会一起扫到。但有个坑：清单现在是按远端的整张表重写的，远端索引里没有的条目会被当成已删除，连目录一起删掉。所以自建的要单独记一段，不能混进平台同步那张表里。" },
+    { type: "assistant", at: at(-806), html: "另外发现一个跟方案里写反的事实：<code>.wave-skills</code> 现在其实没被 gitignore 掉，模板里没有这条，运行时追加也不一定生效。自建的草稿要保证不进用户仓库，这条得补。" },
+    { type: "assistant", at: at(-802), html: "所以方案第七节那两处得改：存放与区分从「加字段」改成「清单分区」，gitignore 那句也得翻过来。要我做就说一声。" },
+    { type: "sysline", at: at(-1080), text: "「PRD 上传修复」跑完一轮 · 清单 3/5" },
+    { type: "event", at: at(-1000), variant: "done", kicker: "事项完成", title: "《设置页配色对齐》已完成", meta: "结论：统一到 accent-6 与 surface-2 · 5/5 · 42 分钟 · 你验收的", action: "看总结" },
+    { type: "event", at: at(-930), variant: "automation", kicker: "定时任务", title: "「每天 9:00 看 PR」跑完了", meta: "3 个 PR 有更新 · 1 个等你 review · 12 秒" },
+    { type: "assistant", at: at(-900), html: "9 点那次看完了：3 个 PR 有更新，1 个等你 review，摘要整理成文件了。", files: ["pr-digest-2026-12-07.html"] },
+    { type: "user", at: at(-480), html: "这个导入源码，不需要加这个传 prd 和 原型稿啊，不是分析完源码进去会传么，你今天为啥多加这一步", shot: true },
+    { type: "assistant", at: at(-466), html: "这条是我按你当时那句「跟 0→1 的路径一样，就是要那个原型遵循度确认」加的；PRD 那条我没加，截图里也没有。要是现在不该有，我把它撤掉。" },
+    { type: "assistant", at: at(-462), html: "确认一下撤到什么程度：只撤页面上那块原型上传区，还是连「初始化完再发一次原型解析、出遵循度确认」那套也一起撤掉？两种我都能做，后者回退面大一些。" },
+    { type: "user", at: at(-438), html: "一起啊" },
+    { type: "assistant", at: at(-398), html: "收到，整套撤：导入源码页那块原型区去掉，初始化完再发原型解析、遵循度确认那套也一起撤，新建需求那边不动。开单了，跟 PRD 上传那个修复分两条并行。" },
+    { type: "event", variant: "issue", at: at(-380), kicker: "事项", title: "开了 2 条事项", meta: "导入源码：撤掉原型上传 · 进行中 · PRD 上传修复 · 进行中", action: "看事项" },
+  ];
+
+  const workingSteps = [
+    { what: "读方案第七节和导入源码页", detail: "4 个文件", state: "done" },
+    { what: "核清单分区与 gitignore", detail: "plan.md", state: "done" },
+    { what: "建 2 条事项", detail: "导入源码 / PRD 上传", state: "done" },
+    { what: "派活给执行会话", detail: "2 条 queued", state: "run" },
+  ];
+  let workingOn = true;
+  let workingStarted = Date.now() - 42 * 1000;
+  let workingOpen = false;
+  // 派完活就不该再转圈：等执行会话回话是「等事件」，不是「在干活」。
+  let handedOff = false;
+  let handoffRow = null;
+
+  const streamInner = document.getElementById("streamInner");
+  const stream = document.getElementById("stream");
+
+  function rowHtml(row, tight) {
+    if (row.type === "assistant") {
+      const files = row.files
+        ? `<div class="chips">${row.files
+            .map((f) => `<span class="chip">${ICONS.file}${f}</span>`)
+            .join("")}</div>`
+        : "";
+      return `<div class="row assistant ${tight ? "tight" : "gap"}">
+        <div class="bubble">${row.html}${files}</div>
+      </div>`;
+    }
+    if (row.type === "user") {
+      return `<div class="row user ${tight ? "tight" : "gap"}">
+        <div class="bubble">${row.html}${row.shot ? shotHtml() : ""}</div>
+      </div>`;
+    }
+    if (row.type === "sysline") {
+      return `<div class="sysline ${tight ? "tight" : "gap"}">
+        <span class="rule"></span>
+        <span class="mark">${ICONS.turn}${row.text}</span>
+        <span class="rule"></span>
+      </div>`;
+    }
+    return eventHtml(row);
+  }
+
+  function eventHtml(row) {
+    const icon = ICONS[row.variant] ?? ICONS.issue;
+    const cls = `event event-${row.variant}`;
+    let body = "";
+    if (row.variant === "artifact") {
+      body = `<div class="chips">${row.files.map((f) => `<span class="chip">${ICONS.file}${f}</span>`).join("")}</div>`;
+    }
+    const anno = row.variant === "issue" ? '<span class="anno">2</span>' : "";
+    return `<div class="${cls}">
+      <span class="event-icon">${icon}</span>
+      <div class="event-body">
+        <div class="event-kicker">${row.kicker}${anno}</div>
+        <div class="event-title"><b>${row.title}</b></div>
+        <div class="event-meta">${row.meta}</div>
+        ${body}
+      </div>
+      <div class="event-side">${row.action ? `<button class="event-go">${row.action}</button>` : ""}</div>
+    </div>`;
+  }
+
+  function shotHtml() {
+    return `<div class="shot"><div class="paper">
+      <div class="hd"></div>
+      <div class="ln l"></div><div class="ln m"></div><div class="ln s"></div>
+      <div class="ln l"></div><div class="ln m"></div>
+      <div class="row2"><i></i><i></i></div>
+    </div></div>`;
+  }
+
+  function render() {
+    const html = [];
+    const ordered = [...rows].sort((a, b) => a.at - b.at);
+    let firstSep = true;
+    ordered.forEach((row, i) => {
+      const prev = ordered[i - 1];
+      const startsBlock = !prev || row.at - prev.at > WINDOW_MS;
+      if (startsBlock) {
+        const label = firstSep ? `今天 ${fmt(row.at)}` : fmt(row.at);
+        html.push(`<div class="time-sep">${label}${firstSep ? '<span class="anno">1</span>' : ""}</div>`);
+        firstSep = false;
+      }
+      const tight = Boolean(prev) && !startsBlock && prev.type === row.type;
+      html.push(rowHtml(row, tight));
+    });
+    if (workingOn && !handedOff) html.push(workingHtml());
+    streamInner.innerHTML = html.join("");
+    if (workingOn && !handedOff) {
+      const btn = streamInner.querySelector("#workingHead");
+      if (btn) btn.addEventListener("click", () => {
+        workingOpen = !workingOpen;
+        render();
+      });
+    }
+    stream.scrollTop = stream.scrollHeight;
+  }
+
+  function workingHtml() {
+    const step = workingSteps.find((s) => s.state === "run") ?? workingSteps[workingSteps.length - 1];
+    const lastDone = [...workingSteps].reverse().find((s) => s.state === "done");
+    const elapsed = hhmmss(Date.now() - workingStarted);
+    const title = `${step.what}${step.detail ? ` <code>${step.detail}</code>` : ""}`;
+    const chev = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>';
+    const steps = workingSteps.map((s) => {
+      const ico = s.state === "done" ? ICONS.check : s.state === "run" ? ICONS.run : ICONS.dot;
+      return `<div class="step ${s.state}">
+        <span class="ico">${ico}</span>
+        <span class="what">${s.what}</span>
+        ${s.detail ? `<span class="detail">${s.detail}</span>` : ""}
+      </div>`;
+    }).join("");
+    return `<div class="working ${workingOpen ? "open" : ""}">
+      <button class="working-head" id="workingHead">
+        <span class="pulse"></span>
+        <span class="working-title">${title}<span class="anno">3</span></span>
+        <span class="working-time">${elapsed}</span>
+        <span class="working-chev">${chev}</span>
+      </button>
+      <div class="working-sub">
+        ${lastDone ? `已${lastDone.what}` : "刚开始"}<span class="sep">·</span>点开看步骤
+      </div>
+      <div class="working-steps">${steps}</div>
+      <div class="working-bar"></div>
+    </div>`;
+  }
+
+  function push(row) {
+    rows.push(row);
+    clock = row.at;
+    render();
+  }
+
+  const EVENTS = {
+    issue: {
+      variant: "issue", kicker: "事项",
+      title: "开了 2 条事项",
+      meta: "导入源码：撤掉原型上传 · 进行中 · PRD 上传修复 · 进行中",
+      action: "看事项",
+    },
+    done: {
+      variant: "done", kicker: "事项完成",
+      title: "《导入源码：撤掉原型上传》已完成",
+      meta: "结论：删掉原型区与二次遵循度确认 · 5/5 · 4 个文件 · 42 分钟 · 你验收的",
+      action: "看总结",
+    },
+    cancel: {
+      variant: "cancel", kicker: "事项取消",
+      title: "《PRD 上传修复》取消了",
+      meta: "原因：并到导入源码那条里做 · 2 分钟 · 你取消的",
+      action: "看记录",
+    },
+    artifact: {
+      variant: "artifact", kicker: "产物",
+      title: "生成了两张对照截图",
+      meta: "已挂到「导入源码：撤掉原型上传」的进展",
+      files: ["title-compare.png", "emoji-2-expanded.png"],
+    },
+    automation: {
+      variant: "automation", kicker: "定时任务",
+      title: "「每天 9:00 看 PR」跑完了",
+      meta: "3 个 PR 有更新 · 1 个等你 review · 12 秒",
+    },
+    automationFail: {
+      variant: "fail", kicker: "定时任务",
+      title: "「每天 9:00 看 PR」这次没跑成",
+      meta: "报错：登录态过期 · 已重试 2 次",
+    },
+  };
+
+  document.querySelectorAll("[data-ev]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      push({ type: "event", at: clock + 18 * 1000, ...EVENTS[btn.dataset.ev] });
+    });
+  });
+
+  function handOff() {
+    if (handedOff) return;
+    handedOff = true;
+    workingOn = false;
+    workingOpen = false;
+    clock += 20 * 1000;
+    handoffRow = {
+      type: "event",
+      at: clock,
+      variant: "handoff",
+      kicker: "派活",
+      title: "已派活给执行会话",
+      meta: "2 条事项在跑 · 有结论我在这儿说",
+      action: "看事项",
+    };
+    rows.push(handoffRow);
+    document.getElementById("btnWorking").textContent = "重播工作态";
+    render();
+  }
+
+  document.getElementById("btnWorking").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    if (handedOff) {
+      handedOff = false;
+      workingOn = true;
+      workingSteps.forEach((step, i) => {
+        step.state = i === workingSteps.length - 1 ? "run" : "done";
+      });
+      if (handoffRow) {
+        const i = rows.indexOf(handoffRow);
+        if (i >= 0) rows.splice(i, 1);
+        handoffRow = null;
+      }
+      workingStarted = Date.now() - 42 * 1000;
+      btn.textContent = "暂停工作";
+      btn.classList.remove("is-on");
+      render();
+      return;
+    }
+    workingOn = !workingOn;
+    if (workingOn) workingStarted = Date.now() - 42 * 1000;
+    btn.textContent = workingOn ? "暂停工作" : "恢复工作";
+    btn.classList.toggle("is-on", !workingOn);
+    render();
+  });
+
+  document.getElementById("btnAnnot").addEventListener("click", (e) => {
+    document.body.classList.toggle("annot");
+    e.currentTarget.classList.toggle("is-on", document.body.classList.contains("annot"));
+  });
+
+  document.getElementById("btnUser").addEventListener("click", () => {
+    push({ type: "user", at: clock + 22 * 1000, html: "先把 PRD 上传那条并进去，别分两条。" });
+  });
+
+  document.getElementById("btnAi").addEventListener("click", () => {
+    push({ type: "assistant", at: clock + 14 * 1000, html: "行，并成一条：先修 PRD 上传，再撤原型上传，验收一起看。" });
+  });
+
+  document.getElementById("btnSys").addEventListener("click", () => {
+    push({ type: "sysline", at: clock + 26 * 1000, text: "「PRD 上传修复」跑完一轮 · 清单 4/5" });
+  });
+
+  document.getElementById("btnFast").addEventListener("click", () => {
+    clock += WINDOW_MS;
+    render();
+  });
+
+  // 工作态往前推：每 4 秒走一步，派完活就收成一条回执，不留在那儿转圈。
+  setInterval(() => {
+    if (!workingOn || handedOff) return;
+    const idx = workingSteps.findIndex((s) => s.state === "run");
+    if (idx === -1) {
+      handOff();
+      return;
+    }
+    workingSteps[idx].state = "done";
+    const next = workingSteps[idx + 1];
+    if (next) next.state = "run";
+    render();
+  }, 4000);
+
+  // 走秒：只刷新工作态的用时，不整页重绘（避免打断滚动和选择）。
+  setInterval(() => {
+    if (!workingOn || handedOff) return;
+    const el = streamInner.querySelector(".working-time");
+    if (el) el.textContent = hhmmss(Date.now() - workingStarted);
+  }, 1000);
+
+  render();
+</script>
+</body>
+</html>
