@@ -567,8 +567,8 @@
   display: grid;
   place-items: center;
   width: 14px;
-  height: 16px;
-  margin-top: 1px;
+  /* 和首行行高（12.5 × 1.5）等高，图标中心才会落在第一行中线上。 */
+  height: calc(12.5px * 1.5);
   color: var(--text-secondary);
 }
 .assistant-event-body {
@@ -608,13 +608,14 @@
 .assistant-event-action {
   flex: 0 0 auto;
   align-self: flex-start;
-  margin-top: 1px;
-  padding: 2px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--accent-text);
   font: inherit;
   font-size: 11.5px;
+  /* 首行行高对齐，和标题、图标在同一条线上。 */
+  line-height: calc(12.5px * 1.5);
   cursor: pointer;
 }
 .assistant-event-action:hover {
