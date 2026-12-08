@@ -13,6 +13,7 @@ import { marked } from "marked";
 import type { DesktopIssueGroup, DesktopIssueUpdate, Task } from "../../types";
 import { issueSidebarStatusLabel } from "../../utils/issueStatusLabel";
 import { FileChip } from "../shared/FileChip";
+import { FileIcon } from "../panels/FileIcon";
 import { IssueRowContent, type BotListIssue } from "./BotLists";
 import { Disclosure } from "../shared/Disclosure";
 import type { IssuePresence } from "../session/SessionStatusGlyph";
@@ -166,6 +167,8 @@ function loadClosedIssueDetail(
 }
 
 const CHECK_STATUS_ORDER = ["running", "pending", "done"] as const;
+/** 本轮改动默认只露前几个，其余展开看。 */
+const CHANGED_FILES_PREVIEW = 5;
 
 const CHECK_STATUS_LABEL: Record<string, string> = {
   running: "进行中",
@@ -707,6 +710,7 @@ export function DockDetail({
   const [latestExpanded, setLatestExpanded] = useState(false);
   const [extraUpdates, setExtraUpdates] = useState<DesktopIssueUpdate[]>([]);
   const [updatesExpanded, setUpdatesExpanded] = useState(false);
+  const [changesExpanded, setChangesExpanded] = useState(false);
   const [updatesLoaded, setUpdatesLoaded] = useState(false);
   const [loadingUpdates, setLoadingUpdates] = useState(false);
   const [closeKind, setCloseKind] = useState<"complete" | "cancel" | null>(null);
@@ -913,6 +917,7 @@ export function DockDetail({
     setLatestExpanded(false);
     setExtraUpdates([]);
     setUpdatesExpanded(false);
+    setChangesExpanded(false);
     setUpdatesLoaded(false);
     setCloseKind(null);
     setCloseNote("");
@@ -1288,6 +1293,7 @@ export function DockDetail({
   const loadAllUpdates = async (): Promise<void> => {
     if (updatesExpanded) {
       setUpdatesExpanded(false);
+    setChangesExpanded(false);
       return;
     }
     if (!onLoadUpdates || loadingUpdates) return;
@@ -1516,9 +1522,21 @@ export function DockDetail({
                   <span className="dock-detail-progress-time">
                     {changedFiles.length} 个文件
                   </span>
+                  {changedFiles.length > CHANGED_FILES_PREVIEW ? (
+                    <button
+                      type="button"
+                      className="dock-detail-updates-more"
+                      onClick={() => setChangesExpanded((value) => !value)}
+                    >
+                      {changesExpanded ? "收起" : "展开全部"}
+                    </button>
+                  ) : null}
                 </div>
                 <div className="dock-detail-file-list">
-                  {changedFiles.map((filePath) => (
+                  {(changesExpanded
+                    ? changedFiles
+                    : changedFiles.slice(0, CHANGED_FILES_PREVIEW)
+                  ).map((filePath) => (
                     <button
                       key={filePath}
                       type="button"
@@ -1526,8 +1544,11 @@ export function DockDetail({
                       title={filePath}
                       onClick={() => onOpenChangedFile?.(filePath)}
                     >
-                      <span className="dock-detail-file-icon dock-detail-file-icon--change" aria-hidden>
-                        <i className="codicon codicon-diff-modified" />
+                      <span className="dock-detail-file-icon" aria-hidden>
+                        <FileIcon
+                          name={fileName(filePath)}
+                          className="dock-detail-file-icon-img"
+                        />
                       </span>
                       <span className="dock-detail-file-name">{fileName(filePath)}</span>
                       <span className="dock-detail-file-action">查看代码</span>

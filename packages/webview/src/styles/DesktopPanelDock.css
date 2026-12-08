@@ -1406,9 +1406,6 @@
   color: var(--text-tertiary);
   font-size: 12px;
 }
-.dock-detail-file-icon--change {
-  color: var(--status-warning-text);
-}
 .dock-detail-file-icon-img {
   width: 14px;
   height: 14px;

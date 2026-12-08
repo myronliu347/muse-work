@@ -1931,6 +1931,47 @@ describe("assistant dock detail", () => {
     expect(screen.queryByText("先改工具参数")).toBeNull();
   });
 
+  it("previews five changed files and expands the rest", async () => {
+    const user = userEvent.setup();
+    const files = Array.from({ length: 7 }, (_, i) => `/work/radii/src/f${i}.ts`);
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "u-1",
+          at: Date.now(),
+          kind: "assistant",
+          summary: "改了 7 个文件",
+          changedFiles: files,
+        },
+      ],
+      updateCount: 1,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+        />
+      </MuseTheme>,
+    );
+
+    const rows = () => document.querySelectorAll(".dock-detail-file-row");
+    expect(rows()).toHaveLength(5);
+    // 文件图标和消息里的文件块一致（FileIcon），不是通用的改动圆点。
+    expect(document.querySelector(".dock-detail-file-icon-img")).toBeTruthy();
+
+    await user.click(screen.getByText("展开全部"));
+    expect(rows()).toHaveLength(7);
+    expect(screen.getByText("收起")).toBeTruthy();
+
+    await user.click(screen.getByText("收起"));
+    expect(rows()).toHaveLength(5);
+  });
+
   it("shows progress, changed files and artifacts", async () => {
     const user = userEvent.setup();
     const onOpenChangedFile = vi.fn();
