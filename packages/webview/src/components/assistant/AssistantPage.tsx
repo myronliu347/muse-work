@@ -899,7 +899,13 @@ function AssistantEventRow({
   const completed = event.kind === "issue-closed" && event.status === "completed";
   const cancelled = event.kind === "issue-closed" && event.status === "cancelled";
   const kicker =
-    event.kind === "issue-created" ? "开了" : completed ? "完成" : cancelled ? "取消" : "定时任务";
+    event.kind === "issue-created"
+      ? "创建事项"
+      : completed
+        ? "完成事项"
+        : cancelled
+          ? "取消事项"
+          : "定时任务";
   const title =
     event.kind === "automation"
       ? `「${event.name}」${
@@ -939,11 +945,9 @@ function AssistantEventRow({
         )}
       </span>
       <div className="assistant-event-body">
-        <p className="assistant-event-line">
-          <span className="assistant-event-kicker">{kicker}</span>
-          {title}
-        </p>
-        {note ? <p className="assistant-event-note">{note}</p> : null}
+        <div className="assistant-event-kicker">{kicker}</div>
+        <div className="assistant-event-title">{title}</div>
+        {note ? <div className="assistant-event-note">{note}</div> : null}
       </div>
       {action && onSelectIssue && event.kind !== "automation" ? (
         <button

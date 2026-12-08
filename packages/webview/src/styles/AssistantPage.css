@@ -551,13 +551,15 @@
 
 /* 事件卡：开单、关单、自动化。记录不是说话，所以不套气泡。
    一行读完是常态：图标 + 状态 + 标题，动作是文字链，不用大按钮。 */
+/* 事件卡：开单、关单、自动化。记录不是说话，所以不套气泡。
+   左图标、右 text button 垂直居中；中间两行：动作 + 标题。 */
 .assistant-event {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 9px;
   box-sizing: border-box;
   width: min(100%, 620px);
-  padding: 8px 10px;
+  padding: 8px 8px 8px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: var(--surface-subtle);
@@ -567,27 +569,17 @@
   display: grid;
   place-items: center;
   width: 14px;
-  /* 和首行行高（12.5 × 1.5）等高，图标中心才会落在第一行中线上。 */
-  height: calc(12.5px * 1.5);
+  height: 16px;
   color: var(--text-secondary);
 }
 .assistant-event-body {
   flex: 1;
   min-width: 0;
 }
-.assistant-event-line {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
 .assistant-event-kicker {
-  margin-right: 4px;
-  color: var(--text-tertiary);
-  font-size: 12.5px;
-  font-weight: 400;
-  letter-spacing: 0;
-  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 .assistant-event--done .assistant-event-kicker {
   color: var(--status-success-text);
@@ -595,31 +587,51 @@
 .assistant-event--cancel .assistant-event-kicker {
   color: var(--status-danger-text);
 }
-.assistant-event-note {
-  margin: 2px 0 0;
-  color: var(--text-secondary);
-  font-size: 11.5px;
+.assistant-event-title {
+  margin-top: 2px;
+  color: var(--text-primary);
+  font-size: 13px;
   line-height: 1.45;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+.assistant-event-note {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+/* 尾部是 text button：有内边距和 hover 底色，不是链接。 */
 .assistant-event-action {
   flex: 0 0 auto;
-  align-self: flex-start;
-  padding: 0;
+  align-self: center;
+  height: 24px;
+  padding: 0 8px;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--accent-text);
   font: inherit;
   font-size: 11.5px;
-  /* 首行行高对齐，和标题、图标在同一条线上。 */
-  line-height: calc(12.5px * 1.5);
+  line-height: 1;
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 .assistant-event-action:hover {
-  text-decoration: underline;
+  background: var(--surface-hover);
+}
+.assistant-event-action:active {
+  background: var(--surface-active);
+}
+.assistant-event-action:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 /* 系统行：回合结束这类高频状态，压到最低存在感。 */
