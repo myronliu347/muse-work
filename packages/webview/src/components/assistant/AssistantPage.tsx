@@ -918,15 +918,12 @@ function AssistantEventRow({
                 : "跳过了"
         }`
       : `《${event.title}》`;
+  // 完成事项只做索引，结论在「看总结」里，不再截一段放卡片上。
   const note =
     event.kind === "automation"
       ? event.error ?? event.summary
-      : event.kind === "issue-closed"
-        ? completed
-          ? event.note
-          : event.note
-            ? `原因：${event.note}`
-            : undefined
+      : event.kind === "issue-closed" && cancelled && event.note
+        ? `原因：${event.note}`
         : undefined;
   const action = event.kind === "issue-created" ? "看事项" : event.kind === "issue-closed" ? "看总结" : null;
   const mod = event.kind === "automation" ? "automation" : completed ? "done" : cancelled ? "cancel" : "created";

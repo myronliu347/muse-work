@@ -290,7 +290,8 @@ describe("AssistantPage", () => {
     expect(screen.getByText("创建事项")).toBeTruthy();
     expect(screen.getByText("完成事项")).toBeTruthy();
     expect(screen.getAllByTestId("issue-type-work").length).toBeGreaterThan(0);
-    expect(screen.getByText("改好了，测试全绿")).toBeTruthy();
+    // 完成事项不把结论截在卡片上，结论在「看总结」里。
+    expect(screen.queryByText("改好了，测试全绿")).toBeNull();
     expect(screen.getByText("「每日看 PR」没跑成")).toBeTruthy();
     expect(screen.getByText("登录态过期")).toBeTruthy();
     // 同一条事项、同样的 3/5 连着两轮：并成一条，不刷屏。
