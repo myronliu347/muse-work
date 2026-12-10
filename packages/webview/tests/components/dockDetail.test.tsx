@@ -65,7 +65,13 @@ function issue(
     Partial<
       Pick<
         DesktopIssueGroup,
-        "items" | "status" | "closeNote" | "description" | "updatedAt"
+        | "items"
+        | "status"
+        | "closeNote"
+        | "description"
+        | "updatedAt"
+        | "closedAt"
+        | "workdir"
       >
     >,
 ): DesktopIssueGroup {
@@ -2180,6 +2186,90 @@ describe("assistant dock detail", () => {
       "/work/radii/emoji-2.png",
       "/work/radii/after-2.png",
     ]);
+  });
+
+  it("keeps a completed issue's artifacts reachable from the ledger", async () => {
+    const user = userEvent.setup();
+    const onLoadUpdates = vi.fn().mockResolvedValue({
+      updates: [
+        {
+          id: "u-1",
+          at: Date.now(),
+          kind: "assistant",
+          summary: "报告和截图都出好了",
+          files: [
+            "/work/radii/shots/final.png",
+            "/work/radii/reports/radii.html",
+          ],
+        },
+      ],
+      hasMore: false,
+    });
+    const onOpenArtifact = vi.fn();
+    const done = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      status: "completed",
+      closeNote: "都改完了",
+      closedAt: Date.now(),
+      workdir: "/work/radii",
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: done }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+          onLoadUpdates={onLoadUpdates}
+          onOpenArtifact={onOpenArtifact}
+        />
+      </MuseTheme>,
+    );
+
+    const artifacts = await screen.findByTestId("dock-detail-artifacts");
+    // 归档接口不带进展，详情按需拉一次；重渲染不应重复请求。
+    expect(onLoadUpdates).toHaveBeenCalledWith("radii", { limit: 30 });
+    expect(onLoadUpdates).toHaveBeenCalledTimes(1);
+
+    const chips = within(artifacts).getAllByTestId("file-chip");
+    expect(chips.map((chip) => chip.getAttribute("data-path"))).toEqual([
+      "/work/radii/shots/final.png",
+      "/work/radii/reports/radii.html",
+    ]);
+    // 只补产物，不把整块进展时间线搬进归档详情。
+    expect(screen.queryByTestId("dock-detail-progress")).toBeNull();
+    expect(screen.getByTestId("dock-detail-result")).toHaveTextContent(
+      "都改完了",
+    );
+
+    await user.click(
+      within(artifacts).getByRole("button", { name: "预览 final.png" }),
+    );
+    expect(onOpenArtifact).toHaveBeenCalledWith(
+      "/work/radii/shots/final.png",
+      "/work/radii",
+      ["/work/radii/shots/final.png", "/work/radii/reports/radii.html"],
+    );
+  });
+
+  it("does not pull the progress ledger for an open issue", () => {
+    const onLoadUpdates = vi.fn();
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{
+            kind: "issue",
+            issue: issue({ issueId: "radii", title: RADII, priority: "p1" }),
+          }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+          onLoadUpdates={onLoadUpdates}
+        />
+      </MuseTheme>,
+    );
+
+    expect(onLoadUpdates).not.toHaveBeenCalled();
   });
 
   it("renders a pending permission as read-only", () => {

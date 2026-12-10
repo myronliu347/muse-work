@@ -34,6 +34,8 @@ export const DOCK_DETAIL_RAIL_MIN_CONTENT = 520;
 const RAIL_WIDTH_STORAGE_KEY = "muse.dockDetailRailWidth";
 /** Must match the server's first archive page. */
 const CLOSED_ISSUE_PAGE_SIZE = 20;
+/** Mirrors the server's ISSUE_UPDATE_LIMIT: the ledger keeps no more rows. */
+const CLOSED_ARTIFACTS_UPDATE_LIMIT = 30;
 
 /** Keep the rail wide enough to read and narrow enough to leave the detail room. */
 export function clampDockDetailRailWidth(value: number, paneWidth = 0): number {
@@ -304,7 +306,11 @@ export interface DockDetailProps {
   }>;
   /** single 模式没有 Issue 清单，详情里展示这条会话的 taskList。 */
   onLoadTasks?: (sessionId: string) => Promise<Task[]>;
-  /** 加载这个 Issue 的完整进展（详情默认只拿到最近 8 条）。 */
+  /**
+   * Loads an Issue's progress. Open issues start with the newest 8 rows; a
+   * closed issue's archive entry carries none, so its 产物 section pulls a page
+   * through here once it is selected.
+   */
   onLoadUpdates?: (
     issueId: string,
     opts?: { limit?: number; before?: string },
@@ -818,6 +824,16 @@ export function DockDetail({
   const [closedMoreLoading, setClosedMoreLoading] = useState(false);
   const [latestExpanded, setLatestExpanded] = useState(false);
   const [extraUpdates, setExtraUpdates] = useState<DesktopIssueUpdate[]>([]);
+  /**
+   * Closed issues arrive without their progress (the archive payload stays
+   * small), but their artifacts live in the same ledger. Fetch it once per
+   * selected issue so 完成后的详情 still has a 产物 section.
+   */
+  const [closedUpdates, setClosedUpdates] = useState<{
+    issueId: string;
+    updates: DesktopIssueUpdate[];
+  } | null>(null);
+  const closedUpdatesKeyRef = useRef("");
   const [updatesExpanded, setUpdatesExpanded] = useState(false);
   const [changesExpanded, setChangesExpanded] = useState(false);
   const [updatesLoaded, setUpdatesLoaded] = useState(false);
@@ -903,6 +919,12 @@ export function DockDetail({
 
   const selectedIssue = selection.kind === "issue" ? selection.issue : undefined;
   const selectedIssueId = selectedIssue?.issueId ?? "";
+  const selectedClosed = Boolean(
+    selectedIssue &&
+      (selectedIssue.status === "completed" ||
+        selectedIssue.status === "cancelled" ||
+        selectedIssue.closedAt !== undefined),
+  );
   const selectedSingleMode = selectedIssue?.agentMode === "single";
   const selectedTaskSessionId = selectedSingleMode
     ? issueTabSessionId(selectedIssue)
@@ -1025,6 +1047,8 @@ export function DockDetail({
   useEffect(() => {
     setLatestExpanded(false);
     setExtraUpdates([]);
+    setClosedUpdates(null);
+    closedUpdatesKeyRef.current = "";
     setUpdatesExpanded(false);
     setChangesExpanded(false);
     setUpdatesLoaded(false);
@@ -1036,6 +1060,49 @@ export function DockDetail({
     setClosePreview(true);
     closeRequestRef.current += 1;
   }, [selection.kind === "issue" ? selection.issue.issueId : ""]);
+
+  // The archive payload carries no progress rows. Pull the ledger once for the
+  // selected closed issue so 产物 survives close; the same request also works
+  // if an open issue is closed while its detail stays on screen.
+  const loadClosedUpdatesRef = useRef(onLoadUpdates);
+  useEffect(() => {
+    loadClosedUpdatesRef.current = onLoadUpdates;
+  }, [onLoadUpdates]);
+  useEffect(() => {
+    if (!selectedClosed) {
+      // A reopened issue must pull a fresh page if it is closed again.
+      closedUpdatesKeyRef.current = "";
+      return;
+    }
+    if (!selectedIssueId || !visible) return;
+    const load = loadClosedUpdatesRef.current;
+    if (!load) return;
+    const key = `${selectedIssueId}:closed`;
+    if (closedUpdatesKeyRef.current === key) return;
+    // The parent recreates `onLoadUpdates` on most renders, so it is kept in a
+    // ref: putting it in the deps below would cancel an in-flight request and
+    // then skip the retry because the key is already claimed.
+    closedUpdatesKeyRef.current = key;
+    let cancelled = false;
+    void load(selectedIssueId, { limit: CLOSED_ARTIFACTS_UPDATE_LIMIT })
+      .then((page) => {
+        // A host stub or an older server may omit the array entirely.
+        if (!cancelled) {
+          setClosedUpdates({
+            issueId: selectedIssueId,
+            updates: Array.isArray(page.updates) ? page.updates : [],
+          });
+        }
+      })
+      .catch(() => {
+        // Keep the empty state; a reopen retries because the reset effect
+        // clears the key when the selected issue changes.
+        if (!cancelled) closedUpdatesKeyRef.current = "";
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedClosed, selectedIssueId, visible]);
 
   // The catch-up bar treats every update newer than this issue's watermark as
   // unread. While the detail page is on screen the user reads updates as they
@@ -1236,7 +1303,26 @@ export function DockDetail({
       : uniquePaths(recentChangedFiles);
   // 产物累计去重。updates 已按时间倒序（见 mergeUpdates），所以最新一轮的
   // 附件天然排在最前，被替代的旧截图跟在后面，不再盖住这一轮的结果。
-  const artifactFiles = uniquePaths(updates.flatMap((update) => update.files ?? []));
+  // 归档接口不带进展，已结束事项改用按需拉回的那一页。
+  const closedLedgerUpdates =
+    closed && closedUpdates?.issueId === issue.issueId
+      ? closedUpdates.updates
+      : [];
+  const artifactUpdates = closed
+    ? mergeUpdates(updates, closedLedgerUpdates)
+    : updates;
+  const artifactFiles = uniquePaths(
+    artifactUpdates.flatMap((update) => update.files ?? []),
+  );
+  const artifactChips = artifactFiles.map((filePath) => (
+    <FileChip
+      key={filePath}
+      path={filePath}
+      onOpen={(path) =>
+        onOpenArtifact?.(path, selectedIssue?.workdir, artifactFiles)
+      }
+    />
+  ));
   // 主卡已经展示最新一条；时间线只留历史增量。空回合标记没有信息量，
   // 全部从时间线隐藏，避免“回合结束”刷屏；最新的 turn 仍由主卡兜底。
   const timelineUpdates = displayUpdates.filter(
@@ -1608,19 +1694,7 @@ export function DockDetail({
                 {artifactFiles.length > 0 ? (
                   <div className="dock-detail-artifacts-inline" data-testid="dock-detail-artifacts">
                     <span className="dock-detail-artifacts-label">产物</span>
-                    {artifactFiles.map((filePath) => (
-                      <FileChip
-                        key={filePath}
-                        path={filePath}
-                        onOpen={(path) =>
-                          onOpenArtifact?.(
-                            path,
-                            selectedIssue?.workdir,
-                            artifactFiles,
-                          )
-                        }
-                      />
-                    ))}
+                    {artifactChips}
                   </div>
                 ) : null}
               </section>
@@ -1634,6 +1708,20 @@ export function DockDetail({
                   </span>
                 </div>
                 <DetailMarkdown text={issue.closeNote} />
+              </section>
+            ) : null}
+
+            {closed && !primaryUpdate && artifactFiles.length > 0 ? (
+              <section className="dock-detail-artifacts" data-testid="dock-detail-artifacts">
+                <div className="dock-detail-progress-head">
+                  <span className="dock-detail-section">产物</span>
+                  <span className="dock-detail-progress-time">
+                    {artifactFiles.length} 个文件
+                  </span>
+                </div>
+                <div className="dock-detail-artifact-chips">
+                  {artifactChips}
+                </div>
               </section>
             ) : null}
 

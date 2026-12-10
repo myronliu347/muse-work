@@ -1382,6 +1382,11 @@
   border-radius: 10px;
   background: var(--surface-subtle);
 }
+.dock-detail-artifact-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 /* Light: the content is near-white, so a gray-3 fill turns every section into
    a flat gray slab. Step the fill up to the panel card and let the border carry
    the edge; the progress card below keeps its accent tint. */
