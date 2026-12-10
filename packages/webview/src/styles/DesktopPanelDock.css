@@ -573,6 +573,12 @@
   min-width: 0;
 }
 
+/* 第一块内容不要叠 margin-top：滚动区已经有 20px 上内边距，再加一截
+   会跟工具栏之间空出 34px。 */
+.dock-detail-content > :first-child {
+  margin-top: 0;
+}
+
 /* Empty detail still shows the issue rail; center the placeholder in the
    remaining content column. */
 .dock-detail-scroll--empty {
@@ -695,9 +701,10 @@
   justify-content: space-between;
   margin: 0;
   /* Match the detail content's top inset so the header starts on the same
-     line as the first sheet/card. 右侧留 12px：跟分组计数、行里的优先级胶囊
-     落在同一条右边界上（已完成那行另有 chevron，单独一套）。 */
-  padding: 20px 12px 6px 12px;
+     line as the first sheet/card. 右侧用 --space-3：跟分组计数、行里的优先级
+     胶囊落在同一条右边界上（已完成那行另有 chevron，单独一套），
+     改缩放的档位时也一起走。 */
+  padding: 20px var(--space-3) 6px var(--space-3);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -724,7 +731,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 9px 12px;
+  padding: 9px var(--space-3);
   border: 0;
   background: transparent;
   color: var(--text-secondary);
@@ -760,7 +767,7 @@
      title and the preview line. */
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 8px var(--space-3);
   border: 0;
   background: transparent;
   color: inherit;
@@ -792,7 +799,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 12px 3px;
+  padding: 9px var(--space-3) 3px;
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
@@ -1297,13 +1304,50 @@
   word-break: break-word;
 }
 
+.dock-detail-workdir-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .dock-detail-workdir {
   display: inline-block;
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+
+/* tooltip 里给完整路径：不换行就会带省略号，长路径等于看不到。 */
+.dock-detail-workdir-tip {
+  display: block;
+  overflow-wrap: anywhere;
+  font-variant-numeric: normal;
+}
+
+.dock-detail-workdir-copy {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dock-detail-workdir-copy:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .dock-detail-section {

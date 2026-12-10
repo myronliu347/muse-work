@@ -808,6 +808,7 @@ export function DockDetail({
   const [open, setOpen] = useState(true);
   const [peek, setPeek] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [workdirCopied, setWorkdirCopied] = useState(false);
   const [loadedIssue, setLoadedIssue] = useState<ClosedIssueDetail | null>(null);
   const [closedLoading, setClosedLoading] = useState(false);
   const [extraClosedIssues, setExtraClosedIssues] = useState<DockDetailIssue[]>([]);
@@ -1402,6 +1403,28 @@ export function DockDetail({
     }
   };
 
+  const copyWorkdir = async (path: string): Promise<void> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(path);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = path;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.left = "-9999px";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+      }
+      setWorkdirCopied(true);
+      window.setTimeout(() => setWorkdirCopied(false), 1200);
+    } catch {
+      // 复制失败就不给反馈，和文件标签的「复制路径」一致。
+    }
+  };
+
   const loadAllUpdates = async (): Promise<void> => {
     if (updatesExpanded) {
       setUpdatesExpanded(false);
@@ -1755,9 +1778,29 @@ export function DockDetail({
                 <dt>工作目录</dt>
                 <dd>
                   {workdir ? (
-                    <Tooltip text={workdir} position="bottom">
-                      <span className="dock-detail-workdir">{workdirLabel(workdir)}</span>
-                    </Tooltip>
+                    <span className="dock-detail-workdir-row">
+                      <Tooltip
+                        text={workdir}
+                        position="bottom"
+                        content={<span className="dock-detail-workdir-tip">{workdir}</span>}
+                      >
+                        <span className="dock-detail-workdir">{workdirLabel(workdir)}</span>
+                      </Tooltip>
+                      <Tooltip text={workdirCopied ? "已复制" : "复制路径"} position="bottom">
+                        <button
+                          type="button"
+                          className="dock-detail-workdir-copy"
+                          aria-label="复制路径"
+                          data-testid="dock-detail-workdir-copy"
+                          onClick={() => void copyWorkdir(workdir)}
+                        >
+                          <i
+                            className={`codicon ${workdirCopied ? "codicon-check" : "codicon-copy"}`}
+                            aria-hidden
+                          />
+                        </button>
+                      </Tooltip>
+                    </span>
                   ) : (
                     "—"
                   )}

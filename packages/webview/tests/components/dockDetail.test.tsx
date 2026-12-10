@@ -460,6 +460,31 @@ describe("dock detail tab", () => {
     expect(screen.getByTestId("dock-detail-rail")).toHaveAttribute("data-mode", "peek");
   });
 
+  it("工作目录可以复制完整路径", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const group = {
+      ...issue({ issueId: "wd-1", title: "有目录的事", priority: "p2" }),
+      sessions: [],
+      workdir: "/repo/demo",
+    };
+
+    render(
+      <DockDetail
+        selection={{ kind: "issue", issue: group }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByTestId("dock-detail-workdir-copy"));
+    expect(writeText).toHaveBeenCalledWith("/repo/demo");
+  });
+
   it("待办事项不给完成 / 取消，只给删除", async () => {
     const user = userEvent.setup();
     const onDeleteIssue = vi.fn();
