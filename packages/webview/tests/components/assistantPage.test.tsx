@@ -285,8 +285,8 @@ describe("AssistantPage", () => {
     await screen.findAllByTestId("assistant-event");
     // 事件是记录：不套气泡，只有最后那条真正的消息是气泡。
     expect(document.querySelectorAll(".assistant-bubble-assistant")).toHaveLength(1);
-    // 卡片：状态词在 kicker 上，标题只留《标题》，图标复用事项类型图标。
-    expect(screen.getAllByText("《修登录》")).toHaveLength(2);
+    // 卡片：状态词在 kicker 上，标题只留「标题」，图标复用事项类型图标。
+    expect(screen.getAllByText("「修登录」")).toHaveLength(2);
     expect(screen.getByText("创建事项")).toBeTruthy();
     expect(screen.getByText("完成事项")).toBeTruthy();
     expect(screen.getAllByTestId("issue-type-work").length).toBeGreaterThan(0);
@@ -309,6 +309,8 @@ describe("AssistantPage", () => {
     expect(actions).toEqual(["看事项", "看总结"]);
     fireEvent.click(screen.getByText("看事项"));
     expect(onSelectIssue).toHaveBeenCalledWith("i1");
+    // 事件卡带时间，右侧不再空着。
+    expect(document.querySelectorAll(".assistant-event-time")).toHaveLength(3);
   });
 
   it("renders jsonl roles and sends a user line", async () => {

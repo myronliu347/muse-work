@@ -550,9 +550,8 @@
 }
 
 /* 事件卡：开单、关单、自动化。记录不是说话，所以不套气泡。
-   一行读完是常态：图标 + 状态 + 标题，动作是文字链，不用大按钮。 */
-/* 事件卡：开单、关单、自动化。记录不是说话，所以不套气泡。
-   左图标、右 text button 垂直居中；中间两行：动作 + 标题。 */
+   左图标、中间状态 + 标题、右侧时间 + 文字链；空白留给时间，
+   不再让「看总结」孤零零飘在右边。只有文字链是热区。 */
 .assistant-event {
   display: flex;
   align-items: center;
@@ -571,6 +570,17 @@
   width: 14px;
   height: 16px;
   color: var(--text-secondary);
+}
+/* 事项类型图标自己写死了 text-secondary，这里交回给外层，状态色才落得下去。 */
+.assistant-event-icon .issue-type-icon {
+  color: inherit;
+}
+/* 状态不能只靠 11.5px 的 kicker 一个字色，图标跟着状态一起走。 */
+.assistant-event--done .assistant-event-icon {
+  color: var(--status-success-text);
+}
+.assistant-event--cancel .assistant-event-icon {
+  color: var(--status-danger-text);
 }
 .assistant-event-body {
   flex: 1;
@@ -606,6 +616,14 @@
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
+}
+/* 右侧时间：等宽数字，别让时间戳抖。 */
+.assistant-event-time {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 /* 尾部是 text button：有内边距和 hover 底色，不是链接。 */
 .assistant-event-action {

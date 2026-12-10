@@ -114,14 +114,19 @@ type AssistantDisplayRow =
 
 const CHAT_TIME_WINDOW_MS = 5 * 60 * 1000;
 
-function chatTimeLabel(at: number, first: boolean): string {
+function clockLabel(at: number): string {
   const date = new Date(at);
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+function chatTimeLabel(at: number, first: boolean): string {
+  const date = new Date(at);
   const now = new Date();
   const sameDay = date.toDateString() === now.toDateString();
-  if (sameDay) return first ? `今天 ${hh}:${mm}` : `${hh}:${mm}`;
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`;
+  if (sameDay) return first ? `今天 ${clockLabel(at)}` : clockLabel(at);
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${clockLabel(at)}`;
 }
 
 function asChatEvent(raw: unknown): AssistantChatEvent | undefined {
@@ -869,9 +874,11 @@ function AssistantTurnReceipt({
 /** 事件行：开单、关单、自动化跑完走卡片；回合结束走中间的系统行。 */
 function AssistantEventRow({
   event,
+  at,
   onSelectIssue,
 }: {
   event: AssistantChatEvent;
+  at: number;
   onSelectIssue?: (issueId: string) => void;
 }): React.ReactElement {
   if (event.kind === "issue-turn") {
@@ -917,7 +924,7 @@ function AssistantEventRow({
                 ? "停下了"
                 : "跳过了"
         }`
-      : `《${event.title}》`;
+      : `「${event.title}」`;
   // 完成事项只做索引，结论在「看总结」里，不再截一段放卡片上。
   const note =
     event.kind === "automation"
@@ -927,13 +934,11 @@ function AssistantEventRow({
         : undefined;
   const action = event.kind === "issue-created" ? "看事项" : event.kind === "issue-closed" ? "看总结" : null;
   const mod = event.kind === "automation" ? "automation" : completed ? "done" : cancelled ? "cancel" : "created";
+  const className = `assistant-event assistant-event--${mod}`;
+  const plainTitle = event.kind === "automation" ? event.name : event.title;
 
   return (
-    <div
-      className={`assistant-event assistant-event--${mod}`}
-      data-testid="assistant-event"
-      data-kind={event.kind}
-    >
+    <div className={className} data-testid="assistant-event" data-kind={event.kind}>
       <span className="assistant-event-icon">
         {event.kind === "automation" ? (
           <i className="codicon codicon-clock" aria-hidden />
@@ -943,9 +948,18 @@ function AssistantEventRow({
       </span>
       <div className="assistant-event-body">
         <div className="assistant-event-kicker">{kicker}</div>
-        <div className="assistant-event-title">{title}</div>
+        {/* 卡上只留标题；长标题截断后靠 title 看全名。 */}
+        <div className="assistant-event-title" title={plainTitle}>
+          {title}
+        </div>
         {note ? <div className="assistant-event-note">{note}</div> : null}
       </div>
+      {/* 时间补右侧空白：事件卡以前是时间线上唯一不带时间的一行。 */}
+      {at > 0 ? (
+        <time className="assistant-event-time" dateTime={new Date(at).toISOString()}>
+          {clockLabel(at)}
+        </time>
+      ) : null}
       {action && onSelectIssue && event.kind !== "automation" ? (
         <button
           type="button"
@@ -1729,7 +1743,11 @@ export const AssistantPage: React.FC<{
                     onPreviewImage={previewImage}
                   />
                 ) : row.line.event ? (
-                  <AssistantEventRow event={row.line.event} onSelectIssue={onSelectIssue} />
+                  <AssistantEventRow
+                    event={row.line.event}
+                    at={row.line.at}
+                    onSelectIssue={onSelectIssue}
+                  />
                 ) : (
                   renderAssistantLine(row.line)
                 )}
