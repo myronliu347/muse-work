@@ -568,13 +568,20 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   color: var(--text-secondary);
 }
-/* 事项类型图标自己写死了 text-secondary，这里交回给外层，状态色才落得下去。 */
-.assistant-event-icon .issue-type-icon {
+/* 事项类型图标自己写死了 text-secondary 和 12px 的尺寸，这里交回给外层：
+   颜色跟着状态走，尺寸放大到 16px，跟两行文字（11.5 / 13px）配起来才不显小。 */
+.assistant-event-icon .issue-type-icon,
+.assistant-event-icon .issue-type-icon svg {
   color: inherit;
+  width: 16px;
+  height: 16px;
+}
+.assistant-event-icon .codicon {
+  font-size: 16px;
 }
 /* 状态不能只靠 11.5px 的 kicker 一个字色，图标跟着状态一起走。 */
 .assistant-event--done .assistant-event-icon {

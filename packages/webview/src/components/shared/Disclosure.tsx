@@ -29,9 +29,12 @@ export function Disclosure({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="disclosure-chevron" aria-hidden="true">
-          {open ? "▾" : "▸"}
-        </span>
+        {/* 用 codicon，跟侧栏、面板其它折叠箭头同一套；文字三角在不同字体下
+            大小和基线都不一样。 */}
+        <i
+          className={`codicon codicon-chevron-${open ? "down" : "right"} disclosure-chevron`}
+          aria-hidden="true"
+        />
         <span className="disclosure-title">{title}</span>
         {preview ? <span className="disclosure-preview">{preview}</span> : null}
       </button>

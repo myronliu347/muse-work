@@ -1027,7 +1027,7 @@
 }
 .dock-detail-description .disclosure-trigger {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   width: 100%;
   min-width: 0;
@@ -1045,6 +1045,8 @@
 .dock-detail-description .disclosure-chevron {
   flex: 0 0 auto;
   color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1;
 }
 .dock-detail-description .disclosure-title {
   flex: 0 0 auto;
