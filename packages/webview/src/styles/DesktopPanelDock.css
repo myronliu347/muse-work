@@ -812,16 +812,25 @@
 .dock-detail-rail-actions {
   position: absolute;
   right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
+  /* 铺满整行高度：只盖中间一条的话，标题和优先级胶囊会从上下露出来。 */
+  top: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-left: 12px;
+  padding-left: 10px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.1s ease;
+  /* 左侧那截渐变要和行自身的底色一致，否则按钮背后会多出一块灰底。
+     默认跟 hover 底色（surface-subtle）走，当前事项那行是 accent-soft。 */
   background: linear-gradient(to right, transparent, var(--surface-subtle) 12px);
+}
+
+.dock-detail-rail-item--todo
+  .dock-detail-rail-row[aria-current="true"]
+  + .dock-detail-rail-actions {
+  background: linear-gradient(to right, transparent, var(--accent-soft) 12px);
 }
 
 .dock-detail-rail-item--todo:hover .dock-detail-rail-actions,
@@ -830,21 +839,32 @@
   pointer-events: auto;
 }
 
+/* 动作盖上来时，行尾那个优先级胶囊让位，免得透出半块圆角。 */
+.dock-detail-rail-item--todo:hover .bot-list-priority,
+.dock-detail-rail-item--todo:focus-within .bot-list-priority {
+  visibility: hidden;
+}
+
+/* 按钮本身不铺底：底下那层已经和行同色，再套一层灰就又出现色块。
+   图标按钮，文字提示走 Tooltip。 */
 .dock-detail-rail-action {
-  height: 22px;
-  padding: 0 7px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
-  background: var(--surface-muted);
+  background: transparent;
   color: var(--text-secondary);
-  font: inherit;
-  font-size: 10.5px;
+  font-size: 14px;
   line-height: 1;
   cursor: pointer;
 }
 
 .dock-detail-rail-action:hover {
-  background: var(--surface-active);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 

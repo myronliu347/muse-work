@@ -479,30 +479,36 @@ function RailRow({
       {openPlanning || editIssue ? (
         <span className="dock-detail-rail-actions">
           {openPlanning ? (
-            <button
-              type="button"
-              className="dock-detail-rail-action"
-              data-testid={`dock-detail-rail-open-${issue.issueId}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                openPlanning(issue.issueId);
-              }}
-            >
-              打开会话
-            </button>
+            <Tooltip text="打开会话" position="bottom" wrap={false}>
+              <button
+                type="button"
+                className="dock-detail-rail-action"
+                aria-label="打开会话"
+                data-testid={`dock-detail-rail-open-${issue.issueId}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openPlanning(issue.issueId);
+                }}
+              >
+                <i className="codicon codicon-comment" aria-hidden />
+              </button>
+            </Tooltip>
           ) : null}
           {editIssue ? (
-            <button
-              type="button"
-              className="dock-detail-rail-action"
-              data-testid={`dock-detail-rail-edit-${issue.issueId}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                editIssue(issue.issueId);
-              }}
-            >
-              编辑
-            </button>
+            <Tooltip text="编辑" position="bottom" wrap={false}>
+              <button
+                type="button"
+                className="dock-detail-rail-action"
+                aria-label="编辑"
+                data-testid={`dock-detail-rail-edit-${issue.issueId}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  editIssue(issue.issueId);
+                }}
+              >
+                <i className="codicon codicon-edit" aria-hidden />
+              </button>
+            </Tooltip>
           ) : null}
         </span>
       ) : null}
