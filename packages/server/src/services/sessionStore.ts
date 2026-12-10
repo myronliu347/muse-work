@@ -17,6 +17,12 @@ export interface Session {
    * new writes only persist `museSessionId`.
    */
   museSessionId?: string;
+  /**
+   * Transcript ids this session used before a `clear` rotated it (oldest
+   * first). The live id is `museSessionId`; older segments stay on disk and
+   * are still this session's history, so memory dream reads them too.
+   */
+  museSessionIds?: string[];
   title: string;
   workdir: string;
   permissionMode: MusePermissionMode;
@@ -330,6 +336,15 @@ export function createSessionStore(
       const session = sessions.get(id);
       if (!session) {
         return undefined;
+      }
+      // A clear() rotates the transcript and only the new id reaches us. Keep
+      // the old one on the session, or its segment would look like a deleted
+      // chat to memory dream once the link is gone.
+      if (session.museSessionId && session.museSessionId !== museSessionId) {
+        const history = session.museSessionIds ?? [];
+        if (!history.includes(session.museSessionId)) {
+          session.museSessionIds = [...history, session.museSessionId].slice(-200);
+        }
       }
       session.museSessionId = museSessionId;
       persist();

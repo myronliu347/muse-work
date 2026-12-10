@@ -111,6 +111,8 @@ export function hasNewAssistantTranscript(
   home: string,
   workdir: string,
   since: number,
+  /** When set, only these transcript file names count. */
+  include?: ReadonlySet<string>,
 ): boolean {
   const dir = path.join(
     getMuseHomeDir(home),
@@ -125,6 +127,7 @@ export function hasNewAssistantTranscript(
   }
   return entries.some((entry) => {
     if (!entry.endsWith(".jsonl")) return false;
+    if (include && !include.has(entry)) return false;
     try {
       return fs.statSync(path.join(dir, entry)).mtimeMs > since;
     } catch {
@@ -164,6 +167,8 @@ export function evaluateDreamGate(options: {
   now: number;
   /** Weekly sweep: run even when nothing changed. */
   force?: boolean;
+  /** When set, only these transcript file names count as assistant activity. */
+  assistantTranscripts?: ReadonlySet<string>;
 }): DreamGateDecision {
   const since = dreamCutoff(options.target, options.now);
   const changedFiles = listChangedMemoryFiles(options.memoryDir, since);
@@ -172,13 +177,19 @@ export function evaluateDreamGate(options: {
     : 0;
   const assistantActivity =
     options.target.kind === "assistant" &&
-    hasNewAssistantTranscript(options.home, options.target.workdir, since);
+    hasNewAssistantTranscript(
+      options.home,
+      options.target.workdir,
+      since,
+      options.assistantTranscripts,
+    );
   const pendingTranscripts =
     options.target.kind === "assistant"
       ? countPendingTranscripts({
           home: options.home,
           workdir: options.target.workdir,
           cursors: loadSkillCursors(cursorsPath(options.home)),
+          include: options.assistantTranscripts,
         })
       : 0;
 

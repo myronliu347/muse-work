@@ -566,6 +566,8 @@ export function listPendingTranscripts(input: {
   cursors: SkillCursors;
   /** Files above this size without a digest cursor are legacy tail-reads. */
   legacyBytes?: number;
+  /** When set, only these transcript file names take part. */
+  include?: ReadonlySet<string>;
 }): Array<{ file: string; mtimeMs: number }> {
   const legacyBytes = input.legacyBytes ?? LEGACY_TAIL_BYTES;
   const dir = transcriptDirForWorkdir(input.home, input.workdir);
@@ -578,6 +580,7 @@ export function listPendingTranscripts(input: {
   const pending: Array<{ file: string; mtimeMs: number }> = [];
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
+    if (input.include && !input.include.has(entry.name)) continue;
     const file = path.join(dir, entry.name);
     try {
       const stat = fs.statSync(file);
@@ -617,6 +620,8 @@ export function countPendingTranscripts(input: {
   workdir: string;
   cursors: SkillCursors;
   legacyBytes?: number;
+  /** When set, only these transcript file names take part. */
+  include?: ReadonlySet<string>;
 }): number {
   return listPendingTranscripts(input).length;
 }
@@ -649,6 +654,8 @@ export function exportIncrementalSkillTranscripts(input: {
   batch?: number;
   /** Tail-read threshold for cursors written before digests existed. */
   legacyBytes?: number;
+  /** When set, only these transcript file names take part. */
+  include?: ReadonlySet<string>;
   /**
    * Apply the `since` cutoff to a file's first read. Off means a file no
    * cursor has seen yet is read in full (bounded by `maxBytes`), which is what

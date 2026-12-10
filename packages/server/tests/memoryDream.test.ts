@@ -282,6 +282,54 @@ describe("memoryDreamGate", () => {
     expect(result.assistantActivity).toBe(true);
   });
 
+  it("only counts the assistant's own transcripts", () => {
+    const home = tempHome();
+    const store = createMemoryDreamStore({ home });
+    const workdir = "/assistant-transcripts-only";
+    const target = store.ensureAssistantTarget(workdir);
+    const dir = makeMemoryDir([{ name: "a.md" }]);
+    const now = Date.now();
+    const transcriptDir = path.join(
+      home,
+      ".muse-work",
+      "projects",
+      pathEncoder.encodeSync(workdir),
+    );
+    fs.mkdirSync(transcriptDir, { recursive: true });
+    for (const name of ["assistant.jsonl", "auto.jsonl"]) {
+      fs.writeFileSync(
+        path.join(transcriptDir, name),
+        JSON.stringify({ type: "metadata", workdir }) + "\n",
+        "utf-8",
+      );
+    }
+
+    const base = {
+      home,
+      target: { ...target, lastRunAt: now - 60_000, withIssueProgress: false },
+      memoryDir: dir,
+      now,
+    };
+    // Both files are fresh, so the gate fires before the allowlist exists.
+    expect(evaluateDreamGate(base).assistantActivity).toBe(true);
+
+    const onlyAssistant = evaluateDreamGate({
+      ...base,
+      assistantTranscripts: new Set(["assistant.jsonl"]),
+    });
+    expect(onlyAssistant.assistantActivity).toBe(true);
+    expect(onlyAssistant.pendingTranscripts).toBe(1);
+
+    // A fresh automation (or user) transcript alone is not assistant activity.
+    const automationOnly = evaluateDreamGate({
+      ...base,
+      assistantTranscripts: new Set(["some-other.jsonl"]),
+    });
+    expect(automationOnly.assistantActivity).toBe(false);
+    expect(automationOnly.pendingTranscripts).toBe(0);
+    expect(automationOnly.shouldRun).toBe(false);
+  });
+
   it("runs on memory change, on issue progress for the assistant, and skips otherwise", () => {
     const home = tempHome();
     const store = createMemoryDreamStore({ home });
@@ -521,6 +569,10 @@ describe("memoryDreamSchedule", () => {
 describe("memoryDreamEngine", () => {
   function setup(options?: {
     transcripts?: number;
+    /** Hidden automation transcripts (origin=automation) written next to them. */
+    automationTranscripts?: number;
+    /** An ordinary user chat in the same workdir (origin=user). */
+    userTranscript?: boolean;
     since?: number;
     /** Settle this many analyzer turns as failed before letting them pass. */
     failAnalyzers?: number;
@@ -553,27 +605,32 @@ describe("memoryDreamEngine", () => {
       pathEncoder.encodeSync(workdir),
     );
     fs.mkdirSync(transcriptDir, { recursive: true });
+    const transcriptBody = [
+      JSON.stringify({ type: "metadata", workdir }),
+      JSON.stringify({
+        timestamp: new Date(now - 30 * 60 * 1000).toISOString(),
+        role: "user",
+        blocks: [{ type: "text", content: "hello" }],
+      }),
+      JSON.stringify({
+        timestamp: new Date(now - 30 * 60 * 1000).toISOString(),
+        role: "assistant",
+        blocks: [{ type: "text", content: "world" }],
+      }),
+      "",
+    ].join("\n");
+    const writeTranscript = (name: string) =>
+      fs.writeFileSync(path.join(transcriptDir, name), transcriptBody, "utf-8");
     const count = options?.transcripts ?? 1;
-    for (let index = 0; index < count; index += 1) {
-      fs.writeFileSync(
-        path.join(transcriptDir, `s${index}.jsonl`),
-        [
-          JSON.stringify({ type: "metadata", workdir }),
-          JSON.stringify({
-            timestamp: new Date(now - 30 * 60 * 1000).toISOString(),
-            role: "user",
-            blocks: [{ type: "text", content: "hello" }],
-          }),
-          JSON.stringify({
-            timestamp: new Date(now - 30 * 60 * 1000).toISOString(),
-            role: "assistant",
-            blocks: [{ type: "text", content: "world" }],
-          }),
-          "",
-        ].join("\n"),
-        "utf-8",
-      );
+    const transcriptIds = Array.from({ length: count }, (_, index) => `s${index}`);
+    for (const id of transcriptIds) {
+      writeTranscript(`${id}.jsonl`);
     }
+    const automationCount = options?.automationTranscripts ?? 0;
+    for (let index = 0; index < automationCount; index += 1) {
+      writeTranscript(`auto${index}.jsonl`);
+    }
+    if (options?.userTranscript) writeTranscript("manual.jsonl");
 
     const order: string[] = [];
     const created: Array<{
@@ -594,7 +651,24 @@ describe("memoryDreamEngine", () => {
         return session;
       },
       list() {
-        return [{ id: "assistant", origin: "assistant", workdir }];
+        return [
+          {
+            id: "assistant",
+            origin: "assistant",
+            workdir,
+            museSessionId: transcriptIds[0],
+            museSessionIds: transcriptIds.slice(1),
+          },
+          ...(options?.userTranscript
+            ? [{ id: "manual-session", museSessionId: "manual", origin: "user" as const, workdir }]
+            : []),
+          ...Array.from({ length: automationCount }, (_, index) => ({
+            id: `auto-session-${index}`,
+            museSessionId: `auto${index}`,
+            origin: "automation" as const,
+            workdir,
+          })),
+        ];
       },
     } as unknown as SessionStore;
 
@@ -700,6 +774,34 @@ describe("memoryDreamEngine", () => {
     });
     expect(second.transcripts).toBe(0);
     expect(second.pending).toBe(0);
+  });
+
+  it("only reads the assistant's own transcripts", async () => {
+    const ctx = setup({
+      transcripts: 2,
+      automationTranscripts: 3,
+      userTranscript: true,
+    });
+    const result = await ctx.engine.run({
+      target: ctx.target,
+      runId: "run-only-assistant",
+      since: ctx.since,
+    });
+    expect(result.transcripts).toBe(2);
+    expect(result.pending).toBe(0);
+    expect(
+      ctx.created.filter((session) => !session.title?.includes("汇总")),
+    ).toHaveLength(2);
+    // Automation and ordinary user chats stay on disk untouched: no cursor.
+    const cursors = JSON.parse(
+      fs.readFileSync(cursorsPath(ctx.home), "utf-8"),
+    ) as { transcripts: Record<string, unknown> };
+    expect(Object.keys(cursors.transcripts)).toHaveLength(2);
+    expect(
+      Object.keys(cursors.transcripts).every((file) =>
+        path.basename(file).startsWith("s"),
+      ),
+    ).toBe(true);
   });
 
   it("extracts skills once per batch across a drain", async () => {

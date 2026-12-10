@@ -8,6 +8,8 @@ import {
 } from "./memoryDreams.js";
 import { dreamCutoff, evaluateDreamGate } from "./memoryDreamGate.js";
 import { planDreams } from "./memoryDreamSchedule.js";
+import { assistantTranscriptNames } from "./assistantTranscripts.js";
+import type { SessionStore } from "./sessionStore.js";
 import type { DreamEngine } from "./memoryDreamEngine.js";
 import { adoptDreamRun } from "./memoryDreamAdopt.js";
 import { defaultDreamBackupRoot } from "./memoryDreams.js";
@@ -58,6 +60,8 @@ export function createMemoryDreamScheduler(options: {
   runner?: SessionRunner;
   /** Assistant session id, for live rule reload after auto-adoption. */
   resolveAssistantSessionId?: () => string | undefined;
+  /** Session store, so hidden automation transcripts can be left out. */
+  sessions?: SessionStore;
   now?: () => Date;
   hour?: number;
   maxRuns?: number;
@@ -266,12 +270,16 @@ export function createMemoryDreamScheduler(options: {
         .filter((target) => target.enabled && dueForAttempt(target, at));
       if (targets.length === 0) return;
 
+      const assistantTranscripts = options.sessions
+        ? assistantTranscriptNames(options.sessions.list())
+        : undefined;
       const plan = planDreams({
         home: options.home,
         targets,
         now: at,
         memoryDirFor: (target) => options.memoryDirFor(target.workdir),
         maxRuns: options.maxRuns,
+        assistantTranscripts,
       });
 
       for (const item of plan.skipped) {
@@ -304,11 +312,15 @@ export function createMemoryDreamScheduler(options: {
     const target = options.store.getTarget(targetId);
     if (!target) return undefined;
     const at = now().getTime();
+    const assistantTranscripts = options.sessions
+      ? assistantTranscriptNames(options.sessions.list())
+      : undefined;
     const decision = evaluateDreamGate({
       home: options.home,
       target,
       memoryDir: options.memoryDirFor(target.workdir),
       now: at,
+      assistantTranscripts,
     });
     if (!decision.shouldRun) {
       // Manual runs still respect the same "something changed" gate as the

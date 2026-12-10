@@ -65,6 +65,7 @@ import { enqueueIssuePermission, enqueueIssueSessionTurn } from "./assistant/obs
 import { lastAssistantText } from "./issueDispatch.js";
 import { resolveAutoMemoryDirectory } from "@muse-work/agent";
 import { createMemoryDreamStore } from "./memoryDreams.js";
+import { backfillAssistantTranscripts } from "./assistantTranscripts.js";
 import { createMemoryDreamEngine } from "./memoryDreamEngine.js";
 import { createMemoryDreamScheduler } from "./memoryDreamScheduler.js";
 import {
@@ -211,6 +212,9 @@ export function createAppContext(
     },
     getAssistantTools: () => assistantTools ?? [],
   });
+  // Rotated assistant segments lose their session link; adopt them once so the
+  // dream allowlist (session records only) still sees the assistant's old days.
+  backfillAssistantTranscripts({ home, store: sessions.store });
   const assistantLog = createAssistantMessageLog({ home });
   const appendChatEvent = (event: AssistantChatEvent) => {
     const line = assistantLog.appendEvent(event);
@@ -355,6 +359,7 @@ export function createAppContext(
     memoryDirFor: (workdir) => resolveAutoMemoryDirectory(workdir),
     draftRoot: path.join(getMuseHomeDir(home), "dreams", "drafts"),
     runner: sessions.runner,
+    sessions: sessions.store,
     resolveAssistantSessionId: () =>
       sessions.store.list().find((session) => session.origin === "assistant")?.id,
     now: options?.now,

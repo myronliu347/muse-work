@@ -169,4 +169,27 @@ describe("sessionStore persistence", () => {
     expect(rewritten.sessions[0]?.museSessionId).toBe("legacy-sdk-id");
     expect(rewritten.sessions[0]?.waveSessionId).toBeUndefined();
   });
+
+  it("remembers transcript ids rotated out by a clear", () => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-sess-"));
+    const store = createSessionStore({ home });
+    const s = store.create({
+      workdir: "/tmp/assistant",
+      model: "deepseek-v4-flash",
+      origin: "assistant",
+    });
+    store.setMuseSessionId(s.id, "t1");
+    expect(store.get(s.id)?.museSessionIds).toBeUndefined();
+    // The next turn after a clear() reports a fresh id: keep the old one.
+    store.setMuseSessionId(s.id, "t2");
+    store.setMuseSessionId(s.id, "t2"); // same turn again: no duplicate
+    store.setMuseSessionId(s.id, "t3");
+
+    const session = store.get(s.id);
+    expect(session?.museSessionId).toBe("t3");
+    expect(session?.museSessionIds).toEqual(["t1", "t2"]);
+
+    const reloaded = createSessionStore({ home });
+    expect(reloaded.get(s.id)?.museSessionIds).toEqual(["t1", "t2"]);
+  });
 });

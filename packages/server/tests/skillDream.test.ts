@@ -445,6 +445,38 @@ describe("skillDream digests", () => {
     ).toHaveLength(0);
   });
 
+  it("only reads the transcripts an allowlist names", () => {
+    const home = tempDir("muse-include-home-");
+    const workdir = tempDir("muse-include-work-");
+    const dir = transcriptDirForWorkdir(home, workdir);
+    writeTranscript(dir, "assistant.jsonl", [
+      JSON.stringify({ role: "user", content: "hello" }),
+    ]);
+    writeTranscript(dir, "manual.jsonl", [
+      JSON.stringify({ role: "user", content: "other chat" }),
+    ]);
+    const cursors = { version: 1 as const, transcripts: {} };
+    const include = new Set(["assistant.jsonl"]);
+    expect(listPendingTranscripts({ home, workdir, cursors })).toHaveLength(2);
+    expect(
+      listPendingTranscripts({ home, workdir, cursors, include }),
+    ).toHaveLength(1);
+
+    const exported = exportIncrementalSkillTranscripts({
+      home,
+      workdir,
+      since: 0,
+      outDir: tempDir("muse-include-out-"),
+      cursors,
+      include,
+    });
+    expect(exported.files.map((file) => path.basename(file.source))).toEqual([
+      "assistant.jsonl",
+    ]);
+    // The skipped file gets no cursor either; it is simply not part of learning.
+    expect(Object.keys(exported.cursors.transcripts)).toHaveLength(1);
+  });
+
   it("reads an oversized transcript in chunks without losing any text", () => {
     const home = tempDir("muse-digest-home-");
     const workdir = tempDir("muse-digest-work-");

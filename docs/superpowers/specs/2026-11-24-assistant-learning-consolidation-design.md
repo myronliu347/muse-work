@@ -37,6 +37,12 @@ Phase 3 已落地：
 - 分析失败的会话保持待整理并在同一轮重试，连续 3 次失败才跳过并写进报告。
 - 超过 4 MB 的会话不再只读尾部：先压成"只含对话正文与工具调用"的 digest（去掉 reasoning、usage、compact 快照），再按 4 MB 分段推进游标，直到读完。133 MB 的主会话约 36 MB digest、9 段；旧游标里"已读但没 digest"的大文件会被重新打开。
 
+2026-12-10 修正：
+
+- 记忆整理只处理助手自己的 transcript。判定不看目录里有什么，而是看会话记录：`origin=assistant` 会话的当前与历史 transcript（`museSessionId` + `museSessionIds`）。定时自动化运行（`origin=automation`）、同一 workdir 下的普通用户会话、已删除会话都不再进来；文件留在磁盘上，不写游标、不导出、不分析。
+- 收工交接会 `clear` 并轮换 transcript，旧段失去会话链接：`setMuseSessionId` 把旧 id 记进 `museSessionIds`；启动时 `backfillAssistantTranscripts` 把历史上以「【收工交接】」开头的旧段补进来（只读文件头，幂等）。否则旧段会被当成“没关联的聊天”永久跳过。
+- 所以「分析会话 x/y」的 y 现在是“助手自己的 transcript 份数”（约等于每天换段后一段 + 当前会话），不再是目录里所有 JSONL。
+
 未做（Phase 3）：
 
 - episode 采集（当前 recurrence 主要靠 observations + 本次 transcript）；

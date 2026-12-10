@@ -41,6 +41,8 @@ export function planDreams(options: {
   now: number;
   memoryDirFor: (target: MemoryDreamTarget) => string;
   maxRuns?: number;
+  /** When set, only these transcript file names count as assistant activity. */
+  assistantTranscripts?: ReadonlySet<string>;
 }): DreamPlan {
   const maxRuns = options.maxRuns ?? DEFAULT_MAX_RUNS_PER_NIGHT;
   const run: DreamPlanItem[] = [];
@@ -60,6 +62,7 @@ export function planDreams(options: {
       memoryDir,
       now: options.now,
       force: forcedWeekly,
+      assistantTranscripts: options.assistantTranscripts,
     });
     const item: DreamPlanItem = { target, memoryDir, decision, forcedWeekly };
 

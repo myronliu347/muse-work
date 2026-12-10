@@ -13,6 +13,7 @@ import {
 import { defaultDreamBackupRoot } from "../services/memoryDreams.js";
 import { lintMemoryDir } from "../services/memoryDreamLint.js";
 import { evaluateDreamGate } from "../services/memoryDreamGate.js";
+import { assistantTranscriptNames } from "../services/assistantTranscripts.js";
 import {
   adoptSkillDraft,
   readAssistantSkills,
@@ -139,6 +140,7 @@ memoryDreamRoutes.post("/memory-dream/targets/:id/run", (c) => {
     target,
     memoryDir: resolveAutoMemoryDirectory(target.workdir),
     now: Date.now(),
+    assistantTranscripts: assistantTranscriptNames(ctx.store.list()),
   });
   if (!decision.shouldRun) {
     return c.json({

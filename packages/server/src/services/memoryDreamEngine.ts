@@ -58,6 +58,7 @@ import {
   type SkillCursors,
   type SkillDraft,
 } from "./skillDream.js";
+import { assistantTranscriptNames } from "./assistantTranscripts.js";
 
 /**
  * The dream engine: one analyzer per transcript (serial), then one organizer.
@@ -640,6 +641,11 @@ export function createMemoryDreamEngine(options: {
       const transcriptsDir = path.join(draftDir, "transcripts");
       fs.mkdirSync(transcriptsDir, { recursive: true });
 
+      // Only the assistant's own transcripts take part. Automation runs, user
+      // chats in the same workdir and deleted sessions stay on disk untouched;
+      // the backlog is then "the assistant's days", not every JSONL.
+      const assistantTranscripts = assistantTranscriptNames(sessions.list());
+
       let batchNo = 0;
       const exportBatch = (cursors: SkillCursors | undefined): {
         files: Array<{ path: string; name: string; source?: string }>;
@@ -657,6 +663,7 @@ export function createMemoryDreamEngine(options: {
               limit: MAX_TRANSCRIPTS_PER_RUN,
               maxBytes: MAX_TRANSCRIPT_BYTES,
               batch: ++batchNo,
+              include: assistantTranscripts,
               // A transcript no cursor has seen yet is read in full. The cutoff
               // is a "don't re-read history you already processed" guard, not a
               // reason to skip a whole session the first time it shows up.
@@ -809,6 +816,7 @@ export function createMemoryDreamEngine(options: {
             home,
             workdir: input.target.workdir,
             cursors: exported.cursors,
+            include: assistantTranscripts,
           });
           result.pending = pending;
         } catch {
