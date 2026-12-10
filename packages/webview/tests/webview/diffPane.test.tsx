@@ -20,8 +20,10 @@ vi.mock("@pierre/diffs/react", () => ({
     lineAnnotations,
     renderGutterUtility,
     renderAnnotation,
+    options,
   }: {
     patch: string;
+    options?: { diffStyle?: string; overflow?: string };
     lineAnnotations?: { side: "additions" | "deletions"; lineNumber: number }[];
     renderGutterUtility?: (
       getHoveredLine: () =>
@@ -33,7 +35,12 @@ vi.mock("@pierre/diffs/react", () => ({
       lineNumber: number;
     }) => React.ReactNode;
   }) => (
-    <div data-testid="pierre-patch-diff" data-patch={patch}>
+    <div
+      data-testid="pierre-patch-diff"
+      data-patch={patch}
+      data-diff-style={options?.diffStyle}
+      data-overflow={options?.overflow}
+    >
       {/* Surface a snippet so accordion tests can assert expand/collapse. */}
       <span>
         {patch
@@ -183,7 +190,7 @@ async function pickMode(label: string) {
 
 /** Switch the toolbar dropdown to workspace-vs-HEAD. */
 function switchToUnstaged() {
-  return pickMode("未提交");
+  return pickMode("工作区改动");
 }
 
 function sendDiffResult(files: WorkspaceDiffFile[], paneId?: string) {
@@ -415,7 +422,7 @@ describe("DiffPane", () => {
     expect(screen.getByText("new1")).toBeInTheDocument();
   });
 
-  it("clicking the path opens the file without toggling expand", () => {
+  it("clicking the path toggles the file instead of opening it", () => {
     const onOpenFile = vi.fn();
     const { container } = renderPane({
       onOpenFile,
@@ -426,6 +433,21 @@ describe("DiffPane", () => {
     const header = container.querySelector(".diff-file-header") as HTMLElement;
     expect(header).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(screen.getByTestId("diff-file-path"));
+    expect(onOpenFile).not.toHaveBeenCalled();
+    expect(header).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("clicking 打开文件 opens the file without toggling expand", () => {
+    const onOpenFile = vi.fn();
+    const { container } = renderPane({
+      onOpenFile,
+      workdir: "/Users/dev/projects/muse-work",
+      width: 320,
+    });
+    sendDiffResult([makeFile()]);
+    const header = container.querySelector(".diff-file-header") as HTMLElement;
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByTestId("diff-open-file"));
     expect(onOpenFile).toHaveBeenCalledWith(
       "/Users/dev/projects/muse-work/src/a.ts",
     );
@@ -639,7 +661,7 @@ describe("DiffPane", () => {
       workdir: "/w/a",
       recentFiles: [makeFile({ path: "recent.ts" })],
     });
-    expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("未提交");
+    expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("工作区改动");
     rerenderWith({
       sessionId: "s2",
       workdir: "/w/b",
@@ -654,7 +676,7 @@ describe("DiffPane", () => {
       workdir: "/w/a",
       recentFiles: [makeFile({ path: "recent.ts" })],
     });
-    expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("未提交");
+    expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("工作区改动");
     const requests = lastDiffRequest(vscode);
     expect(requests.at(-1)?.[0]).toEqual(
       expect.objectContaining({ workdir: "/w/a" }),
@@ -687,7 +709,7 @@ describe("DiffPane", () => {
       workdir: "/w/b",
       diffView: { mode: "unstaged" },
     });
-    expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("未提交");
+    expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("工作区改动");
     expect(lastDiffRequest(vscode).length).toBeGreaterThan(1);
   });
 
@@ -948,7 +970,7 @@ describe("DiffPane", () => {
     });
   });
 
-  describe("mode selector (最近一次修改 / 未提交文件)", () => {
+  describe("mode selector (最近一次修改 / 工作区改动)", () => {
     it("does not loop when recentFiles changes at generation end (streaming false)", () => {
       // Regression: turn end pushes file_history:update → recentFiles gets a
       // new array; combined with isStreaming false, DiffPane must settle
@@ -1008,7 +1030,7 @@ describe("DiffPane", () => {
       const { vscode } = renderPane();
       vscode.postMessage.mockClear();
       await switchToUnstaged();
-      expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("未提交");
+      expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("工作区改动");
       expect(
         vscode.postMessage.mock.calls.some(
           ([msg]) => msg.command === "desktopGetWorkspaceDiff",
@@ -1138,7 +1160,7 @@ describe("DiffPane", () => {
       expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("当前分支所有改动");
       const user = userEvent.setup();
       await user.click(screen.getByTestId("diff-mode-select"));
-      expect(await screen.findByRole("option", { name: "未提交" })).toBeInTheDocument();
+      expect(await screen.findByRole("option", { name: "工作区改动" })).toBeInTheDocument();
       expect(screen.getByRole("option", { name: "某次提交的改动" })).toBeInTheDocument();
       expect(screen.queryByRole("option", { name: "对比 HEAD" })).not.toBeInTheDocument();
       expect(screen.queryByRole("option", { name: "自该提交至今" })).not.toBeInTheDocument();
@@ -1218,30 +1240,23 @@ describe("DiffPane", () => {
   });
 
   describe("tree view (列表/树视图切换)", () => {
-    it("opens the change tree by default and collapses it when the pane is narrow", async () => {
-      const { rerenderWith } = renderPane({ initialMode: "unstaged" });
+    it("opens the tree by default only on a wide pane and collapses it when narrow", () => {
+      const { rerenderWith } = renderPane({
+        initialMode: "unstaged",
+        width: 680,
+      });
       sendDiffResult([makeFile()]);
-      const toggle = screen.getByTestId("diff-view-toggle");
-      expect(toggle).toHaveAttribute("aria-pressed", "true");
-      expect(toggle).toHaveAttribute("title", "列表视图");
-      // The tree appears because the diff arrived, not because the user
-      // clicked the toggle, so it must not replay the slide-in animation.
       expect(screen.getByTestId("diff-tree-nav")).not.toHaveClass("is-opening");
-
-      rerenderWith({ width: 320 });
-      expect(screen.getByTestId("diff-view-toggle")).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
-      expect(screen.getByTestId("diff-view-toggle")).toHaveAttribute(
+      expect(screen.getByTestId("diff-view-menu")).toHaveAttribute(
         "title",
-        "宽度不足，已收起文件树",
+        "视图",
       );
-      // An automatic close swaps to the list view at once; no slide-out.
+
+      rerenderWith({ width: 420 });
       expect(screen.queryByTestId("diff-tree-nav")).not.toBeInTheDocument();
       expect(screen.getByTestId("diff-file-modified")).toBeInTheDocument();
 
-      rerenderWith({ width: 420 });
+      rerenderWith({ width: 680 });
       expect(screen.getByTestId("diff-tree-nav")).not.toHaveClass("is-opening");
 
       sendDiffResult([]);
@@ -1251,24 +1266,39 @@ describe("DiffPane", () => {
       ).toHaveTextContent("无改动");
     });
 
+    it("disables the tree choice until the pane is wide enough", async () => {
+      const user = userEvent.setup();
+      renderPane({ initialMode: "unstaged", width: 420 });
+      sendDiffResult([makeFile()]);
+      await user.click(screen.getByTestId("diff-view-menu"));
+      const treeItem = await screen.findByTestId("diff-view-tree");
+      expect(treeItem).toHaveAttribute("data-disabled");
+      expect(screen.queryByTestId("diff-tree-nav")).not.toBeInTheDocument();
+    });
+
     it("keeps the change tree mounted while it closes", async () => {
-      renderPane({ initialMode: "unstaged" });
+      const user = userEvent.setup();
+      renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([makeFile()]);
       expect(screen.getByTestId("diff-tree-nav")).not.toHaveClass("is-closing");
-      fireEvent.click(screen.getByTestId("diff-view-toggle"));
+
+      await user.click(screen.getByTestId("diff-view-menu"));
+      await user.click(await screen.findByTestId("diff-view-list"));
       expect(screen.getByTestId("diff-tree-nav")).toHaveClass("is-closing");
       await waitFor(() => {
         expect(screen.queryByTestId("diff-tree-nav")).not.toBeInTheDocument();
       });
 
-      // Reopening from the toggle is the one path that animates.
-      fireEvent.click(screen.getByTestId("diff-view-toggle"));
+      // Reopening from the menu is the one path that animates.
+      await user.click(screen.getByTestId("diff-view-menu"));
+      await user.click(await screen.findByTestId("diff-view-tree"));
       expect(screen.getByTestId("diff-tree-nav")).toHaveClass("is-opening");
     });
 
     it("does not replay the tree slide when the diff reloads", async () => {
       renderPane({
         initialMode: "recent",
+        width: 680,
         recentFiles: [makeFile({ path: "recent.ts" })],
       });
       expect(screen.getByTestId("diff-tree-nav")).not.toHaveClass("is-opening");
@@ -1280,16 +1310,12 @@ describe("DiffPane", () => {
       expect(screen.getByTestId("diff-tree-nav")).not.toHaveClass("is-opening");
     });
 
-    it("switching to tree view shows the right-side tree and the first file diff on the left", () => {
-      renderPane({ initialMode: "unstaged" });
+    it("shows the right-side tree and the first file diff on the left", () => {
+      renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([
         makeFile({ path: "src/a.ts" }),
         makeFile({ path: "lib/c.ts" }),
       ]);
-      expect(screen.getByTestId("diff-view-toggle")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
       // Right side: change tree with directory nodes.
       expect(screen.getByTestId("diff-tree-nav")).toBeInTheDocument();
       expect(screen.getByTestId("diff-tree-header")).toHaveTextContent(
@@ -1306,11 +1332,11 @@ describe("DiffPane", () => {
     });
 
     it("resizes the change-tree column by dragging the left edge", async () => {
-      renderPane({ initialMode: "unstaged" });
+      renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([makeFile()]);
       const nav = screen.getByTestId("diff-tree-nav");
       expect(nav).not.toHaveClass("is-opening");
-      expect(nav).toHaveStyle({ width: "240px" });
+      expect(nav).toHaveStyle({ width: "200px" });
       const handle = screen.getByTestId("diff-tree-resize");
       fireEvent.pointerDown(handle, {
         button: 0,
@@ -1320,14 +1346,14 @@ describe("DiffPane", () => {
       expect(nav).not.toHaveClass("is-opening");
       fireEvent.pointerMove(window, { clientX: 460 });
       await nextFrame();
-      expect(nav).toHaveStyle({ width: "280px" });
+      expect(nav).toHaveStyle({ width: "240px" });
       fireEvent.pointerUp(window);
-      // Dragging left 40px widens a right-side column to 280.
-      expect(nav).toHaveStyle({ width: "280px" });
+      // Dragging left 40px widens a right-side column to 240.
+      expect(nav).toHaveStyle({ width: "240px" });
     });
 
     it("collapses and expands a directory node in the tree", () => {
-      renderPane({ initialMode: "unstaged" });
+      renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([
         makeFile({ path: "src/a.ts" }),
         makeFile({ path: "lib/c.ts" }),
@@ -1346,7 +1372,7 @@ describe("DiffPane", () => {
     });
 
     it("clicking a tree file switches the left diff content", () => {
-      renderPane({ initialMode: "unstaged" });
+      renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([
         makeFile({
           path: "src/a.ts",
@@ -1373,13 +1399,14 @@ describe("DiffPane", () => {
       const onAddComment = vi.fn();
       renderPane({
         initialMode: "unstaged",
+        width: 680,
         workdir: "/repo",
         onOpenFile,
         onAddComment,
       });
       sendDiffResult([makeFile()]);
-      // Open-file: clicking the path in the left detail resolves against workdir.
-      fireEvent.click(screen.getByTestId("diff-file-path"));
+      // Open-file: the explicit button in the left detail resolves against workdir.
+      fireEvent.click(screen.getByTestId("diff-open-file"));
       expect(onOpenFile).toHaveBeenCalledWith("/repo/src/a.ts");
       // Line comment: gutter control still opens the comment box and submits.
       fireEvent.click(screen.getAllByTestId("diff-comment-add")[0]);
@@ -1395,7 +1422,11 @@ describe("DiffPane", () => {
     });
 
     it("builds the tree relative to workdir for absolute paths under it", () => {
-      renderPane({ initialMode: "unstaged", workdir: "/Users/lyy/repo" });
+      renderPane({
+        initialMode: "unstaged",
+        width: 680,
+        workdir: "/Users/lyy/repo",
+      });
       sendDiffResult([
         makeFile({
           path: "/Users/lyy/repo/frontend/README.md",
@@ -1415,7 +1446,7 @@ describe("DiffPane", () => {
     });
 
     it("merges multi-level single-child directory chains into one node", () => {
-      renderPane({ initialMode: "unstaged" });
+      renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([makeFile({ path: "a/b/c/file.ts" })]);
       // The whole a/b/c chain collapses into a single directory row.
       const dirNode = screen.getByTestId("diff-tree-dir-a/b/c");
@@ -1427,6 +1458,85 @@ describe("DiffPane", () => {
       expect(
         screen.queryByTestId("diff-tree-file-modified"),
       ).not.toBeInTheDocument();
+    });
+
+    it("filters both views by path and restores on clear", async () => {
+      const user = userEvent.setup();
+      renderPane({ initialMode: "unstaged", width: 680 });
+      sendDiffResult([
+        makeFile({ path: "src/a.ts" }),
+        makeFile({ path: "lib/c.ts" }),
+      ]);
+      await user.click(screen.getByTestId("diff-search-toggle"));
+      await user.type(screen.getByTestId("diff-search-input"), "c.ts");
+      expect(screen.getByTestId("diff-search-count")).toHaveTextContent("1/2");
+      expect(screen.getByTestId("diff-tree-header")).toHaveTextContent(
+        "1 / 2 个文件",
+      );
+      expect(screen.getAllByTestId("diff-tree-file-modified")).toHaveLength(1);
+      await user.click(screen.getByTestId("diff-search-clear"));
+      expect(screen.getAllByTestId("diff-tree-file-modified")).toHaveLength(2);
+    });
+
+    it("applies wrap and side-by-side options from the view menu", async () => {
+      const user = userEvent.setup();
+      renderPane({ initialMode: "unstaged", width: 760 });
+      sendDiffResult([makeFile()]);
+      await user.click(screen.getByTestId("diff-view-menu"));
+      await user.click(await screen.findByTestId("diff-view-wrap"));
+      expect(screen.getByTestId("pierre-patch-diff")).toHaveAttribute(
+        "data-overflow",
+        "wrap",
+      );
+      // Checkbox items keep the menu open.
+      await user.click(await screen.findByTestId("diff-view-split"));
+      expect(screen.getByTestId("pierre-patch-diff")).toHaveAttribute(
+        "data-diff-style",
+        "split",
+      );
+    });
+  });
+
+  describe("file search", () => {
+    it("filters the list and restores the expanded file on clear", async () => {
+      const user = userEvent.setup();
+      renderPane({ initialMode: "unstaged", width: 420 });
+      sendDiffResult([
+        makeFile({
+          path: "src/a.ts",
+          hunks: "@@ -1,1 +1,2 @@\n-old\n+a-file",
+        }),
+        makeFile({
+          path: "src/b.ts",
+          hunks: "@@ -1,1 +1,2 @@\n-old\n+b-file",
+        }),
+      ]);
+      expect(screen.getByText("a-file")).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("diff-search-toggle"));
+      await user.type(screen.getByTestId("diff-search-input"), "b.ts");
+      expect(screen.queryByText("src/a.ts")).not.toBeInTheDocument();
+      expect(screen.getByText("src/b.ts")).toBeInTheDocument();
+      expect(screen.getByText("b-file")).toBeInTheDocument();
+      expect(screen.getByTestId("diff-search-count")).toHaveTextContent("1/2");
+
+      await user.click(screen.getByTestId("diff-search-clear"));
+      expect(screen.getByText("src/a.ts")).toBeInTheDocument();
+      expect(screen.getByText("a-file")).toBeInTheDocument();
+    });
+
+    it("shows a no-match state without dropping the files", async () => {
+      const user = userEvent.setup();
+      renderPane({ initialMode: "unstaged", width: 420 });
+      sendDiffResult([makeFile()]);
+      await user.click(screen.getByTestId("diff-search-toggle"));
+      await user.type(screen.getByTestId("diff-search-input"), "zzz");
+      expect(screen.getByTestId("diff-search-empty")).toHaveTextContent(
+        "没有匹配的文件",
+      );
+      expect(screen.queryByText("src/a.ts")).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("diff-search-clear"));
+      expect(screen.getByText("src/a.ts")).toBeInTheDocument();
     });
   });
 

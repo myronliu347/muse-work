@@ -85,16 +85,19 @@
   white-space: nowrap;
   text-align: left;
   color: var(--text-primary);
-  cursor: pointer;
 }
 
-.diff-file-path:hover {
-  text-decoration: underline;
+.diff-file-open {
+  flex-shrink: 0;
 }
 
 .diff-file-stats {
   flex-shrink: 0;
   display: flex;
+  justify-content: flex-end;
+  /* Fixed slot so the open/revert icons line up across rows regardless of
+     whether the stats are +5 -2 or +131 -6. */
+  min-width: 56px;
   gap: var(--space-1);
   font-family: Menlo, Monaco, 'Courier New', monospace;
   font-size: var(--font-size-1);
@@ -277,6 +280,62 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
+}
+
+/* View options live behind one trigger: list/tree, wrap, side-by-side. */
+.diff-view-menu-trigger {
+  gap: 1px;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+
+.diff-view-menu-trigger .codicon-layout {
+  font-size: var(--font-size-2);
+}
+
+.diff-view-menu-chevron {
+  font-size: 8px;
+  opacity: 0.7;
+}
+
+.diff-pane-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface-canvas);
+  border-bottom: var(--hairline) solid var(--border-subtle);
+}
+
+.diff-pane-search > .codicon {
+  flex-shrink: 0;
+  font-size: var(--font-size-2);
+  color: var(--text-tertiary);
+}
+
+.diff-pane-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-1);
+}
+
+.diff-pane-search-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.diff-pane-search-count {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .diff-pane-toolbar-actions {
@@ -620,6 +679,10 @@
 
 .diff-pane-tree-header {
   flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
   font-size: var(--font-size-1);
   font-weight: 600;
@@ -627,48 +690,28 @@
   border-bottom: var(--hairline) solid var(--border-subtle);
 }
 
+.diff-pane-tree-totals {
+  display: inline-flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  font-family: Menlo, Monaco, "Courier New", monospace;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.diff-pane-tree-totals-add {
+  color: var(--status-success-text);
+}
+
+.diff-pane-tree-totals-del {
+  color: var(--status-danger-text);
+}
+
 .diff-pane-tree-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: var(--space-1) 0;
-}
-
-/* Selection highlight comes from path-tree-row--selected; keep the class hook. */
-.diff-tree-file-status {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-2);
-  color: var(--text-secondary);
-}
-
-.diff-tree-file-status .codicon {
-  font-size: var(--font-size-2);
-  color: inherit;
-}
-
-.diff-pane .diff-tree-file-status-added {
-  color: var(--status-success-text);
-}
-
-.diff-pane .diff-tree-file-status-modified {
-  color: var(--status-warning-text);
-}
-
-.diff-pane .diff-tree-file-status-deleted {
-  color: var(--status-danger-text);
-}
-
-.diff-pane .diff-tree-file-status-renamed {
-  color: var(--accent-text);
-}
-
-.diff-pane .diff-tree-file-status-untracked {
-  color: var(--text-secondary);
 }
 
 .diff-tree-file-stats {
@@ -687,3 +730,14 @@
   color: var(--status-danger-text);
 }
 
+
+/* 变更范围/提交下拉：选中项用安静的中性底 + 勾选，而不是整块主题实心色。
+   和同一面板里的「视图」菜单保持一致的选中语义。 */
+.diff-pane-select-content .rt-SelectItem[data-state="checked"] {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.diff-pane-select-content .rt-SelectItem[data-state="checked"] .rt-SelectItemIndicator {
+  color: var(--accent-text);
+}

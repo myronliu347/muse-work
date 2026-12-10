@@ -976,7 +976,7 @@ describe("issue tab", () => {
     expect(within(frame).getByTestId("diff-file-path")).toHaveTextContent("app.tsx");
   });
 
-  it("switches the dock to the file tab when a diff path is clicked", async () => {
+  it("switches the dock to the file tab when a diff file is opened", async () => {
     resetWebviewStores();
     stubAssistant([]);
     stubWideViewport();
@@ -1017,7 +1017,7 @@ describe("issue tab", () => {
     });
     const path = await within(dock).findByTestId("diff-file-path");
     expect(path).toHaveTextContent("map.md");
-    await user.click(path);
+    await user.click(within(dock).getByTestId("diff-open-file"));
 
     const fileTab = await within(dock).findByTestId("file-tab");
     expect(fileTab).toHaveAttribute("data-path", expect.stringContaining("map.md"));
@@ -1030,7 +1030,7 @@ describe("issue tab", () => {
     });
   });
 
-  it("switches a session dock to the file when a diff path is clicked", async () => {
+  it("switches a session dock to the file when a diff file is opened", async () => {
     resetWebviewStores();
     stubAssistant([]);
     stubWideViewport();
@@ -1086,11 +1086,13 @@ describe("issue tab", () => {
     const card = await screen.findByTestId("file-history-card");
     await user.click(within(card).getByTestId("file-history-card-row"));
     const dock = await screen.findByTestId("desktop-panel-dock");
-    const path = await within(dock).findByTestId("diff-file-path");
+    expect(within(dock).getByTestId("diff-file-path")).toHaveTextContent(
+      "map.md",
+    );
     expect(within(dock).getByTestId("desktop-panel-tab-diff")).toHaveClass(
       "desktop-panel-tab--active",
     );
-    await user.click(path);
+    await user.click(within(dock).getByTestId("diff-open-file"));
 
     const fileTab = await within(dock).findByTestId("file-tab");
     expect(fileTab).toHaveAttribute("data-active", "true");
