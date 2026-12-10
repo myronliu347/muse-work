@@ -695,9 +695,9 @@
   justify-content: space-between;
   margin: 0;
   /* Match the detail content's top inset so the header starts on the same
-     line as the first sheet/card. The extra right inset lines the count up
-     with 已完成's count, which sits before its chevron. */
-  padding: 20px 30px 6px 12px;
+     line as the first sheet/card. 右侧留 12px：跟分组计数、行里的优先级胶囊
+     落在同一条右边界上（已完成那行另有 chevron，单独一套）。 */
+  padding: 20px 12px 6px 12px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
