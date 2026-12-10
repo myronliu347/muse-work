@@ -14,6 +14,7 @@ import { buildChatDialogProps } from "./chat/chatDialogProps";
 import { useIssueComposer } from "./chat/useIssueComposer";
 import { AssistantFrame } from "./assistant/AssistantFrame";
 import { DesktopChatLayout } from "./desktop/DesktopChatLayout";
+import { NewIssueDialog } from "./issue/NewIssueDialog";
 import {
   useBotWorkspace,
   useBotWorkspaceController,
@@ -1006,6 +1007,8 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     [museApi],
   );
 
+  // 待办事项的「编辑」：复用新建事项那张表单，保存走 PATCH。
+  const [editingIssueId, setEditingIssueId] = useState<string | null>(null);
   const dock = useChatDock({
     surface,
     board,
@@ -1053,6 +1056,19 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
         return;
       }
       handleOpenFile(path);
+    },
+    onOpenPlanning: setPlanningIssueId,
+    onEditIssue: setEditingIssueId,
+    onDeleteIssue: (issueId) => {
+      void museApi
+        .deleteIssue(issueId)
+        .then(() => {
+          workspace.closeIssueTab(issueId);
+          postToHost({ command: "desktopRefreshSessionTree" });
+        })
+        .catch((err: unknown) => {
+          window.alert(err instanceof Error ? err.message : String(err));
+        });
     },
     openArtifact: (path, workdir, gallery) => {
       const base = workdir ?? effectiveWorkdir;
@@ -1197,6 +1213,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
 
   if (host?.type === "desktop") {
     return (
+      <>
       <DesktopChatLayout
         host={host}
         paneId={paneId}
@@ -1229,6 +1246,19 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
         sessionListWidth={sessionListWidth}
         setSessionListWidth={setSessionListWidth}
       />
+      {editingIssueId ? (
+        <NewIssueDialog
+          api={museApi}
+          issueId={editingIssueId}
+          onCancel={() => setEditingIssueId(null)}
+          onCreated={() => setEditingIssueId(null)}
+          onSaved={() => {
+            setEditingIssueId(null);
+            postToHost({ command: "desktopRefreshSessionTree" });
+          }}
+        />
+      ) : null}
+      </>
     );
   }
 

@@ -36,7 +36,7 @@
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2);
-  background: var(--surface-panel);
+  background: transparent;
   cursor: pointer;
 }
 
@@ -66,7 +66,7 @@
   padding: 0 var(--space-2);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-2);
-  background: var(--surface-panel);
+  background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--font-size-1);
@@ -76,7 +76,7 @@
 
 .open-planning-pick:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background: var(--surface-subtle);
+  background: var(--surface-hover);
 }
 
 .open-planning-pick.has-path {
@@ -135,11 +135,19 @@
 }
 
 .open-planning-recent-item:hover:not(:disabled) {
-  background: var(--surface-muted);
+  background: var(--surface-hover);
 }
 
-.open-planning-recent-item.is-selected {
-  background: var(--accent-wash, var(--surface-muted));
+/* 选中的目录不再铺一层底色，靠行尾的勾和字色区分。 */
+.open-planning-recent-item.is-selected .open-planning-recent-name {
+  color: var(--text-primary);
+}
+
+.open-planning-recent-check {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--font-size-1);
+  color: var(--accent-text);
 }
 
 .open-planning-recent-item:disabled {
@@ -155,6 +163,7 @@
 
 .open-planning-recent-copy {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
@@ -193,7 +202,7 @@
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2);
-  background: var(--surface-panel);
+  background: transparent;
   cursor: pointer;
 }
 

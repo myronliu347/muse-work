@@ -47,6 +47,10 @@ describe("OpenPlanningDialog", () => {
     const api = mockApi();
     const postToHost = vi.fn();
     const pickDirectory = vi.fn().mockResolvedValue("/repo/demo");
+    const listBranches = vi.fn().mockResolvedValue({
+      branches: ["main"],
+      current: "main",
+    });
     const onOpened = vi.fn();
 
     renderDialog(
@@ -55,6 +59,7 @@ describe("OpenPlanningDialog", () => {
         api={api}
         postToHost={postToHost}
         pickDirectory={pickDirectory}
+        listBranches={listBranches}
         onOpened={onOpened}
         onCancel={vi.fn()}
       />,
@@ -70,7 +75,8 @@ describe("OpenPlanningDialog", () => {
       );
     });
 
-    expect(screen.getByTestId("open-planning-worktree")).not.toBeChecked();
+    // 确认是 git 仓库后 worktree 开关才出现。
+    expect(await screen.findByTestId("open-planning-worktree")).not.toBeChecked();
     fireEvent.click(screen.getByTestId("open-planning-submit"));
 
     await waitFor(() => {
@@ -78,6 +84,8 @@ describe("OpenPlanningDialog", () => {
         workdir: "/repo/demo",
         worktreeEnabled: false,
         agentMode: "single",
+        // git 目录会顺手把当前分支填上，worktree 关着也不影响。
+        baseBranch: "main",
       });
     });
     expect(postToHost).not.toHaveBeenCalledWith(
@@ -172,6 +180,10 @@ describe("OpenPlanningDialog", () => {
     const api = mockApi();
     const postToHost = vi.fn();
     const pickDirectory = vi.fn().mockResolvedValue("/repo/demo");
+    const listBranches = vi.fn().mockResolvedValue({
+      branches: ["main"],
+      current: "main",
+    });
     const onOpened = vi.fn();
 
     renderDialog(
@@ -180,6 +192,7 @@ describe("OpenPlanningDialog", () => {
         api={api}
         postToHost={postToHost}
         pickDirectory={pickDirectory}
+        listBranches={listBranches}
         onOpened={onOpened}
         onCancel={vi.fn()}
       />,
@@ -192,7 +205,7 @@ describe("OpenPlanningDialog", () => {
       );
     });
 
-    fireEvent.click(screen.getByTestId("open-planning-worktree"));
+    fireEvent.click(await screen.findByTestId("open-planning-worktree"));
 
     vi.useFakeTimers();
     fireEvent.click(screen.getByTestId("open-planning-submit"));

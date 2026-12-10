@@ -1,6 +1,11 @@
 .new-issue-dialog {
-  width: 420px;
+  width: 480px;
   gap: var(--space-4);
+}
+
+.new-issue-textarea {
+  min-height: 104px;
+  resize: vertical;
 }
 
 .new-issue-dialog-head {
@@ -168,7 +173,8 @@
   padding: 8px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-3);
-  background: var(--surface-panel);
+  /* 弹窗卡片是白的，浅色下再铺一层灰底会显脏，靠描边区分就行。 */
+  background: transparent;
   cursor: pointer;
   color: var(--text-primary);
 }
@@ -184,7 +190,7 @@
 
 .new-issue-priority-chip:hover {
   border-color: var(--border-strong);
-  background: var(--surface-subtle);
+  background: var(--surface-hover);
 }
 
 .new-issue-priority-chip.is-selected {

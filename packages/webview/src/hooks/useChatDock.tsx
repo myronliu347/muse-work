@@ -114,6 +114,12 @@ export function useChatDock(input: {
   handleOpenFilePin: (path: string) => void;
   openChangedFile: (path: string) => void;
   openArtifact: (path: string, workdir?: string, gallery?: string[]) => void;
+  /** 待办事项开规划会话（和侧栏点无会话事项同一个弹窗）。 */
+  onOpenPlanning?: (issueId: string) => void;
+  /** 待办事项改标题 / 描述 / 优先级 / 类型。 */
+  onEditIssue?: (issueId: string) => void;
+  /** 待办事项还没开会话，可以删掉。 */
+  onDeleteIssue?: (issueId: string) => void;
   loadIssue?: (issueId: string) => Promise<{
     description?: string;
     items?: DesktopIssueGroup["items"];
@@ -228,6 +234,9 @@ export function useChatDock(input: {
     handleOpenFilePin,
     openChangedFile,
     openArtifact,
+    onOpenPlanning,
+    onEditIssue,
+    onDeleteIssue,
     loadIssue,
     loadIssueTasks,
     loadClosedIssuePage,
@@ -397,6 +406,7 @@ export function useChatDock(input: {
           title: item.title,
           type: item.type,
           priority: item.priority,
+          ...(item.started !== undefined ? { started: item.started } : {}),
           ...(item.statusLabel ? { statusLabel: item.statusLabel } : {}),
           ...(item.latestUpdate ? { latestUpdate: item.latestUpdate } : {}),
           ...(item.unreadCount ? { unreadCount: item.unreadCount } : {}),
@@ -404,6 +414,9 @@ export function useChatDock(input: {
         }))}
         closedIssues={dockClosedIssues}
         onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
+        onOpenPlanning={onOpenPlanning}
+        onEditIssue={onEditIssue}
+        onDeleteIssue={onDeleteIssue}
         onLoadClosedIssues={onLoadClosedIssues}
         onLoadIssue={loadIssue}
         onLoadTasks={loadIssueTasks}

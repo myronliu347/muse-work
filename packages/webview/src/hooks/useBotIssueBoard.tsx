@@ -88,6 +88,7 @@ export function useBotIssueBoard({
           ? null
           : presence,
       statusLabel: activity?.label,
+      started: Boolean(issueTabSessionId(group)),
       openLabel: issueTabSessionId(group)
         ? sessionActionLabel(workspace, group.issueId)
         : null,

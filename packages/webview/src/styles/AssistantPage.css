@@ -557,7 +557,8 @@
   align-items: center;
   gap: 9px;
   box-sizing: border-box;
-  width: min(100%, 620px);
+  /* 和助手气泡同一个宽度，卡片右边才不会比气泡短一截。 */
+  width: min(100%, 680px);
   padding: 8px 8px 8px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;

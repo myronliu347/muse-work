@@ -55,6 +55,8 @@ export type BotListIssue = {
   presence?: IssuePresence | null;
   /** 进行中 / 空闲 / 失败 / 执行中 等。 */
   statusLabel?: string;
+  /** 已经有规划 / 执行会话；没有就是待办。 */
+  started?: boolean;
   /** 悬停时盖在行右侧。已经停在这条会话上时为空。 */
   openLabel?: "打开会话" | "切到会话" | null;
   /** 最近一条进展。 */
@@ -278,28 +280,30 @@ export function IssueRowContent({ issue }: { issue: BotListIssue }) {
           </span>
         ) : null}
       </span>
+      {/* 状态 / 优先级跟标题同一行、时间跟摘要同一行：三样都挂在外层 flex
+          的中间，行高不一样时就会一条高一条低，永远对不齐。 */}
       <span className="bot-list-main">
         <span className="bot-list-title-line">
           <span className="bot-list-title">{issue.title}</span>
           {issue.unreadCount ? (
             <span className="bot-list-unread">{issue.unreadCount}</span>
           ) : null}
+          {issue.statusLabel ? (
+            <span className="bot-list-status">{issue.statusLabel}</span>
+          ) : null}
+          <span className="bot-list-priority">{priorityLabel(issue.priority)}</span>
         </span>
         {issue.latestUpdate ? (
-          <span className="bot-list-preview">
-            <span className="bot-list-preview-text">{issue.latestUpdate.summary}</span>
+          <span className="bot-list-sub-line">
+            <span className="bot-list-preview">
+              <span className="bot-list-preview-text">{issue.latestUpdate.summary}</span>
+            </span>
+            <span className="bot-list-time">
+              {formatUpdateTime(issue.latestUpdate.at)}
+            </span>
           </span>
         ) : null}
       </span>
-      {issue.statusLabel ? (
-        <span className="bot-list-status">{issue.statusLabel}</span>
-      ) : null}
-      <span className="bot-list-priority">{priorityLabel(issue.priority)}</span>
-      {issue.latestUpdate ? (
-        <span className="bot-list-time">
-          {formatUpdateTime(issue.latestUpdate.at)}
-        </span>
-      ) : null}
     </>
   );
 }

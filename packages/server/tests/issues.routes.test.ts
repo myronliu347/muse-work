@@ -39,6 +39,40 @@ describe("issues HTTP", () => {
     expect(list2.issues.map((i: { id: string }) => i.id)).not.toContain(issue.id);
   });
 
+  it("DELETE /issues/:id removes a pending todo but refuses one with a session", async () => {
+    const app = await listenTestApp();
+    server = app.server;
+    home = app.home;
+    const { issue } = await fetch(`${app.baseUrl}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "还没开会话的事" }),
+    }).then((r) => r.json());
+
+    const removed = await fetch(`${app.baseUrl}/issues/${issue.id}`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    const list = await fetch(`${app.baseUrl}/issues`).then((r) => r.json());
+    expect(list.issues.map((i: { id: string }) => i.id)).not.toContain(issue.id);
+
+    // 开过会话的待办不能直接删，先走取消。
+    const { issue: planned } = await fetch(`${app.baseUrl}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "已经开过规划" }),
+    }).then((r) => r.json());
+    await fetch(`${app.baseUrl}/issues/${planned.id}/planning-session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workdir: "/tmp/proj", worktreeEnabled: false }),
+    });
+    const refused = await fetch(`${app.baseUrl}/issues/${planned.id}`, {
+      method: "DELETE",
+    });
+    expect(refused.status).toBe(409);
+  });
+
   it("pages the closed archive without pulling full issue bodies", async () => {
     const app = await listenTestApp();
     server = app.server;

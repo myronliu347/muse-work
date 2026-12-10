@@ -781,6 +781,73 @@
   color: var(--text-secondary);
 }
 
+/* 事项分组：进行中 / 待办 / 已完成。 */
+.dock-detail-rail-group + .dock-detail-rail-group,
+.dock-detail-rail-group + .dock-detail-rail-closed {
+  margin-top: 2px;
+  border-top: var(--hairline) solid var(--border-subtle);
+}
+
+.dock-detail-rail-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dock-detail-rail-group-count {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+/* 待办行还没有会话：右侧给「打开会话 / 编辑」，悬停或键盘聚焦时才盖上来，
+   平时不占标题的宽度。 */
+.dock-detail-rail-item {
+  position: relative;
+}
+
+.dock-detail-rail-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease;
+  background: linear-gradient(to right, transparent, var(--surface-subtle) 12px);
+}
+
+.dock-detail-rail-item--todo:hover .dock-detail-rail-actions,
+.dock-detail-rail-item--todo:focus-within .dock-detail-rail-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dock-detail-rail-action {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dock-detail-rail-action:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
 /* The date group and the 已完成 / 已取消 section already carry the state;
    drop the duplicate chips so long titles keep their room. */
 .dock-detail-rail-row--closed .bot-list-status,
@@ -1518,7 +1585,8 @@
   border-right: 1px solid var(--border-subtle);
 }
 .dock-detail-complete,
-.dock-detail-cancel {
+.dock-detail-cancel,
+.dock-detail-delete {
   flex: 0 0 auto;
   width: 26px;
   height: 24px;
@@ -1537,10 +1605,17 @@
 .dock-detail-cancel {
   color: var(--text-tertiary);
 }
+.dock-detail-delete {
+  color: var(--text-tertiary);
+}
+.dock-detail-delete:hover {
+  background: var(--surface-hover);
+  color: var(--status-danger-text);
+}
+/* 和工具栏里的其它图标按钮同一套 hover：只给一层淡底，不描边。 */
 .dock-detail-complete:hover,
 .dock-detail-cancel:hover {
-  border-color: var(--border-subtle);
-  background: var(--surface-muted);
+  background: var(--surface-hover);
 }
 .dock-detail-complete:hover {
   color: var(--status-success-text);

@@ -205,6 +205,8 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
   const [worktreeEnabled, setWorktreeEnabled] = useState(false);
   const [baseBranch, setBaseBranch] = useState("");
   const [gitBranches, setGitBranches] = useState<string[]>([]);
+  /** 选中的目录是不是 git 仓库；null = 还没选或正在探测。 */
+  const [gitRepo, setGitRepo] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelledRef = useRef(false);
@@ -235,6 +237,8 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
     setWorkdir(path);
     setBaseBranch("");
     setGitBranches([]);
+    // 不把 gitRepo 清成 null：探测结果回来前保留上一次的结论，
+    // 否则 worktree 那行会先消失再出现，弹窗跟着上下跳。
     setError(null);
   };
 
@@ -250,6 +254,7 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
     const path = workdir.trim();
     if (!path) {
       setGitBranches([]);
+      setGitRepo(null);
       return;
     }
     let cancelled = false;
@@ -258,6 +263,8 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
       if (cancelled) return;
       const branches = result?.branches ?? [];
       setGitBranches(branches);
+      // 只有确认是 git 仓库才给 worktree 开关；非 git / 超时都不显示。
+      setGitRepo(Boolean(result));
       const preferred = result?.current || branches[0] || "";
       if (preferred) {
         setBaseBranch((prev) => prev || preferred);
@@ -267,6 +274,11 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
       cancelled = true;
     };
   }, [workdir, listBranches, postToHost]);
+
+  // 换到非 git 目录时，把已经打开的 worktree 开关收回去。
+  useEffect(() => {
+    if (gitRepo !== true) setWorktreeEnabled(false);
+  }, [gitRepo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,9 +374,9 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
               disabled={submitting}
             />
             <span>
-              <span className="open-planning-switch-title">单 agent</span>
+              <span className="open-planning-switch-title">默认</span>
               <span className="open-planning-hint">
-                用默认会话 agent，规划与改代码都在本会话
+                在本会话里直接规划、改代码，不另开规划会话
               </span>
             </span>
           </label>
@@ -381,7 +393,8 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
             <span>
               <span className="open-planning-switch-title">规划 + 执行</span>
               <span className="open-planning-hint">
-                规划会话只出方案，改代码派到执行会话
+                先开规划会话定方案和清单，改代码再派到执行会话。适用于新需求开发，
+                或问题还不清晰、要先摸清方向的时候
               </span>
             </span>
           </label>
@@ -433,6 +446,12 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
                           <span className="open-planning-recent-name">{base}</span>
                           <span className="open-planning-recent-path">{dir}</span>
                         </span>
+                        {selected ? (
+                          <i
+                            className="codicon codicon-check open-planning-recent-check"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                       </button>
                     </li>
                   );
@@ -441,25 +460,27 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
             </div>
           ) : null}
         </div>
-        <label className="open-planning-switch-row">
-          <span className="open-planning-switch-copy">
-            <span className="open-planning-switch-title">独立 worktree</span>
-            <span className="open-planning-hint">
-              非 git 目录时开关无效，将直接在该目录执行
+        {gitRepo === true ? (
+          <label className="open-planning-switch-row">
+            <span className="open-planning-switch-copy">
+              <span className="open-planning-switch-title">独立 worktree</span>
+              <span className="open-planning-hint">
+                为这件事单开一个 worktree，改动不碰当前目录
+              </span>
             </span>
-          </span>
-          <span className="open-planning-switch">
-            <input
-              type="checkbox"
-              checked={worktreeEnabled}
-              onChange={(e) => setWorktreeEnabled(e.target.checked)}
-              data-testid="open-planning-worktree"
-              disabled={submitting}
-            />
-            <span className="open-planning-switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        {worktreeEnabled ? (
+            <span className="open-planning-switch">
+              <input
+                type="checkbox"
+                checked={worktreeEnabled}
+                onChange={(e) => setWorktreeEnabled(e.target.checked)}
+                data-testid="open-planning-worktree"
+                disabled={submitting}
+              />
+              <span className="open-planning-switch-track" aria-hidden="true" />
+            </span>
+          </label>
+        ) : null}
+        {gitRepo === true && worktreeEnabled ? (
           <div className="new-issue-field">
             <span className="new-issue-label">基础分支</span>
             <div className="open-planning-branch-wrap">

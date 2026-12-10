@@ -460,6 +460,88 @@ describe("dock detail tab", () => {
     expect(screen.getByTestId("dock-detail-rail")).toHaveAttribute("data-mode", "peek");
   });
 
+  it("待办事项不给完成 / 取消，只给删除", async () => {
+    const user = userEvent.setup();
+    const onDeleteIssue = vi.fn();
+    const todo = issue({ issueId: "todo-2", title: "还没开会话的事", priority: "p1" });
+    // 待办 = 没有规划 / 执行会话
+    const todoGroup = { ...todo, sessions: [] };
+
+    render(
+      <DockDetail
+        selection={{ kind: "issue", issue: todoGroup }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+        onCompleteIssue={vi.fn()}
+        onCancelIssue={vi.fn()}
+        onDeleteIssue={onDeleteIssue}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "取消" })).toBeNull();
+
+    await user.click(screen.getByTestId("dock-detail-delete"));
+    expect(
+      screen.getByText("删除「还没开会话的事」？"),
+    ).toBeInTheDocument();
+    // 工具栏上的删除按钮也叫「删除」，这里只点确认弹窗里的那个。
+    const confirm = screen.getByTestId("confirm-dialog-overlay");
+    await user.click(within(confirm).getByRole("button", { name: "删除" }));
+    expect(onDeleteIssue).toHaveBeenCalledWith("todo-2");
+  });
+
+  it("splits the rail into 进行中 / 待办 and gives 待办 rows open + edit actions", async () => {
+    const user = userEvent.setup();
+    const onOpenPlanning = vi.fn();
+    const onEditIssue = vi.fn();
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      items: RADII_ITEMS,
+    });
+    const restore = stubClientWidth(1200);
+    try {
+      render(
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          issues={[
+            { issueId: "radii", title: RADII, priority: "p1", started: true },
+            {
+              issueId: "todo-1",
+              title: "还没开会话的事项",
+              priority: "p1",
+              started: false,
+              statusLabel: "待规划",
+            },
+          ]}
+          onSelectIssue={vi.fn()}
+          onOpenSession={vi.fn()}
+          onOpenPlanning={onOpenPlanning}
+          onEditIssue={onEditIssue}
+        />,
+      );
+    } finally {
+      restore();
+    }
+
+    const started = screen.getByTestId("dock-detail-rail-group-started");
+    expect(within(started).getByText("进行中")).toBeInTheDocument();
+    expect(within(started).getByText(RADII)).toBeInTheDocument();
+    const todo = screen.getByTestId("dock-detail-rail-group-todo");
+    expect(within(todo).getByText("待办")).toBeInTheDocument();
+    expect(within(todo).getByText("还没开会话的事项")).toBeInTheDocument();
+    // 分组已经说了待办，行里不再重复「待规划」。
+    expect(within(todo).queryByText("待规划")).toBeNull();
+
+    await user.click(screen.getByTestId("dock-detail-rail-open-todo-1"));
+    expect(onOpenPlanning).toHaveBeenCalledWith("todo-1");
+    await user.click(screen.getByTestId("dock-detail-rail-edit-todo-1"));
+    expect(onEditIssue).toHaveBeenCalledWith("todo-1");
+  });
+
   it("previews a completed issue from the archive without switching the selection", async () => {
     const user = userEvent.setup();
     const restore = stubClientWidth(1200);

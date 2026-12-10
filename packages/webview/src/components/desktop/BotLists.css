@@ -93,12 +93,16 @@
   pointer-events: auto;
 }
 
+/* 「打开会话」按在行右侧时，标题行和摘要行右端的东西都要让位。 */
 .bot-list-item:hover .bot-list-status,
 .bot-list-item:hover .bot-list-priority,
+.bot-list-item:hover .bot-list-time,
 .bot-list-item--hover .bot-list-status,
 .bot-list-item--hover .bot-list-priority,
+.bot-list-item--hover .bot-list-time,
 .bot-list-item:focus-within .bot-list-status,
-.bot-list-item:focus-within .bot-list-priority {
+.bot-list-item:focus-within .bot-list-priority,
+.bot-list-item:focus-within .bot-list-time {
   visibility: hidden;
 }
 
@@ -155,19 +159,14 @@
   color: var(--text-tertiary);
 }
 
+/* 标题右侧要挨着「进行中 / P1」，渐隐遮罩会贴着状态字淡出，改成省略号。 */
 .bot-list-title {
   min-width: 0;
   flex: 1;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: clip;
+  text-overflow: ellipsis;
   font-size: 13px;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
 }
 
 .bot-list-priority {
@@ -349,6 +348,15 @@
   color: var(--accent-text);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
+}
+.bot-list-sub-line {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bot-list-sub-line .bot-list-preview {
+  flex: 1;
 }
 .bot-list-preview {
   min-width: 0;

@@ -1052,6 +1052,14 @@ export class MuseApiClient {
     return parseJson(res);
   }
 
+  /** 删除一条还没开过会话的待办事项。 */
+  async deleteIssue(id: string): Promise<{ ok: true }> {
+    const res = await this.request(`/issues/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    return parseJson(res);
+  }
+
   async updateIssue(
     id: string,
     patch: {

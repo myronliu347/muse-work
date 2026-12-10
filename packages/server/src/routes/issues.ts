@@ -234,6 +234,23 @@ issuesRoutes.patch("/issues/:id", async (c) => {
   }
 });
 
+/** DELETE /issues/:id — 只删还没开过会话的待办；有会话的先取消。 */
+issuesRoutes.delete("/issues/:id", (c) => {
+  const ctx = c.get("ctx");
+  const issue = ctx.issueStore.get(c.req.param("id"));
+  if (!issue) return c.json({ error: "not found" }, 404);
+  if (issue.planningSessionId || issue.executionSessionId) {
+    return c.json({ error: "issue has sessions; cancel it first" }, 409);
+  }
+  if (isTerminal(issue.status)) {
+    return c.json({ error: "issue is closed" }, 409);
+  }
+  const removed = ctx.issueStore.remove(issue.id);
+  if (!removed) return c.json({ error: "conflict" }, 409);
+  broadcastIssueChanged(ctx);
+  return c.json({ ok: true });
+});
+
 /** POST /issues/:id/ready — single agent marks the task done, still active */
 issuesRoutes.post("/issues/:id/ready", (c) => {
   const ctx = c.get("ctx");

@@ -1,4 +1,24 @@
 /* ConfirmDialog — centered modal for destructive-action confirmation (Figma 2294:1496) */
+@keyframes confirm-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes confirm-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .confirm-dialog-overlay {
   position: fixed;
   top: 0;
@@ -10,20 +30,41 @@
   align-items: center;
   justify-content: center;
   z-index: 2000;
+  animation: confirm-overlay-in 0.14s ease-out both;
 }
 
 .confirm-dialog {
   width: 360px;
   /* Keep at least 32px gutters on each side in narrow (sidebar) panels. */
   max-width: calc(100vw - 64px);
-  background-color: var(--surface-panel);
+  /* 浅色模式下 --surface-panel 是灰阶 #f0f0f0，弹窗会跟遮罩糊成一片；
+     卡片面在浅色下是白的。 */
+  background-color: var(--surface-card, var(--surface-panel));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-3);
-  box-shadow: 0 var(--space-1) var(--space-2) var(--shadow-glow);
+  box-shadow:
+    0 16px 48px var(--shadow-color-strong),
+    0 1px 2px var(--shadow-color);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  animation: confirm-dialog-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* 「打开会话」这种高弹窗：内容（比如 git 探测后长出来的 worktree 行）变化时
+   不要重新垂直居中，否则弹窗会上下跳。从固定高度往下长。 */
+.confirm-dialog-overlay:has(.open-planning-dialog) {
+  align-items: flex-start;
+  padding: max(16px, 8vh) 12px;
+  overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-dialog-overlay,
+  .confirm-dialog {
+    animation: none;
+  }
 }
 
 .confirm-dialog-message-row {

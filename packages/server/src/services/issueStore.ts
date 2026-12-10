@@ -109,6 +109,8 @@ export interface IssueStore {
   resume(id: string): Issue | undefined;
   /** 撤销一次完成/取消，把归档 Issue 放回指定状态。 */
   restore(id: string, status: IssueStatus): Issue | undefined;
+  /** 删掉一条还没开过会话的待办 Issue；有会话的不删（先取消）。 */
+  remove(id: string): Issue | undefined;
   setExecutionSessionId(id: string, executionSessionId: string): Issue | undefined;
   setItems(id: string, items: ChecklistItem[]): Issue | undefined;
   appendItems(
@@ -371,6 +373,14 @@ export function createIssueStore(
   }
 
   return {
+    remove(id) {
+      const issue = issues.get(id);
+      if (!issue) return undefined;
+      if (issue.planningSessionId || issue.executionSessionId) return undefined;
+      issues.delete(id);
+      persist();
+      return cloneIssue(issue);
+    },
     create(input): Issue {
       const title = input.title.trim();
       if (!title) {

@@ -93,6 +93,8 @@ export type DockDetailIssue = {
   type?: string;
   priority?: string;
   statusLabel?: string;
+  /** 已有规划 / 执行会话；缺省当作进行中。没有会话的进「待办」分组。 */
+  started?: boolean;
   latestUpdate?: { summary: string; at: number };
   unreadCount?: number;
   presence?: IssuePresence | null;
@@ -271,6 +273,12 @@ export interface DockDetailProps {
   /** Completed / cancelled issues, folded under 已完成 in the same rail. */
   closedIssues?: DockDetailIssue[];
   onSelectIssue?: (issueId: string) => void;
+  /** 待办事项还没有会话：打开规划弹窗，先开会话。 */
+  onOpenPlanning?: (issueId: string) => void;
+  /** 待办事项可以就地改标题 / 描述 / 优先级 / 类型。 */
+  onEditIssue?: (issueId: string) => void;
+  /** 待办事项还没开会话，可以直接删掉。 */
+  onDeleteIssue?: (issueId: string) => void;
   /** 已结束事项按页加载；不一次拉回整个归档。 */
   onLoadClosedIssues?: (
     offset: number,
@@ -424,15 +432,26 @@ function RailRow({
   issue,
   current,
   closed = false,
+  todo = false,
   onSelect,
+  onOpenPlanning,
+  onEditIssue,
 }: {
   issue: DockDetailIssue;
   current: boolean;
   closed?: boolean;
+  /** 待办：还没有会话，行右侧给「打开会话 / 编辑」。 */
+  todo?: boolean;
   onSelect: (issueId: string) => void;
+  onOpenPlanning?: (issueId: string) => void;
+  onEditIssue?: (issueId: string) => void;
 }) {
+  const openPlanning = todo ? onOpenPlanning : undefined;
+  const editIssue = todo ? onEditIssue : undefined;
   return (
-    <li>
+    <li
+      className={`dock-detail-rail-item${openPlanning || editIssue ? " dock-detail-rail-item--todo" : ""}`}
+    >
       <button
         type="button"
         className={`dock-detail-rail-row${closed ? " dock-detail-rail-row--closed" : ""}`}
@@ -447,13 +466,46 @@ function RailRow({
               priority: issue.priority ?? "p1",
               type: issue.type,
               presence: issue.presence ?? null,
-              ...(issue.statusLabel ? { statusLabel: issue.statusLabel } : {}),
+              // 待办分组已经把状态说完了，行里不再重复「待规划」。
+              ...(issue.statusLabel && !todo
+                ? { statusLabel: issue.statusLabel }
+                : {}),
               ...(issue.latestUpdate ? { latestUpdate: issue.latestUpdate } : {}),
               ...(issue.unreadCount ? { unreadCount: issue.unreadCount } : {}),
             } satisfies BotListIssue
           }
         />
       </button>
+      {openPlanning || editIssue ? (
+        <span className="dock-detail-rail-actions">
+          {openPlanning ? (
+            <button
+              type="button"
+              className="dock-detail-rail-action"
+              data-testid={`dock-detail-rail-open-${issue.issueId}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                openPlanning(issue.issueId);
+              }}
+            >
+              打开会话
+            </button>
+          ) : null}
+          {editIssue ? (
+            <button
+              type="button"
+              className="dock-detail-rail-action"
+              data-testid={`dock-detail-rail-edit-${issue.issueId}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                editIssue(issue.issueId);
+              }}
+            >
+              编辑
+            </button>
+          ) : null}
+        </span>
+      ) : null}
     </li>
   );
 }
@@ -467,6 +519,8 @@ function IssueRail({
   railWidth,
   onSelect,
   onSelectClosed,
+  onOpenPlanning,
+  onEditIssue,
   onResizeStart,
   onLoadMore,
   loadingMore = false,
@@ -480,6 +534,8 @@ function IssueRail({
   railWidth: number;
   onSelect: (issueId: string) => void;
   onSelectClosed: (issueId: string) => void;
+  onOpenPlanning?: (issueId: string) => void;
+  onEditIssue?: (issueId: string) => void;
   onResizeStart?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
@@ -496,6 +552,9 @@ function IssueRail({
     if (collapsed) el.setAttribute("inert", "");
     else el.removeAttribute("inert");
   }, [collapsed]);
+  // 分成进行中 / 待办：没有会话的事项以前混在同一个列表里，点开是空壳。
+  const startedIssues = issues.filter((issue) => issue.started !== false);
+  const todoIssues = issues.filter((issue) => issue.started === false);
   const completed = closedIssues.filter((issue) => !issue.cancelled);
   const cancelled = closedIssues.filter((issue) => issue.cancelled);
   const completedGroups = groupByCompletionDate(completed);
@@ -520,16 +579,55 @@ function IssueRail({
           <span>{issues.length}</span>
         </h3>
         <div className="dock-detail-rail-body">
-          <ul className="dock-detail-rail-rows">
-            {issues.map((issue) => (
-              <RailRow
-                key={issue.issueId}
-                issue={issue}
-                current={issue.issueId === currentId}
-                onSelect={onSelect}
-              />
-            ))}
-          </ul>
+          {startedIssues.length > 0 ? (
+            <section
+              className="dock-detail-rail-group"
+              data-testid="dock-detail-rail-group-started"
+            >
+              <div className="dock-detail-rail-group-head">
+                <span className="dock-detail-rail-group-label">进行中</span>
+                <span className="dock-detail-rail-group-count">
+                  {startedIssues.length}
+                </span>
+              </div>
+              <ul className="dock-detail-rail-rows">
+                {startedIssues.map((issue) => (
+                  <RailRow
+                    key={issue.issueId}
+                    issue={issue}
+                    current={issue.issueId === currentId}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {todoIssues.length > 0 ? (
+            <section
+              className="dock-detail-rail-group"
+              data-testid="dock-detail-rail-group-todo"
+            >
+              <div className="dock-detail-rail-group-head">
+                <span className="dock-detail-rail-group-label">待办</span>
+                <span className="dock-detail-rail-group-count">
+                  {todoIssues.length}
+                </span>
+              </div>
+              <ul className="dock-detail-rail-rows">
+                {todoIssues.map((issue) => (
+                  <RailRow
+                    key={issue.issueId}
+                    issue={issue}
+                    current={issue.issueId === currentId}
+                    todo
+                    onSelect={onSelect}
+                    onOpenPlanning={onOpenPlanning}
+                    onEditIssue={onEditIssue}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {closedIssues.length > 0 ? (
             <section className="dock-detail-rail-closed">
               <button
@@ -668,6 +766,9 @@ export function DockDetail({
   issues = [],
   closedIssues = [],
   onSelectIssue,
+  onOpenPlanning,
+  onEditIssue,
+  onDeleteIssue,
   onLoadClosedIssues,
   onOpenChangedFile,
   onOpenArtifact,
@@ -700,6 +801,7 @@ export function DockDetail({
   const fits = dockDetailRailFits(width, effectiveRailWidth);
   const [open, setOpen] = useState(true);
   const [peek, setPeek] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [loadedIssue, setLoadedIssue] = useState<ClosedIssueDetail | null>(null);
   const [closedLoading, setClosedLoading] = useState(false);
   const [extraClosedIssues, setExtraClosedIssues] = useState<DockDetailIssue[]>([]);
@@ -997,6 +1099,8 @@ export function DockDetail({
         setPeek(false);
       }}
       onSelectClosed={selectClosedIssue}
+      onOpenPlanning={onOpenPlanning}
+      onEditIssue={onEditIssue}
       onResizeStart={beginRailResize}
       onLoadMore={() => void loadMoreClosedIssues()}
       loadingMore={closedMoreLoading}
@@ -1175,6 +1279,8 @@ export function DockDetail({
   });
   const closable =
     issue.status !== "completed" && issue.status !== "cancelled";
+  // 没开会话的待办：完成 / 取消没有意义，只留删除。
+  const hasSession = Boolean(issueTabSessionId(issue));
   const suggestedCloseNote =
     [...displayUpdates]
       .filter((update) => update.kind === "assistant" || update.kind === "result")
@@ -1321,7 +1427,22 @@ export function DockDetail({
           </div>
         </div>
         <div className="dock-detail-actions">
-          {!closed && closable && (onCompleteIssue || onCancelIssue) ? (
+          {!closed && closable && !hasSession && onDeleteIssue ? (
+            <div className="dock-detail-close-actions">
+              <Tooltip text="删除" position="bottom" wrap={false}>
+                <button
+                  type="button"
+                  className="dock-detail-delete"
+                  aria-label="删除"
+                  data-testid="dock-detail-delete"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <i className="codicon codicon-trash" aria-hidden />
+                </button>
+              </Tooltip>
+            </div>
+          ) : null}
+          {!closed && closable && hasSession && (onCompleteIssue || onCancelIssue) ? (
             <div className="dock-detail-close-actions">
               {onCompleteIssue ? (
                 <Tooltip text="完成" position="bottom" wrap={false}>
@@ -1659,6 +1780,18 @@ export function DockDetail({
         ) : null}
       </div>
 
+      {deleteOpen ? (
+        <ConfirmDialog
+          title={`删除「${issue.title}」？`}
+          description="删除后不能恢复。这条事项还没开过会话，不会留下会话记录。"
+          confirmText="删除"
+          onConfirm={() => {
+            setDeleteOpen(false);
+            onDeleteIssue?.(issue.issueId);
+          }}
+          onCancel={() => setDeleteOpen(false)}
+        />
+      ) : null}
       {closeKind ? (
         <ConfirmDialog
           title={
@@ -1668,10 +1801,10 @@ export function DockDetail({
           }
           description={
             closeKind === "complete"
-              ? "结果说明会写进这条 Issue 的最终进展。"
-              : "取消原因会写进这条 Issue 的最终进展。"
+              ? "结果说明会写进这条事项的最终进展。"
+              : "取消原因会写进这条事项的最终进展。"
           }
-          confirmText={closeKind === "complete" ? "完成" : "取消 Issue"}
+          confirmText={closeKind === "complete" ? "完成" : "取消事项"}
           confirmDisabled={closeBusy || closeLoading || !closeNote.trim()}
           onCancel={() => {
             closeRequestRef.current += 1;
