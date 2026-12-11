@@ -174,6 +174,9 @@ const CHECK_STATUS_ORDER = ["running", "pending", "done"] as const;
 /** 本轮改动默认只露前几个，其余展开看。 */
 const CHANGED_FILES_PREVIEW = 5;
 
+/** Hover 400ms 才出 tooltip，划过多行时不闪一串。 */
+const DETAIL_TOOLTIP_DELAY_MS = 400;
+
 const CHECK_STATUS_LABEL: Record<string, string> = {
   running: "进行中",
   pending: "待办",
@@ -276,6 +279,7 @@ function DetailTitle({ title }: { title: string }) {
   }, [title]);
   return (
     <Tooltip
+      showDelay={DETAIL_TOOLTIP_DELAY_MS}
       text={title}
       position="bottom"
       content={<span className="dock-detail-path-tip">{title}</span>}
@@ -459,7 +463,7 @@ function DetailIconButton({
   children: ReactNode;
 }) {
   return (
-    <Tooltip text={label} position="bottom">
+    <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text={label} position="bottom">
       <button
         type="button"
         className="preview-pane-button"
@@ -560,7 +564,7 @@ function RailRow({
       {openPlanning || editIssue ? (
         <span className="dock-detail-rail-actions">
           {openPlanning ? (
-            <Tooltip text="打开会话" position="bottom" wrap={false}>
+            <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text="打开会话" position="bottom" wrap={false}>
               <button
                 type="button"
                 className="dock-detail-rail-action"
@@ -576,7 +580,7 @@ function RailRow({
             </Tooltip>
           ) : null}
           {editIssue ? (
-            <Tooltip text="编辑" position="bottom" wrap={false}>
+            <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text="编辑" position="bottom" wrap={false}>
               <button
                 type="button"
                 className="dock-detail-rail-action"
@@ -1615,7 +1619,7 @@ export function DockDetail({
         <div className="dock-detail-actions">
           {!closed && closable && !hasSession && onDeleteIssue ? (
             <div className="dock-detail-close-actions">
-              <Tooltip text="删除" position="bottom" wrap={false}>
+              <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text="删除" position="bottom" wrap={false}>
                 <button
                   type="button"
                   className="dock-detail-delete"
@@ -1631,7 +1635,7 @@ export function DockDetail({
           {!closed && closable && hasSession && (onCompleteIssue || onCancelIssue) ? (
             <div className="dock-detail-close-actions">
               {onCompleteIssue ? (
-                <Tooltip text="完成" position="bottom" wrap={false}>
+                <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text="完成" position="bottom" wrap={false}>
                   <button
                     type="button"
                     className="dock-detail-complete"
@@ -1643,7 +1647,7 @@ export function DockDetail({
                 </Tooltip>
               ) : null}
               {onCancelIssue ? (
-                <Tooltip text="取消" position="bottom" wrap={false}>
+                <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text="取消" position="bottom" wrap={false}>
                   <button
                     type="button"
                     className="dock-detail-cancel"
@@ -1852,6 +1856,7 @@ export function DockDetail({
                       : "";
                     return (
                       <Tooltip
+                        showDelay={DETAIL_TOOLTIP_DELAY_MS}
                         key={filePath}
                         text={filePath}
                         position="bottom-right"
@@ -1954,13 +1959,14 @@ export function DockDetail({
                   {workdir ? (
                     <span className="dock-detail-workdir-row">
                       <Tooltip
+                        showDelay={DETAIL_TOOLTIP_DELAY_MS}
                         text={workdir}
                         position="bottom"
                         content={<span className="dock-detail-workdir-tip">{workdir}</span>}
                       >
                         <span className="dock-detail-workdir">{workdirLabel(workdir)}</span>
                       </Tooltip>
-                      <Tooltip text={workdirCopied ? "已复制" : "复制路径"} position="bottom">
+                      <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text={workdirCopied ? "已复制" : "复制路径"} position="bottom">
                         <button
                           type="button"
                           className="dock-detail-workdir-copy"

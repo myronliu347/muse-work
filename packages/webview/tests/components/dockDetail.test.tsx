@@ -409,6 +409,11 @@ describe("dock detail tab", () => {
       );
 
       await user.hover(screen.getByRole("heading", { name: RADII }));
+      // Hover tooltips wait 400ms; crossing a list should not flash them.
+      expect(document.querySelector(".tooltip-box.visible")).toBeNull();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      });
       expect(document.querySelector(".tooltip-box.visible")).toHaveTextContent(RADII);
     } finally {
       scrollWidth.mockRestore();
@@ -2285,6 +2290,10 @@ describe("assistant dock detail", () => {
 
     const row = document.querySelector(".dock-detail-file-row") as HTMLElement;
     await user.hover(row);
+    expect(document.querySelector(".tooltip-box.visible")).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
     const tip = document.querySelector(".tooltip-box.visible");
     expect(tip).toHaveTextContent(file);
     // The row is full width; anchor the tip to its left so it sits under the
