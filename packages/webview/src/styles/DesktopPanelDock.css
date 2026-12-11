@@ -1251,13 +1251,22 @@
   white-space: nowrap;
 }
 
+/* 全部完成时只有对勾，状态列收窄；有文字状态时仍保留 42px 对齐。 */
+.dock-detail-check-list--compact .dock-detail-check-badge {
+  min-width: 14px;
+}
+
+.dock-detail-check-list--compact li {
+  gap: 8px;
+}
+
 /* 完成态不再重复「完成」两个字：头部已有「完成 4」，行里给一个对勾。 */
 .dock-detail-check-badge--done {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
   margin-top: 3px;
-  color: var(--status-success-text);
+  color: var(--status-success-solid);
   font-size: 13px;
 }
 
@@ -1266,7 +1275,7 @@
 }
 
 .dock-detail-check-list li[data-status="done"] .dock-detail-check-badge {
-  color: var(--status-success-text);
+  color: var(--status-success-solid);
 }
 
 .dock-detail-check-body {

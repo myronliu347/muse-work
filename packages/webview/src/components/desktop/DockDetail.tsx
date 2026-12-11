@@ -2176,6 +2176,8 @@ function Checklist({
   const summary = [...CHECK_STATUS_ORDER, ...Object.keys(counts).filter(
     (status) => !CHECK_STATUS_ORDER.includes(status as (typeof CHECK_STATUS_ORDER)[number]),
   )].filter((status) => counts[status]);
+  // 全部完成时行里只剩对勾，状态列收窄；有文字状态时才保留 42px 对齐。
+  const allDone = ranked.length > 0 && ranked.every((item) => item.status === "done");
 
   return (
     <section className="dock-detail-checks" data-testid={testId}>
@@ -2189,7 +2191,9 @@ function Checklist({
           ))}
         </div>
       </div>
-      <ol className="dock-detail-check-list">
+      <ol
+        className={`dock-detail-check-list${allDone ? " dock-detail-check-list--compact" : ""}`}
+      >
         {ranked.map((item) => (
           <CheckItem key={item.id} item={item} />
         ))}

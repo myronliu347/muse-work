@@ -1037,6 +1037,33 @@ describe("dock detail tab", () => {
     expect(
       checklist.querySelector('li[data-status="pending"] .dock-detail-check-badge'),
     ).toHaveTextContent("待办");
+    expect(checklist.querySelector(".dock-detail-check-list")).not.toHaveClass(
+      "dock-detail-check-list--compact",
+    );
+  });
+
+  it("compacts the status column when every checklist item is done", () => {
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      items: [
+        { id: "a", content: "做完了 A", status: "done" },
+        { id: "b", content: "做完了 B", status: "done" },
+      ],
+    });
+    render(
+      <DockDetail
+        selection={{ kind: "issue", issue: radii }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    const checklist = screen.getByTestId("dock-detail-checklist");
+    expect(checklist.querySelector(".dock-detail-check-list")).toHaveClass(
+      "dock-detail-check-list--compact",
+    );
   });
 
   it("shows a queue item's type, title, and body without an open button", () => {
