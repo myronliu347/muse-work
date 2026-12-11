@@ -2218,6 +2218,43 @@ describe("assistant dock detail", () => {
     expect(rows[2].querySelector(".dock-detail-file-dir")).toBeNull();
   });
 
+  it("shows the full path in a left-anchored changed-file tooltip", async () => {
+    const user = userEvent.setup();
+    const file = "/work/a/src/index.ts";
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "u-1",
+          at: Date.now(),
+          kind: "assistant",
+          summary: "改了 1 个文件",
+          changedFiles: [file],
+        },
+      ],
+      updateCount: 1,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+        />
+      </MuseTheme>,
+    );
+
+    const row = document.querySelector(".dock-detail-file-row") as HTMLElement;
+    await user.hover(row);
+    const tip = document.querySelector(".tooltip-box.visible");
+    expect(tip).toHaveTextContent(file);
+    // The row is full width; anchor the tip to its left so it sits under the
+    // file name instead of floating in the middle of the card.
+    expect(tip).toHaveClass("tooltip-bottom-right");
+  });
+
   it("shows progress, changed files and artifacts", async () => {
     const user = userEvent.setup();
     const onOpenChangedFile = vi.fn();

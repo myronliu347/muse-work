@@ -1831,7 +1831,7 @@ export function DockDetail({
                       <Tooltip
                         key={filePath}
                         text={filePath}
-                        position="bottom"
+                        position="bottom-right"
                         content={<span className="dock-detail-path-tip">{filePath}</span>}
                         wrap={false}
                       >
