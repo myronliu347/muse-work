@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>详情面板 · 视觉调整原型</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #0f0f0f;
+    --card: #1b1b1b;
+    --card-hover: #242424;
+    --line: #2d2d2d;
+    --line-soft: #262626;
+    --ink: #ededed;
+    --ink-2: #d7cfcb;
+    --ink-3: #a9a29f;
+    --ink-4: #918b88;
+    --accent: #e8947d;
+    --accent-soft: rgba(232, 148, 125, 0.13);
+    --green: #93dab8;
+    --green-bg: rgba(147, 218, 184, 0.10);
+    --amber: #f3d38c;
+    --amber-bg: rgba(243, 211, 140, 0.10);
+    --progress: rgba(226, 104, 86, 0.14);
+    --progress-line: rgba(226, 104, 86, 0.38);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #060606;
+    color: #d8d8d8;
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .page { padding: 30px 30px 80px; }
+  .top { width: 1180px; max-width: 100%; margin: 0 auto 24px; }
+  .top h1 { margin: 0 0 8px; font-size: 21px; font-weight: 600; letter-spacing: 0.2px; color: #f4f4f4; }
+  .top p { margin: 0; max-width: 980px; font-size: 13px; line-height: 1.7; color: #9c9c9c; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip { padding: 6px 10px; border: 1px solid #2a2a2a; border-radius: 999px; background: #101010; color: #b0b0b0; font-size: 11px; line-height: 1; }
+  .chip-btn { cursor: pointer; font-family: inherit; }
+  .chip-btn:hover { border-color: #3a3a3a; color: #e0e0e0; }
+  .annot-btn {
+    position: fixed; right: 22px; bottom: 22px; z-index: 9;
+    padding: 8px 12px; border: 1px solid #3a3a3a; border-radius: 8px;
+    background: #1c1c1c; color: #ddd; font: 12px var(--font); cursor: pointer;
+  }
+  .annot-btn:hover { background: #262626; }
+
+  .compare { width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 42px; }
+  .stage { width: 1180px; }
+  .stage-label { display: flex; align-items: baseline; gap: 10px; margin: 0 0 9px; padding-right: 18px; font-size: 12px; color: #8f8f8f; }
+  .stage-label b { font-size: 13px; font-weight: 600; color: #f0f0f0; }
+  .stage-label .note { margin-left: auto; color: #777; font-size: 11px; }
+
+  .sheet {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid #242424;
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12px;
+    line-height: 1.5;
+    --meta-fs: 10px;
+    --action-fs: 10px;
+    --note-fs: 10.5px;
+    --file-fs: 10.5px;
+    --file-icon: 14px;
+    --desc-title-fs: 11px;
+    --desc-preview-fs: 11.5px;
+    --status-fs: 10.5px;
+    --copy-size: 20px;
+    --field-gap: 2px;
+  }
+  .sheet--proposed {
+    --meta-fs: 11px;
+    --action-fs: 11px;
+    --note-fs: 11px;
+    --file-fs: 12px;
+    --file-icon: 16px;
+    --desc-title-fs: 12px;
+    --desc-preview-fs: 12px;
+    --status-fs: 11px;
+    --copy-size: 22px;
+    --field-gap: 6px;
+  }
+  .sheet--narrow { width: 420px; border-radius: 11px; }
+
+  /* tabs */
+  .tabs { display: flex; align-items: center; gap: 1px; height: 42px; padding: 0 10px; border-bottom: 1px solid #1e1e1e; }
+  .tab { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 236px; height: 30px; padding: 0 10px; border-radius: 7px; color: #b6b6b6; }
+  .tab:hover { color: #e6e6e6; }
+  .tab.active { background: #1d1d1d; color: #f3f3f3; }
+  .tab .ico { flex: none; display: grid; place-items: center; width: 14px; height: 14px; color: #9a9a9a; }
+  .tab.active .ico { color: var(--accent); }
+  .tab .ico img { display: block; width: 14px; height: 14px; }
+  .tab .t {
+    min-width: 0; overflow: hidden; white-space: nowrap;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  }
+  .tab.active .t { max-width: 150px; }
+  .tab .t.short { max-width: 118px; }
+  .sep { flex: none; width: 1px; height: 14px; margin: 0 5px; background: #242424; }
+  .tab-add { display: grid; place-items: center; width: 26px; height: 26px; margin-left: 6px; border-radius: 6px; color: #8a8a8a; font-size: 17px; font-weight: 300; }
+  .tab-add:hover { background: #1d1d1d; color: #ddd; }
+
+  /* toolbar */
+  .col { width: 100%; }
+  .toolbar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; }
+  .tb-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .title { min-width: 0; margin: 0; overflow: hidden; color: #f2f2f2; font-size: 13px; font-weight: 600; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+  .tags { display: flex; flex: none; gap: 6px; }
+  .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; background: #242424; color: #e4e4e4; font-size: 11px; font-weight: 600; line-height: 1; }
+  .tag.p1 { border: 1px solid rgba(243, 211, 140, 0.20); background: var(--amber-bg); color: var(--amber); }
+  .actions { display: flex; flex: none; align-items: center; gap: 2px; }
+  .ib { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #969696; cursor: pointer; }
+  .ib:hover { background: var(--card-hover); color: #e0e0e0; }
+  .ib svg { width: 14px; height: 14px; }
+
+  /* body */
+  .detail { padding: 20px 14px 40px; }
+  .card { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .progress { border-color: var(--progress-line); background: linear-gradient(158deg, var(--progress), rgba(226, 104, 86, 0) 62%), var(--card); }
+  .sec-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 7px; }
+  .sec-label { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  .meta { margin-left: auto; color: var(--ink-4); font-size: var(--meta-fs); font-variant-numeric: tabular-nums; }
+  .action { margin-left: 8px; color: var(--accent); font-size: var(--action-fs); }
+  .summary { margin: 0; color: var(--ink); font-size: 12px; line-height: 1.6; }
+  .note { margin: 7px 0 0; color: var(--ink-3); font-size: var(--note-fs); line-height: 1.5; }
+
+  /* checklist */
+  .check-section { margin: 0 0 16px; }
+  .check-section .sec-head { margin-bottom: 8px; }
+  .pill { margin-left: auto; padding: 4px 8px; border-radius: 999px; background: var(--green-bg); color: var(--green); font-size: 11px; font-weight: 600; line-height: 1; }
+  .check-list { margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--card); list-style: none; }
+  .check-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line-soft); color: var(--ink); font-size: 13px; line-height: 1.55; }
+  .check-row:first-child { border-top: 0; }
+  .badge { flex: 0 0 42px; margin-top: 2px; color: var(--green); font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .sheet--proposed .card.list-card { padding: 0; }
+  .sheet--proposed .list-card .sec-head { margin: 0; padding: 12px 14px 9px; }
+  .sheet--proposed .list-card .check-list { border: 0; border-radius: 0; background: transparent; }
+  .sheet--proposed .list-card .check-row { padding: 9px 14px; border-top: 1px solid var(--line-soft); }
+  .sheet--proposed .list-card .check-row:first-child { border-top: 1px solid var(--line-soft); }
+
+  /* changes */
+  .changes { padding: 0; }
+  .changes .sec-head { margin: 0; padding: 12px 14px 6px; }
+  .files { padding: 0 8px 8px; }
+  .file {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; min-width: 0; padding: 6px 6px;
+    border: 0; border-radius: 6px; background: transparent;
+    color: var(--ink-3); font: inherit; font-size: var(--file-fs);
+    text-align: left; cursor: pointer;
+  }
+  .file:hover { background: var(--card-hover); color: var(--ink); }
+  .file .fi { display: block; flex: none; width: var(--file-icon); height: var(--file-icon); }
+  .file .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .fa { flex: none; margin-left: auto; color: var(--ink-4); font-size: var(--action-fs); }
+  .file:hover .fa { color: var(--accent); }
+  .sheet--proposed .file { padding: 7px 6px; }
+
+  /* status line */
+  .status { display: flex; align-items: baseline; gap: 7px; margin: 0; padding: 8px 2px; color: var(--ink-4); font-size: var(--status-fs); line-height: 1.45; }
+  .status .s-time { font-variant-numeric: tabular-nums; }
+  .status .s-text { color: var(--ink-3); overflow-wrap: anywhere; }
+  .sheet--proposed .status { padding: 8px 0; }
+
+  /* description */
+  .desc { margin: 14px 0; padding: 0; }
+  .desc .trigger {
+    display: flex; align-items: center; gap: 5px;
+    width: 100%; padding: 11px 12px;
+    border: 0; background: transparent; color: var(--ink-3);
+    font: inherit; text-align: left; cursor: pointer;
+  }
+  .desc .chev { flex: none; display: grid; place-items: center; width: 13px; height: 13px; color: var(--ink-4); }
+  .desc .chev svg { width: 13px; height: 13px; }
+  .desc .dtitle { flex: none; color: var(--ink-3); font-size: var(--desc-title-fs); font-weight: 600; white-space: nowrap; }
+  .desc .dprev { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-4); font-size: var(--desc-preview-fs); white-space: nowrap; text-overflow: ellipsis; }
+  .desc .chev { transition: transform 0.15s ease; }
+  .desc.open .chev { transform: rotate(90deg); }
+  .desc .desc-body { padding: 0 12px 12px; color: var(--ink-3); font-size: 13px; line-height: 1.65; }
+  .desc .desc-body p { margin: 0 0 8px; }
+  .desc .desc-body p:last-child { margin-bottom: 0; }
+  .desc .desc-body ul { margin: 0 0 8px; padding-left: 18px; }
+  .desc .desc-body code { padding: 1px 4px; border-radius: 3px; background: #262626; color: #d9d2cf; font-size: 12px; }
+  .sheet--proposed .desc .trigger { gap: 6px; padding: 12px 14px; }
+  .sheet--proposed .desc .dtitle { color: var(--ink-2); }
+  .sheet--proposed .desc .desc-body { padding: 0 14px 14px; }
+
+  /* fields */
+  .fields { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; }
+  .frow { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; align-items: start; }
+  .fields dt { margin: 0; color: var(--ink-4); font-size: 12px; line-height: 1.45; }
+  .fields dd { display: flex; align-items: center; gap: var(--field-gap); min-width: 0; margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+  .copy { display: grid; flex: none; place-items: center; width: var(--copy-size); height: var(--copy-size); padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink-4); cursor: pointer; }
+  .copy:hover { background: var(--card-hover); color: var(--ink); }
+  .copy svg { width: 12px; height: 12px; }
+  .sheet--proposed .fields { margin-top: 16px; }
+
+  button:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; }
+
+  /* narrow */
+  .narrow-section { width: 1180px; margin: 50px auto 0; }
+  .narrow-section > h2 { margin: 0 0 4px; color: #f0f0f0; font-size: 14px; font-weight: 600; }
+  .narrow-section > p { margin: 0 0 16px; color: #8d8d8d; font-size: 12px; }
+  .compare-narrow { display: flex; align-items: flex-start; gap: 24px; width: 864px; }
+  .narrow-stage { width: 420px; }
+  .sheet--narrow .tabs { padding: 0 8px; }
+  .sheet--narrow .tab:not(.active), .sheet--narrow .sep { display: none; }
+  .sheet--narrow .tab.active { max-width: 310px; }
+  .sheet--narrow .tab.active .t { max-width: 210px; }
+  .sheet--narrow .toolbar { padding: 0 12px; }
+  .sheet--narrow .detail { padding: 18px 12px 32px; }
+
+  /* annotations */
+  .annot-on [data-annot] { position: relative; outline: 1px dashed rgba(232, 148, 125, 0.55); outline-offset: 3px; }
+  .annot-on [data-annot]::after {
+    content: attr(data-annot);
+    position: absolute; top: -9px; right: -9px; z-index: 3;
+    display: grid; place-items: center;
+    width: 18px; height: 18px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #141414;
+    font-size: 11px; font-weight: 700;
+  }
+  .annot-on .status[data-annot]::after,
+  .annot-on .fields[data-annot]::after { right: auto; left: -9px; }
+
+  /* legend + edge */
+  .legend { width: 1180px; margin: 54px auto 0; padding-top: 18px; border-top: 1px solid #222; }
+  .legend h2 { margin: 0 0 12px; color: #f0f0f0; font-size: 14px; font-weight: 600; }
+  .legend ol { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 36px; margin: 0; padding-left: 20px; }
+  .legend li { color: #a8a8a8; font-size: 12.5px; line-height: 1.7; }
+  .legend li b { color: #e8e8e8; font-weight: 600; }
+  .edge { width: 1180px; margin: 28px auto 0; }
+  .edge h2 { margin: 0 0 10px; color: #f0f0f0; font-size: 14px; font-weight: 600; }
+  .edge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .edge-card { padding: 12px 14px; border: 1px solid #262626; border-radius: 10px; background: #141414; }
+  .edge-label { margin-bottom: 6px; color: #888; font-size: 11px; }
+  .edge-line { overflow: hidden; color: #a9a29f; white-space: nowrap; text-overflow: ellipsis; }
+  .edge-line.current { font-size: 11.5px; }
+  .edge-line.proposed { color: #c9c3c0; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1>详情面板 · 视觉调整原型</h1>
+    <p>同一个事项、同一份数据。上：截图宽度 1180px；下：常规 dock 420px。建议版只动视觉——section 统一成卡片、辅助字号 11px 起、说明预览去 Markdown、状态行对齐；宽度保持铺满。真正的点击/悬停可以在这个页面上试。</p>
+    <div class="chips">
+      <span class="chip">深色</span>
+      <span class="chip">1180 / 420</span>
+      <span class="chip">事项栏收起</span>
+      <span class="chip">右下角「标注」看 5 处改动</span>
+    </div>
+  </header>
+
+  <section id="compare" class="compare">
+    <div class="stage">
+      <div class="stage-label">
+        <b>现状</b><span>截图里的样子 · 1180px</span>
+        <span class="note">9.5–10.5px 小字 · 结构不统一</span>
+      </div>
+      <div data-sheet="current"></div>
+    </div>
+    <div class="stage">
+      <div class="stage-label">
+        <b>建议</b><span>统一 section / 字号上调 / 宽度铺满 · 1180px</span>
+        <span class="note">5 处改动 · 宽度不动</span>
+      </div>
+      <div data-sheet="proposed"></div>
+    </div>
+  </section>
+
+  <section class="narrow-section">
+    <h2>窄 dock · 420px</h2>
+    <p>常规宽度下两版并排看：建议版只是把 section 收进卡片、把小字提一档，不改变信息顺序。</p>
+    <div id="compare-narrow" class="compare-narrow">
+      <div class="narrow-stage">
+        <div class="stage-label"><b>现状</b><span>420px</span></div>
+        <div data-sheet="current" data-narrow></div>
+      </div>
+      <div class="narrow-stage">
+        <div class="stage-label"><b>建议</b><span>420px</span></div>
+        <div data-sheet="proposed" data-narrow></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="legend">
+    <h2>改了哪 5 处</h2>
+    <ol>
+      <li><b>任务清单并进卡片</b>：卡头与「本轮改动」同款，列表不再套第二层边框；section 标题都在卡内、同一条左缘。</li>
+      <li><b>辅助字号上移一档</b>：文件行 12、动作/时间/计数/note 11；不再有 9.5 / 10 / 10.5 三档混用。</li>
+      <li><b>任务说明</b>：标题和预览 12px；预览去掉 <code>-</code> / <code>**</code> 这类 Markdown 符号，截断补「…」。</li>
+      <li><b>状态行</b>：11px，去掉 2px 缩进，和卡片同左缘；和上下卡片的间距收一点。</li>
+      <li><b>工作目录</b>：复制按钮 22px、间距 6px；长目录名省略时按钮不被挤掉。</li>
+    </ol>
+  </section>
+
+  <section class="edge">
+    <h2>边界内容 · 说明预览</h2>
+    <div class="edge-grid">
+      <div class="edge-card">
+        <div class="edge-label">现状：只去掉 #，列表/加粗符号会原样露出</div>
+        <div class="edge-line current">- **现象**：侧边栏菜单项的图标和文字整体偏左，没有落在整行的水平中心…</div>
+      </div>
+      <div class="edge-card">
+        <div class="edge-label">建议：去掉 Markdown 标记，再按宽度补 …</div>
+        <div class="edge-line proposed">现象：侧边栏菜单项的图标和文字整体偏左，没有落在整行的水平中心…</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<button id="annotBtn" class="annot-btn">标注</button>
+
+<script>
+  const PY = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB2aWV3Qm94PSIwIDAgMzIgMzIiPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iYSIgeDE9Ii0xMzMuMjY4IiB5MT0iLTIwMi45MSIgeDI9Ii0xMzMuMTk4IiB5Mj0iLTIwMi44NCIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSgyNTI0My4wNjEgMzg1MTkuMTcpIHNjYWxlKDE4OS4zOCAxODkuODEpIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMzg3ZWI4Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMzY2OTk0Ii8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImIiIHgxPSItMTMzLjU3NSIgeTE9Ii0yMDMuMjAzIiB4Mj0iLTEzMy40OTUiIHkyPSItMjAzLjEzMyIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSgyNTMwOS4wNjEgMzg1ODMuNDIpIHNjYWxlKDE4OS4zOCAxODkuODEpIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZlMDUyIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZjMzMxIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHRpdGxlPmZpbGVfdHlwZV9weXRob248L3RpdGxlPjxwYXRoIGQ9Ik0xNS44ODUsMi4xYy03LjEsMC02LjY1MSwzLjA3LTYuNjUxLDMuMDdWOC4zNmg2Ljc1MnYxSDYuNTQ1UzIsOC44LDIsMTYuMDA1czQuMDEzLDYuOTEyLDQuMDEzLDYuOTEySDguMzNWMTkuNTU2cy0uMTMtNC4wMTMsMy45LTQuMDEzaDYuNzYyczMuNzcyLjA2LDMuNzcyLTMuNjUyVjUuOHMuNTcyLTMuNzEyLTYuODQyLTMuNzEyaDBaTTEyLjE1Myw0LjIzN2ExLjIxNCwxLjIxNCwwLDEsMS0xLjE4MywxLjI0NHYtLjAyYTEuMjE0LDEuMjE0LDAsMCwxLDEuMjE0LTEuMjE0aDBaIiBzdHlsZT0iZmlsbDp1cmwoI2EpIi8+PHBhdGggZD0iTTE2LjA4NSwyOS45MWM3LjEsMCw2LjY1MS0zLjA4LDYuNjUxLTMuMDhWMjMuNjVIMTUuOTg1di0xaDkuNDdTMzAsMjMuMTU4LDMwLDE1Ljk5NXMtNC4wMTMtNi45MTItNC4wMTMtNi45MTJIMjMuNjRWMTIuNHMuMTMsNC4wMTMtMy45LDQuMDEzSDEyLjk3NVM5LjIsMTYuMzU2LDkuMiwyMC4wNjhWMjYuMnMtLjU3MiwzLjcxMiw2Ljg0MiwzLjcxMmguMDRabTMuNzMyLTIuMTQ3QTEuMjE0LDEuMjE0LDAsMSwxLDIxLDI2LjUxOXYuMDNhMS4yMTQsMS4yMTQsMCwwLDEtMS4yMTQsMS4yMTRoLjAzWiIgc3R5bGU9ImZpbGw6dXJsKCNiKSIvPjwvc3ZnPg==";
+  const NPM = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHRpdGxlPmZpbGVfdHlwZV9ucG08L3RpdGxlPjxwYXRoIGQ9Ik0yLDEwLjU1NUgzMHY5LjMzNUgxNnYxLjU1Nkg5Ljc3OFYxOS44ODlIMlptMS41NTYsNy43NzlINi42NjdWMTMuNjY2SDguMjIydjQuNjY3SDkuNzc4VjEyLjExMUgzLjU1NlptNy43NzgtNi4yMjN2Ny43NzloMy4xMTFWMTguMzM0aDMuMTExVjEyLjExMVptMy4xMTEsMS41NTZIMTZ2My4xMTJIMTQuNDQ0Wm00LjY2Ny0xLjU1NnY2LjIyM2gzLjExMVYxMy42NjZoMS41NTZ2NC42NjdoMS41NTZWMTMuNjY2aDEuNTU2djQuNjY3aDEuNTU2VjEyLjExMVoiIHN0eWxlPSJmaWxsOiNjYjM4MzciLz48L3N2Zz4=";
+
+  const I = {
+    activity: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 9V5M7 11V3M11 8V6"/></svg>',
+    globe: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.15"><circle cx="7" cy="7" r="5.4"/><path d="M1.6 7h10.8M7 1.6c1.8 1.8 1.8 9 0 10.8M7 1.6c-1.8 1.8-1.8 9 0 10.8"/></svg>',
+    diff: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="2.5" width="4.6" height="9" rx="1"/><rect x="7.9" y="2.5" width="4.6" height="9" rx="1"/></svg>',
+    comment: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.2 2.8h9.6v6.1H6.1L3.2 11V8.9H2.2z"/></svg>',
+    code: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4 2.2 7 5 10M9 4l2.8 3L9 10"/></svg>',
+    folder: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M1.8 3.4h3.6l1.3 1.7h5.5v5.7H1.8z"/></svg>',
+    list: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5h3M2.5 7h3M2.5 10.5h3M8.5 3.5h3M8.5 7h3M8.5 10.5h3"/></svg>',
+    chevron: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 3.2 9 7l-3.8 3.8"/></svg>',
+    copy: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="4.6" y="4.6" width="7" height="7" rx="1.4"/><path d="M3 9.4V3h6.4"/></svg>'
+  };
+
+  const TITLE = '原型侧边栏菜单项（图标+文字）水平居中的成因';
+  const TASKS = [
+    '下载并解包沙箱 05ad8e1a 归档',
+    '定位居中样式落点（文件+行号）',
+    '查生成日志里这段样式的来源',
+    '判定归属层、范围并出报告'
+  ];
+  const FILES = ['excerpt.py', 'ts.py', 'writes.py', 'writes2.py', 'writes3.py'];
+
+  function tabBar() {
+    return `<div class="tabs">
+      <div class="tab active"><span class="ico">${I.activity}</span><span class="t">${TITLE}</span></div>
+      <span class="sep"></span>
+      <div class="tab"><span class="ico">${I.globe}</span><span class="t short">沙箱 05ad8e1a</span></div>
+      <span class="sep"></span>
+      <div class="tab"><span class="ico"><img src="${NPM}" width="14" height="14" alt=""></span><span class="t short">package.json</span></div>
+      <span class="sep"></span>
+      <div class="tab"><span class="ico">${I.diff}</span><span class="t short">变更</span></div>
+      <span class="tab-add">+</span>
+    </div>`;
+  }
+
+  function toolbar() {
+    return `<div class="toolbar">
+      <div class="tb-main">
+        <h2 class="title">${TITLE}</h2>
+        <div class="tags"><span class="tag">进行中</span><span class="tag p1">P1</span></div>
+      </div>
+      <div class="actions">
+        <button class="ib" aria-label="打开会话" title="打开会话">${I.comment}</button>
+        <button class="ib" aria-label="在 IDE 中打开" title="在 IDE 中打开">${I.code}</button>
+        <button class="ib" aria-label="在访达中打开" title="在访达中打开">${I.folder}</button>
+        <button class="ib" aria-label="事项列表" title="事项列表">${I.list}</button>
+      </div>
+    </div>`;
+  }
+
+  function progress() {
+    return `<section class="card progress">
+      <div class="sec-head"><span class="sec-label">最近状态</span><span class="meta">10:32</span></div>
+      <p class="summary">回合结束</p>
+      <p class="note">这一轮的文字结论在会话里；这里只记系统状态。</p>
+    </section>`;
+  }
+
+  function checklist(proposed) {
+    const rows = TASKS.map((task) => `<li class="check-row"><span class="badge">完成</span><span>${task}</span></li>`).join('');
+    if (proposed) {
+      return `<section class="card list-card" data-annot="1">
+        <div class="sec-head"><span class="sec-label">任务清单</span><span class="pill">完成 4</span></div>
+        <ol class="check-list">${rows}</ol>
+      </section>`;
+    }
+    return `<section class="check-section">
+      <div class="sec-head"><span class="sec-label">任务清单</span><span class="pill">完成 4</span></div>
+      <ol class="check-list">${rows}</ol>
+    </section>`;
+  }
+
+  function changes(proposed) {
+    const rows = FILES.map((file) => `<button type="button" class="file"><img class="fi" src="${PY}" alt=""><span class="fn">${file}</span><span class="fa">查看代码</span></button>`).join('');
+    return `<section class="card changes"${proposed ? ' data-annot="2"' : ''}>
+      <div class="sec-head"><span class="sec-label">本轮改动</span><span class="meta">12 个文件</span><span class="action">展开全部</span></div>
+      <div class="files">${rows}</div>
+    </section>`;
+  }
+
+  function status(proposed) {
+    return `<div class="status"${proposed ? ' data-annot="4"' : ''}><span class="s-time">10:29</span><span class="s-kind">状态</span><span class="s-text">这一轮做完，等你确认</span></div>`;
+  }
+
+  function description(proposed) {
+    return `<section class="card desc"${proposed ? ' data-annot="3"' : ''}>
+      <button type="button" class="trigger" aria-expanded="false">
+        <span class="chev">${I.chevron}</span>
+        <span class="dtitle">任务说明</span>
+        <span class="dprev">现象：原型侧边栏的一级菜单项（图标+文字）整体偏左，没有落在整行的水平中心，禁用态下也一样。</span>
+      </button>
+      <div class="desc-body" hidden>
+        <p>现象：原型侧边栏的一级菜单项（图标+文字）整体偏左，没有落在整行的水平中心，禁用态下也一样。</p>
+        <p>复现路径：原型侧边栏 → 菜单项 → 图标+文字。目标：图标和文字在整行内水平居中，且不随禁用态改变。</p>
+        <ul>
+          <li>影响范围：所有一级菜单项</li>
+          <li>相关变量：<code>align-items</code> / <code>justify-content</code></li>
+        </ul>
+      </div>
+    </section>`;
+  }
+
+  function fields(proposed) {
+    return `<dl class="fields"${proposed ? ' data-annot="5"' : ''}>
+      <div class="frow">
+        <dt>工作目录</dt>
+        <dd><span>assistant-chat</span><button class="copy" aria-label="复制路径" title="复制路径">${I.copy}</button></dd>
+      </div>
+    </dl>`;
+  }
+
+  function sheet(variant, narrow) {
+    const proposed = variant === 'proposed';
+    return `<div class="sheet sheet--${variant}${narrow ? ' sheet--narrow' : ''}">
+      ${tabBar()}
+      <div class="col">
+        ${toolbar()}
+        <div class="detail">
+          ${progress()}
+          ${checklist(proposed)}
+          ${changes(proposed)}
+          ${status(proposed)}
+          ${description(proposed)}
+          ${fields(proposed)}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  document.querySelectorAll('[data-sheet]').forEach((el) => {
+    el.innerHTML = sheet(el.dataset.sheet, el.hasAttribute('data-narrow'));
+  });
+
+  document.querySelectorAll('.desc .trigger').forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      const card = trigger.closest('.desc');
+      const body = card.querySelector('.desc-body');
+      const open = card.classList.toggle('open');
+      body.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+    });
+  });
+
+  const compare = document.getElementById('compare');
+  const annotBtn = document.getElementById('annotBtn');
+  annotBtn.addEventListener('click', () => {
+    const on = compare.classList.toggle('annot-on');
+    annotBtn.textContent = on ? '隐藏标注' : '标注';
+  });
+</script>
+</body>
+</html>
