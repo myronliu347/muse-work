@@ -390,19 +390,56 @@ describe("dock detail tab", () => {
     expect(screen.queryByRole("button", { name: "切到会话" })).toBeNull();
   });
 
-  it("shows the full issue title in the detail title tooltip", async () => {
+  it("shows the full issue title in the detail title tooltip when truncated", async () => {
     const user = userEvent.setup();
-    const radii = issue({ issueId: "radii", title: RADII, priority: "p1" });
-    render(
-      <DockDetail
-        selection={{ kind: "issue", issue: radii }}
-        actionLabel={null}
-        onOpenSession={vi.fn()}
-      />,
-    );
+    const scrollWidth = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockReturnValue(500);
+    const clientWidth = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(200);
+    try {
+      const radii = issue({ issueId: "radii", title: RADII, priority: "p1" });
+      render(
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel={null}
+          onOpenSession={vi.fn()}
+        />,
+      );
 
-    await user.hover(screen.getByRole("heading", { name: RADII }));
-    expect(document.querySelector(".tooltip-box.visible")).toHaveTextContent(RADII);
+      await user.hover(screen.getByRole("heading", { name: RADII }));
+      expect(document.querySelector(".tooltip-box.visible")).toHaveTextContent(RADII);
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
+  });
+
+  it("does not show the title tooltip when the full title fits", async () => {
+    const user = userEvent.setup();
+    const scrollWidth = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockReturnValue(200);
+    const clientWidth = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(200);
+    try {
+      const radii = issue({ issueId: "radii", title: RADII, priority: "p1" });
+      render(
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel={null}
+          onOpenSession={vi.fn()}
+        />,
+      );
+
+      await user.hover(screen.getByRole("heading", { name: RADII }));
+      expect(document.querySelector(".tooltip-box.visible")).toBeNull();
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
   });
 
   it("keeps the title and actions in the toolbar and lists issues in the right rail", async () => {

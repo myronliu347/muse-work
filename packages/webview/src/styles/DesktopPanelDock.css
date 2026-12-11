@@ -971,6 +971,17 @@
   white-space: nowrap;
 }
 
+/* tooltip 只在标题截断时挂上来；wrapper 保持标题原来的 flex 收缩行为。 */
+.dock-detail-title-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+.dock-detail-title-wrap .dock-detail-title {
+  flex: 1 1 auto;
+}
+
 .dock-detail--queue .dock-detail-title {
   overflow: visible;
   font-size: 16px;

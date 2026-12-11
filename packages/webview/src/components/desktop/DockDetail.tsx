@@ -259,6 +259,36 @@ function DetailMarkdown({ text }: { text: string }) {
   );
 }
 
+/** 标题只在真的被截断时才给 tooltip；完整可见时不重复一遍。 */
+function DetailTitle({ title }: { title: string }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const [truncated, setTruncated] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      setTruncated(el.scrollWidth > el.clientWidth + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [title]);
+  return (
+    <Tooltip
+      text={title}
+      position="bottom"
+      content={<span className="dock-detail-path-tip">{title}</span>}
+      disabled={!truncated}
+      className="dock-detail-title-wrap"
+    >
+      <h2 ref={ref} className="dock-detail-title">
+        {title}
+      </h2>
+    </Tooltip>
+  );
+}
+
 export type DockDetailSelection =
   | { kind: "issue"; issue: DesktopIssueGroup }
   | { kind: "queue"; typeLabel: string; title: string; body: string }
@@ -1574,14 +1604,7 @@ export function DockDetail({
     <div className="dock-detail" data-testid="dock-detail" ref={rootRef}>
       <div className="preview-pane-toolbar dock-detail-toolbar" data-testid="dock-detail-toolbar">
         <div className="dock-detail-toolbar-main">
-          <Tooltip
-            text={issue.title}
-            position="bottom"
-            content={<span className="dock-detail-path-tip">{issue.title}</span>}
-            wrap={false}
-          >
-            <h2 className="dock-detail-title">{issue.title}</h2>
-          </Tooltip>
+          <DetailTitle title={issue.title} />
           <div className="dock-detail-tags">
             <span className="dock-detail-tag">{status}</span>
             <span className={`dock-detail-tag dock-detail-tag--${priorityKey}`}>
