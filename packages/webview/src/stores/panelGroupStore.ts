@@ -1,6 +1,6 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import { rememberBotPanelGroups, restoredBotPanelGroups } from "../muse/botPageState";
-import { useShallow } from "zustand/react/shallow";
 import { PANEL_ADD_ORDER, type CollapsedTabs } from "../muse/panelTabs";
 import { closeFileTab, emptyFileTabsState } from "../muse/fileTabs";
 import { collapseDockState } from "../muse/dockActions";
@@ -413,15 +413,23 @@ export interface PanelGroupView extends PanelGroupState {
 
 /** Subscribe to one session's panel group + preview remount epoch. */
 export function usePanelGroup(groupKey: string | undefined): PanelGroupView {
-  return usePanelGroupStore(
-    useShallow((s) => {
-      const group = resolvePanelGroup(s.groups, groupKey);
-      return {
-        ...group,
-        previewEpoch: groupKey ? (s.previewEpochs[groupKey] ?? 0) : 0,
-      };
-    }),
+  // 不能把 groupKey 包进 useShallow 的 selector：useShallow 只在 store state
+  // 变化时重算，切 workdir 但 store 没变时会继续返回上一个组的 checked/mounted，
+  // 旧面板就关不掉。直接选当前 key 的组（组对象稳定，别的组变化不会触发
+  // 重渲染），再用 key 参与 memo。
+  const group = usePanelGroupStore((s) =>
+    groupKey ? s.groups[groupKey] : undefined,
   );
+  const previewEpoch = usePanelGroupStore((s) =>
+    groupKey ? (s.previewEpochs[groupKey] ?? 0) : 0,
+  );
+  return useMemo(() => {
+    const resolved = resolvePanelGroup(
+      group && groupKey ? { [groupKey]: group } : {},
+      groupKey,
+    );
+    return { ...resolved, previewEpoch };
+  }, [group, groupKey, previewEpoch]);
 }
 
 export type { FileTreeDirEntry, FileTreeState, FileSidebarMode, ContentSearchState, DiffViewState };
