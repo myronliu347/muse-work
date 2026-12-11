@@ -1268,21 +1268,19 @@
   margin-top: 2px;
 }
 
-/* 完成标记做成实心绿色方勾，和清单的 checkbox 语义一致。 */
+/* 完成标记只留一个绿点：勾形本身太挑，点最安静。 */
 .dock-detail-check-done-mark {
   display: grid;
   place-items: center;
   width: 16px;
   height: 16px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--status-success-solid);
-  color: var(--text-on-accent);
 }
 
-.dock-detail-check-done-mark .codicon {
-  font-size: 10px;
-  line-height: 1;
+.dock-detail-check-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--status-success-solid);
 }
 
 .dock-detail-check-list li[data-status="running"] .dock-detail-check-badge {

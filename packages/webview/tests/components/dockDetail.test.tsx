@@ -1005,7 +1005,7 @@ describe("dock detail tab", () => {
     clientHeight.mockRestore();
   });
 
-  it("marks completed checklist rows with a check instead of the label", () => {
+  it("marks completed checklist rows with a dot instead of the label", () => {
     const radii = issue({
       issueId: "radii",
       title: RADII,
@@ -1029,7 +1029,7 @@ describe("dock detail tab", () => {
       'li[data-status="done"] .dock-detail-check-badge',
     );
     expect(done).toHaveAttribute("aria-label", "完成");
-    expect(done?.querySelector(".codicon-check")).toBeTruthy();
+    expect(done?.querySelector(".dock-detail-check-dot")).toBeTruthy();
     expect(done).not.toHaveTextContent("完成");
     expect(
       checklist.querySelector('li[data-status="running"] .dock-detail-check-badge'),
