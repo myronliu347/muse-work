@@ -2127,7 +2127,9 @@ function CheckItem({
           : {})}
       >
         {item.status === "done" ? (
-          <i className="codicon codicon-check" aria-hidden />
+          <span className="dock-detail-check-done-mark" aria-hidden>
+            <i className="codicon codicon-check" />
+          </span>
         ) : (
           CHECK_STATUS_LABEL[item.status] ?? item.status
         )}

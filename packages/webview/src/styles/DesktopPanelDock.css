@@ -1253,7 +1253,7 @@
 
 /* 全部完成时只有对勾，状态列收窄；有文字状态时仍保留 42px 对齐。 */
 .dock-detail-check-list--compact .dock-detail-check-badge {
-  min-width: 14px;
+  min-width: 16px;
 }
 
 .dock-detail-check-list--compact li {
@@ -1265,9 +1265,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  margin-top: 3px;
+  margin-top: 2px;
+}
+
+/* 完成标记做成绿色描边圆 + 小对勾，比一根裸对勾更像清单项。 */
+.dock-detail-check-done-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--status-success-border);
+  border-radius: 999px;
+  background: var(--status-success-surface);
   color: var(--status-success-solid);
-  font-size: 13px;
+}
+
+.dock-detail-check-done-mark .codicon {
+  font-size: 10px;
+  line-height: 1;
 }
 
 .dock-detail-check-list li[data-status="running"] .dock-detail-check-badge {
