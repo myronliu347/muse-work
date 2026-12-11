@@ -390,6 +390,21 @@ describe("dock detail tab", () => {
     expect(screen.queryByRole("button", { name: "切到会话" })).toBeNull();
   });
 
+  it("shows the full issue title in the detail title tooltip", async () => {
+    const user = userEvent.setup();
+    const radii = issue({ issueId: "radii", title: RADII, priority: "p1" });
+    render(
+      <DockDetail
+        selection={{ kind: "issue", issue: radii }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    await user.hover(screen.getByRole("heading", { name: RADII }));
+    expect(document.querySelector(".tooltip-box.visible")).toHaveTextContent(RADII);
+  });
+
   it("keeps the title and actions in the toolbar and lists issues in the right rail", async () => {
     const railThreshold = DOCK_DETAIL_RAIL_WIDTH + DOCK_DETAIL_RAIL_MIN_CONTENT;
     expect(dockDetailRailFits(0)).toBe(false);
@@ -871,6 +886,52 @@ describe("dock detail tab", () => {
     expect(checklist.querySelector("strong")).toHaveTextContent("token");
   });
 
+  it("renders a plain-text description preview without markdown syntax", () => {
+    const radii = issue({ issueId: "radii", title: RADII, priority: "p1" });
+    render(
+      <DockDetail
+        selection={{
+          kind: "issue",
+          issue: {
+            ...radii,
+            description: "- **现象**：侧边栏图标整体偏左\n\n- 影响范围：一级菜单",
+          },
+        }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    const preview = screen
+      .getByTestId("dock-detail-description")
+      .querySelector(".disclosure-preview");
+    expect(preview).toHaveTextContent("现象：侧边栏图标整体偏左");
+    expect(preview?.textContent).not.toContain("**");
+    expect(preview?.textContent).not.toContain("- ");
+  });
+
+  it("adds an ellipsis when the description preview is long", () => {
+    const radii = issue({ issueId: "radii", title: RADII, priority: "p1" });
+    render(
+      <DockDetail
+        selection={{
+          kind: "issue",
+          issue: {
+            ...radii,
+            description: `现象：${"很长的说明".repeat(20)}`,
+          },
+        }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    const preview = screen
+      .getByTestId("dock-detail-description")
+      .querySelector(".disclosure-preview");
+    expect(preview?.textContent).toMatch(/…$/);
+  });
+
   it("shows two lines of a checklist item until 查看 is clicked", async () => {
     const user = userEvent.setup();
     const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80);
@@ -900,6 +961,40 @@ describe("dock detail tab", () => {
     expect(row?.querySelector(".dock-detail-check-body")).not.toHaveClass("is-collapsed");
     scrollHeight.mockRestore();
     clientHeight.mockRestore();
+  });
+
+  it("marks completed checklist rows with a check instead of the label", () => {
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      items: [
+        { id: "done", content: "已完成项", status: "done" },
+        { id: "running", content: "进行中项", status: "running" },
+        { id: "pending", content: "待办项", status: "pending" },
+      ],
+    });
+    render(
+      <DockDetail
+        selection={{ kind: "issue", issue: radii }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    const checklist = screen.getByTestId("dock-detail-checklist");
+    const done = checklist.querySelector(
+      'li[data-status="done"] .dock-detail-check-badge',
+    );
+    expect(done).toHaveAttribute("aria-label", "完成");
+    expect(done?.querySelector(".codicon-check")).toBeTruthy();
+    expect(done).not.toHaveTextContent("完成");
+    expect(
+      checklist.querySelector('li[data-status="running"] .dock-detail-check-badge'),
+    ).toHaveTextContent("进行中");
+    expect(
+      checklist.querySelector('li[data-status="pending"] .dock-detail-check-badge'),
+    ).toHaveTextContent("待办");
   });
 
   it("shows a queue item's type, title, and body without an open button", () => {
@@ -2083,6 +2178,44 @@ describe("assistant dock detail", () => {
 
     await user.click(screen.getByText("收起"));
     expect(rows()).toHaveLength(5);
+  });
+
+  it("disambiguates changed files that share a basename", () => {
+    const files = [
+      "/work/a/src/index.ts",
+      "/work/b/src/index.ts",
+      "/work/c/other.ts",
+    ];
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "u-1",
+          at: Date.now(),
+          kind: "assistant",
+          summary: "改了 3 个文件",
+          changedFiles: files,
+        },
+      ],
+      updateCount: 1,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+        />
+      </MuseTheme>,
+    );
+
+    const rows = [...document.querySelectorAll(".dock-detail-file-row")] as HTMLElement[];
+    expect(rows).toHaveLength(3);
+    expect(rows[0].querySelector(".dock-detail-file-dir")).toHaveTextContent("a/src");
+    expect(rows[1].querySelector(".dock-detail-file-dir")).toHaveTextContent("b/src");
+    expect(rows[2].querySelector(".dock-detail-file-dir")).toBeNull();
   });
 
   it("shows progress, changed files and artifacts", async () => {

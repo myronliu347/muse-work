@@ -349,6 +349,51 @@ function fileName(filePath: string): string {
   return filePath.replace(/\\/g, "/").split("/").pop() || filePath;
 }
 
+/** 同名文件才补目录：取父路径最后两段，够区分又不把整条路径塞进列表。 */
+function fileDirLabel(filePath: string): string {
+  const parts = filePath.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts.slice(0, -1).slice(-2).join("/");
+}
+
+function duplicateFileNames(paths: string[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const path of paths) {
+    const name = fileName(path);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return new Set(
+    [...counts.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([name]) => name),
+  );
+}
+
+/**
+ * 说明折起来的预览是纯文本，不能把 `-` / `**` / 链接语法原样露出来；
+ * 只取第一行，超过 80 字补省略号（窄宽度下 CSS 也会再兜一层）。
+ */
+function descriptionPreviewText(description: string): string | undefined {
+  const line = description
+    .split("\n")
+    .map((value) => value.trim())
+    .find(Boolean);
+  if (!line) return undefined;
+  const plain = line
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^>\s?/, "")
+    .replace(/^[-*+]\s+/, "")
+    .replace(/^\d+[.)]\s+/, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")
+    .replace(/~~(.*?)~~/g, "$1")
+    .replace(/([*_])(.*?)\1/g, "$2")
+    .replace(/`([^`]*)`/g, "$1")
+    .trim();
+  if (!plain) return undefined;
+  return plain.length > 80 ? `${plain.slice(0, 80)}…` : plain;
+}
+
 function issueEnvironment(issue: DesktopIssueGroup): {
   workdir: string;
   worktree: string;
@@ -1253,12 +1298,7 @@ export function DockDetail({
             : "pending",
     }),
   );
-  const descriptionPreview = description
-    .split("\n")
-    .map((line) => line.trim())
-    .find(Boolean)
-    ?.replace(/^#+\s*/, "")
-    .slice(0, 80);
+  const descriptionPreview = descriptionPreviewText(description);
   const environment = issueEnvironment(issue);
   const workdir = environment.workdir;
 
@@ -1301,6 +1341,7 @@ export function DockDetail({
     ledgerChangedFiles.length > 0 || previewIssue
       ? ledgerChangedFiles
       : uniquePaths(recentChangedFiles);
+  const changedFileDuplicateNames = duplicateFileNames(changedFiles);
   // 产物累计去重。updates 已按时间倒序（见 mergeUpdates），所以最新一轮的
   // 附件天然排在最前，被替代的旧截图跟在后面，不再盖住这一轮的结果。
   // 归档接口不带进展，已结束事项改用按需拉回的那一页。
@@ -1533,7 +1574,14 @@ export function DockDetail({
     <div className="dock-detail" data-testid="dock-detail" ref={rootRef}>
       <div className="preview-pane-toolbar dock-detail-toolbar" data-testid="dock-detail-toolbar">
         <div className="dock-detail-toolbar-main">
-          <h2 className="dock-detail-title">{issue.title}</h2>
+          <Tooltip
+            text={issue.title}
+            position="bottom"
+            content={<span className="dock-detail-path-tip">{issue.title}</span>}
+            wrap={false}
+          >
+            <h2 className="dock-detail-title">{issue.title}</h2>
+          </Tooltip>
           <div className="dock-detail-tags">
             <span className="dock-detail-tag">{status}</span>
             <span className={`dock-detail-tag dock-detail-tag--${priorityKey}`}>
@@ -1774,24 +1822,39 @@ export function DockDetail({
                   {(changesExpanded
                     ? changedFiles
                     : changedFiles.slice(0, CHANGED_FILES_PREVIEW)
-                  ).map((filePath) => (
-                    <button
-                      key={filePath}
-                      type="button"
-                      className="dock-detail-file-row"
-                      title={filePath}
-                      onClick={() => onOpenChangedFile?.(filePath)}
-                    >
-                      <span className="dock-detail-file-icon" aria-hidden>
-                        <FileIcon
-                          name={fileName(filePath)}
-                          className="dock-detail-file-icon-img"
-                        />
-                      </span>
-                      <span className="dock-detail-file-name">{fileName(filePath)}</span>
-                      <span className="dock-detail-file-action">查看代码</span>
-                    </button>
-                  ))}
+                  ).map((filePath) => {
+                    const name = fileName(filePath);
+                    const dir = changedFileDuplicateNames.has(name)
+                      ? fileDirLabel(filePath)
+                      : "";
+                    return (
+                      <Tooltip
+                        key={filePath}
+                        text={filePath}
+                        position="bottom"
+                        content={<span className="dock-detail-path-tip">{filePath}</span>}
+                        wrap={false}
+                      >
+                        <button
+                          type="button"
+                          className="dock-detail-file-row"
+                          onClick={() => onOpenChangedFile?.(filePath)}
+                        >
+                          <span className="dock-detail-file-icon" aria-hidden>
+                            <FileIcon
+                              name={name}
+                              className="dock-detail-file-icon-img"
+                            />
+                          </span>
+                          <span className="dock-detail-file-name">{name}</span>
+                          {dir ? (
+                            <span className="dock-detail-file-dir">· {dir}</span>
+                          ) : null}
+                          <span className="dock-detail-file-action">查看代码</span>
+                        </button>
+                      </Tooltip>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}
@@ -2028,8 +2091,17 @@ function CheckItem({
 
   return (
     <li data-status={item.status} data-expanded={open ? "true" : "false"}>
-      <span className="dock-detail-check-badge">
-        {CHECK_STATUS_LABEL[item.status] ?? item.status}
+      <span
+        className={`dock-detail-check-badge${item.status === "done" ? " dock-detail-check-badge--done" : ""}`}
+        {...(item.status === "done"
+          ? { role: "img", "aria-label": "完成" }
+          : {})}
+      >
+        {item.status === "done" ? (
+          <i className="codicon codicon-check" aria-hidden />
+        ) : (
+          CHECK_STATUS_LABEL[item.status] ?? item.status
+        )}
       </span>
       <div
         ref={bodyRef}
