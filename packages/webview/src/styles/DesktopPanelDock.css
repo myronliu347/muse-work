@@ -1275,7 +1275,7 @@
   width: 16px;
   height: 16px;
   box-sizing: border-box;
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--status-success-solid);
   color: var(--text-on-accent);
 }
