@@ -209,6 +209,23 @@ describe("FilePane", () => {
     expect(onFileSidebarModeChange).toHaveBeenCalledWith("search");
   });
 
+  it("shows a files icon to leave search mode", () => {
+    const { onFileSidebarModeChange } = renderPane({
+      fileView: null,
+      fileTree: { ...emptyFileTreeState(), collapsed: false },
+      fileSidebarMode: "search",
+    });
+    const toggle = screen.getByTestId("file-sidebar-mode-search");
+    // In search mode the same button goes back to the tree, so it must not
+    // still look like a search action.
+    expect(toggle).toHaveAttribute("title", "返回文件树");
+    expect(toggle.querySelector(".codicon-files")).not.toBeNull();
+    expect(toggle.querySelector(".codicon-search")).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(onFileSidebarModeChange).toHaveBeenCalledWith("tree");
+  });
+
   it("does not replay the expand animation when the panel opens with the tree open", () => {
     renderPane({
       fileView: null,

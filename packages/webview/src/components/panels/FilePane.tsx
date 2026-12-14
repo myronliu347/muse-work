@@ -304,11 +304,19 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 data-testid="file-sidebar-mode-search"
                 aria-pressed={fileSidebarMode === "search"}
                 title={fileSidebarMode === "search" ? "返回文件树" : "搜索"}
+                aria-label={fileSidebarMode === "search" ? "返回文件树" : "搜索"}
                 onClick={() =>
                   onFileSidebarModeChange(fileSidebarMode === "search" ? "tree" : "search")
                 }
               >
-                <i className="codicon codicon-search" aria-hidden />
+                <i
+                  className={`codicon ${
+                    fileSidebarMode === "search"
+                      ? "codicon-files"
+                      : "codicon-search"
+                  }`}
+                  aria-hidden
+                />
               </button>
             )}
             {showTreeToggle && (
