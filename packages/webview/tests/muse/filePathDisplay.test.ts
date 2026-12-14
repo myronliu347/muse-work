@@ -2,8 +2,11 @@
 import { describe, it, expect } from "vitest";
 import {
   displayFilePath,
+  filePathCrumbs,
   middleEllipsis,
+  parentDirPath,
   resolveWorkspaceFilePath,
+  workspaceDirKey,
 } from "../../src/utils/filePathDisplay";
 
 describe("displayFilePath", () => {
@@ -37,6 +40,84 @@ describe("resolveWorkspaceFilePath", () => {
         "/Users/liuyuyang/assistant-chat",
       ),
     ).toBe("~/Documents/lovart-研究-2026-10-20.html");
+  });
+});
+
+describe("filePathCrumbs", () => {
+  it("splits a workdir-relative path and carries absolute crumb paths", () => {
+    const crumbs = filePathCrumbs("/a/b/src/services/x.ts", "/a/b");
+    expect(crumbs.map((c) => c.label)).toEqual(["src", "services", "x.ts"]);
+    expect(crumbs.map((c) => c.absPath)).toEqual([
+      "/a/b/src",
+      "/a/b/src/services",
+      "/a/b/src/services/x.ts",
+    ]);
+  });
+
+  it("keeps absolute segments outside workdir and titles each prefix", () => {
+    const crumbs = filePathCrumbs("/other/dir/x.ts", "/a/b");
+    expect(crumbs.map((c) => c.label)).toEqual(["other", "dir", "x.ts"]);
+    expect(crumbs[2].title).toBe("other/dir/x.ts");
+    expect(crumbs[2].absPath).toBe("/other/dir/x.ts");
+  });
+
+  it("collapses only the middle of a long path, keeping both ends whole", () => {
+    const file =
+      "/Users/me/Documents/artifacts/design-system-agent-bundle/agent-server.env.example";
+    const crumbs = filePathCrumbs(file);
+    expect(crumbs.map((c) => c.label)).toEqual([
+      "Users",
+      "…",
+      "design-system-agent-bundle",
+      "agent-server.env.example",
+    ]);
+    expect(crumbs[0].absPath).toBe("/Users");
+    expect(crumbs[1].title).toBe("me/Documents/artifacts");
+    expect(crumbs[1].absPath).toBeUndefined();
+    // The parent folder and the file name are kept whole.
+    expect(crumbs.at(-2)?.absPath).toBe(
+      "/Users/me/Documents/artifacts/design-system-agent-bundle",
+    );
+    expect(crumbs.at(-1)?.label).toBe("agent-server.env.example");
+    expect(crumbs.at(-1)?.absPath).toBe(file);
+    expect(crumbs.length).toBeLessThan(5);
+  });
+
+  it("keeps every segment whole when the path fits the budget", () => {
+    const crumbs = filePathCrumbs(
+      "/work/reports/hicode-sandbox-architecture-2026-12-03.html",
+      "/work",
+    );
+    expect(crumbs.map((c) => c.label)).toEqual([
+      "reports",
+      "hicode-sandbox-architecture-2026-12-03.html",
+    ]);
+  });
+
+  it("leaves short absolute paths intact", () => {
+    expect(filePathCrumbs("/a/b/c.ts").map((c) => c.label)).toEqual([
+      "a",
+      "b",
+      "c.ts",
+    ]);
+  });
+});
+
+describe("parentDirPath", () => {
+  it("returns the containing directory", () => {
+    expect(parentDirPath("/a/b/c.ts")).toBe("/a/b");
+    expect(parentDirPath("/a")).toBe("/");
+  });
+});
+
+describe("workspaceDirKey", () => {
+  it("maps dirs under the workdir to relative cache keys", () => {
+    expect(workspaceDirKey("/w/src", "/w")).toBe("src");
+    expect(workspaceDirKey("/w", "/w")).toBe("");
+  });
+
+  it("keeps dirs outside the workdir absolute", () => {
+    expect(workspaceDirKey("/other/x", "/w")).toBe("/other/x");
   });
 });
 

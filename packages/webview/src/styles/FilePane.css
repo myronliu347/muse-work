@@ -527,19 +527,151 @@
 .file-path-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 1px;
   flex: 1;
   min-width: 0;
-}
-
-.file-path-bar-text {
-  flex: 1;
-  min-width: 0;
-  /* 路径完整显示（用户要求不压缩）：超长时横向滚动查看，不做省略 */
+  /* Only the file name matters when the bar gets tight: folders shrink first
+     and the bar scrolls instead of ellipsizing the name. */
   overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-y: hidden;
+  scrollbar-width: none;
   white-space: nowrap;
   font-size: var(--font-size-1);
+}
+
+.file-path-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.file-path-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  /* Names are never squeezed: a cramped bar scrolls instead of clipping them. */
+  flex-shrink: 0;
+}
+
+.file-path-crumb-sep {
+  flex: none;
+  font-size: var(--font-size-1);
+  opacity: 0.45;
+}
+
+.file-path-crumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 1px 3px;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.file-path-crumb-btn:hover {
+  background: var(--surface-hover);
+}
+
+.file-path-crumb-btn.is-open {
+  background: var(--surface-active);
+}
+
+.file-path-crumb-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -1px;
+}
+
+span.file-path-crumb-btn {
+  cursor: default;
+}
+
+.file-path-crumb-label {
+  min-width: 0;
+  /* No per-name ellipsis: long paths collapse their middle segments instead. */
+  overflow: visible;
+  color: var(--text-secondary);
+}
+
+.file-path-crumb--file .file-path-crumb-label {
+  color: var(--text-primary);
+}
+
+.file-path-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: var(--space-1);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  /* Soft lift only — a heavy ring reads as a border around the menu. */
+  box-shadow: 0 4px 14px var(--shadow-color-soft);
+  overflow-y: auto;
+  font-size: var(--font-size-1);
+}
+
+.file-path-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-path-menu-row:hover {
+  background: var(--surface-muted);
+}
+
+/* Same selected-row treatment as the file tree / path tree. */
+.file-path-menu-row.is-current {
+  background: color-mix(in srgb, var(--selection-indicator) 25%, transparent);
+}
+
+.file-path-menu-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.file-path-menu-chevron {
+  flex: none;
+  width: 14px;
+  font-size: var(--font-size-1);
+  opacity: 0.55;
+}
+
+.file-path-menu-chevron-slot {
+  flex: none;
+  width: 14px;
+}
+
+.file-path-menu-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-path-menu-empty {
+  padding: var(--space-2);
+  color: var(--text-secondary);
 }
 
 .file-tree-mode-toggles {

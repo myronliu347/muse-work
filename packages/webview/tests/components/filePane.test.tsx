@@ -1,6 +1,12 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  render,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import React from "react";
 import { FilePane } from "../../src/components/panels/FilePane";
 import { FilePreview } from "../../src/components/panels/FilePreview";
@@ -385,13 +391,211 @@ describe("FilePane", () => {
   it("shows path bar with relative path", () => {
     renderPane({ workdir: "/work/a" });
     expect(screen.getByTestId("file-path-bar")).toBeInTheDocument();
-    expect(screen.getByText("src/app.ts")).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("file-path-crumb").map((el) => el.textContent),
+    ).toEqual(["src"]);
+    expect(screen.getByTestId("file-path-crumb-file")).toHaveTextContent(
+      "app.ts",
+    );
+    // Hovering the bar still reveals the full absolute path.
     expect(screen.getByTitle("/work/a/src/app.ts")).toBeInTheDocument();
   });
 
   it("shows absolute path when outside workdir", () => {
     renderPane({ workdir: "/other" });
-    expect(screen.getByText("/work/a/src/app.ts")).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("file-path-crumb").map((el) => el.textContent),
+    ).toEqual(["work", "a", "src"]);
+    expect(screen.getByTitle("/work/a/src/app.ts")).toBeInTheDocument();
+  });
+
+  it("opens the folder menu from a crumb and opens a picked file", () => {
+    const onOpenFile = vi.fn();
+    renderPane({
+      onOpenFile,
+      fileTree: {
+        ...emptyFileTreeState(),
+        childrenCache: {
+          src: [
+            {
+              name: "app.ts",
+              path: "/work/a/src/app.ts",
+              relativePath: "src/app.ts",
+              isDirectory: false,
+            },
+            {
+              name: "util.ts",
+              path: "/work/a/src/util.ts",
+              relativePath: "src/util.ts",
+              isDirectory: false,
+            },
+          ],
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByTestId("file-path-crumb-file"));
+    const menu = screen.getByTestId("file-path-menu");
+    expect(within(menu).getByText("util.ts")).toBeInTheDocument();
+    // The open file is highlighted in its folder listing, like VS Code.
+    expect(within(menu).getByText("app.ts").closest("button")).toHaveClass(
+      "is-current",
+    );
+
+    fireEvent.click(within(menu).getByText("util.ts"));
+    expect(onOpenFile).toHaveBeenCalledWith("/work/a/src/util.ts");
+    expect(screen.queryByTestId("file-path-menu")).toBeNull();
+  });
+
+  it("expands a folder inside the crumb tree", () => {
+    renderPane({
+      fileTree: {
+        ...emptyFileTreeState(),
+        childrenCache: {
+          src: [
+            {
+              name: "services",
+              path: "/work/a/src/services",
+              relativePath: "src/services",
+              isDirectory: true,
+            },
+          ],
+          "src/services": [
+            {
+              name: "api.ts",
+              path: "/work/a/src/services/api.ts",
+              relativePath: "src/services/api.ts",
+              isDirectory: false,
+            },
+          ],
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByTestId("file-path-crumb-file"));
+    fireEvent.click(screen.getByText("services"));
+    expect(screen.getByText("api.ts")).toBeInTheDocument();
+  });
+
+  it("opens the crumb tree at the parent level with the folder expanded", () => {
+    renderPane({
+      fileTree: {
+        ...emptyFileTreeState(),
+        childrenCache: {
+          "": [
+            {
+              name: "src",
+              path: "/work/a/src",
+              relativePath: "src",
+              isDirectory: true,
+            },
+            {
+              name: "README.md",
+              path: "/work/a/README.md",
+              relativePath: "README.md",
+              isDirectory: false,
+            },
+          ],
+          src: [
+            {
+              name: "app.ts",
+              path: "/work/a/src/app.ts",
+              relativePath: "src/app.ts",
+              isDirectory: false,
+            },
+            {
+              name: "util.ts",
+              path: "/work/a/src/util.ts",
+              relativePath: "src/util.ts",
+              isDirectory: false,
+            },
+          ],
+        },
+      },
+    });
+
+    // Clicking the "src" crumb shows the tree rooted at its parent, with "src"
+    // selected and expanded to its children.
+    fireEvent.click(screen.getByTestId("file-path-crumb"));
+    const menu = screen.getByTestId("file-path-menu");
+    expect(within(menu).getByText("README.md")).toBeInTheDocument();
+    expect(within(menu).getByText("src").closest("button")).toHaveClass(
+      "is-current",
+    );
+    expect(within(menu).getByText("util.ts")).toBeInTheDocument();
+
+    // Collapsing the selected folder hides its subtree but keeps the row.
+    fireEvent.click(within(menu).getByText("src"));
+    expect(within(menu).queryByText("util.ts")).toBeNull();
+    expect(within(menu).getByText("src")).toBeInTheDocument();
+  });
+
+  it("requests a listing when the crumb menu folder is not cached", () => {
+    const { vscode } = renderPane({
+      fileTree: { ...emptyFileTreeState(), childrenCache: {} },
+    });
+    fireEvent.click(screen.getByTestId("file-path-crumb-file"));
+    expect(screen.getByText("加载中…")).toBeInTheDocument();
+    expect(vscode.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "desktopListDir",
+        dir: "src",
+        workdir: "/work/a",
+      }),
+    );
+  });
+
+  it("closes the crumb menu on Escape", () => {
+    renderPane({
+      fileTree: { ...emptyFileTreeState(), childrenCache: { src: [] } },
+    });
+    fireEvent.click(screen.getByTestId("file-path-crumb-file"));
+    expect(screen.getByTestId("file-path-menu")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("file-path-menu")).toBeNull();
+  });
+
+  it("keeps the crumb menu open while its own list scrolls", () => {
+    renderPane({
+      fileTree: {
+        ...emptyFileTreeState(),
+        childrenCache: {
+          src: Array.from({ length: 30 }, (_, i) => ({
+            name: `f${i}.ts`,
+            path: `/work/a/src/f${i}.ts`,
+            relativePath: `src/f${i}.ts`,
+            isDirectory: false,
+          })),
+        },
+      },
+    });
+    fireEvent.click(screen.getByTestId("file-path-crumb-file"));
+    const menu = screen.getByTestId("file-path-menu");
+
+    // Scrolling the menu's own list must not dismiss it.
+    fireEvent.scroll(menu);
+    expect(screen.getByTestId("file-path-menu")).toBeInTheDocument();
+
+    // A scroll outside (the page/pane) still closes it.
+    fireEvent.scroll(document);
+    expect(screen.queryByTestId("file-path-menu")).toBeNull();
+  });
+
+  it("renders the crumb menu inside the themed overlay root", () => {
+    // Theme tokens (surface/text/border) live on .radix-themes; a menu portaled
+    // straight to <body> loses them and renders transparent.
+    const host = document.createElement("div");
+    host.id = "muse-overlay-root";
+    document.body.appendChild(host);
+    try {
+      renderPane({
+        fileTree: { ...emptyFileTreeState(), childrenCache: { src: [] } },
+      });
+      fireEvent.click(screen.getByTestId("file-path-crumb-file"));
+      expect(host).toContainElement(screen.getByTestId("file-path-menu"));
+    } finally {
+      host.remove();
+    }
   });
 
   it("shows the error state instead of content", () => {

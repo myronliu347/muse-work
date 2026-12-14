@@ -252,7 +252,15 @@ export const FilePane: React.FC<FilePaneProps> = ({
       <div className="preview-pane-inner file-pane-inner">
         <div className="preview-pane-toolbar">
           {fileView ? (
-            <FilePathBar path={fileView.path} workdir={workdir} />
+            <FilePathBar
+              path={fileView.path}
+              workdir={workdir}
+              childrenCache={fileTree.childrenCache}
+              onRequestDirs={(dirs) => {
+                if (workdir) requestDirListings(vscode, workdir, dirs);
+              }}
+              onOpenFile={(path) => onOpenFile(path)}
+            />
           ) : (
             <span className="preview-pane-url">文件</span>
           )}

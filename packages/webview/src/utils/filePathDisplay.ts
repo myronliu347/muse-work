@@ -34,6 +34,95 @@ export function displayFilePath(absPath: string, workdir?: string): string {
   return absPath;
 }
 
+/** One segment in the file panel's breadcrumb path. */
+export type FilePathCrumb = {
+  label: string;
+  /** Full path prefix behind this crumb (hover text; also serves for "…"). */
+  title: string;
+  /** Absolute path this crumb points at; absent on the collapsed "…" crumb. */
+  absPath?: string;
+};
+
+/**
+ * Breadcrumb budget in characters. A longer path drops leading segments into a
+ * single "…" crumb so the file name always stays in view; folder names that are
+ * still too long are ellipsized by CSS.
+ */
+const FILE_PATH_CRUMB_MAX_CHARS = 64;
+
+/**
+ * Split a file path into breadcrumb segments, relative to `workdir` when the
+ * file is under it and absolute otherwise. Keeps at least the trailing folder
+ * plus the file name; everything dropped early collapses into "…".
+ */
+export function filePathCrumbs(
+  absPath: string,
+  workdir?: string,
+): FilePathCrumb[] {
+  const display = displayFilePath(absPath, workdir).replace(/\\/g, "/");
+  const segments = display.split("/").filter(Boolean);
+  if (segments.length === 0) {
+    return [{ label: display || absPath, title: absPath, absPath }];
+  }
+
+  const abs = absPath.replace(/\\/g, "/");
+  const absSegments = abs.split("/").filter(Boolean);
+  // displayFilePath drops the workdir prefix, so the tail lengths line up.
+  const offset = Math.max(0, absSegments.length - segments.length);
+  const root = abs.startsWith("/") ? "/" : "";
+  const absAt = (end: number): string =>
+    `${root}${absSegments.slice(0, end).join("/")}`;
+  const titleFor = (end: number): string => segments.slice(0, end).join("/");
+
+  const fullCrumbs = (): FilePathCrumb[] =>
+    segments.map((label, i) => ({
+      label,
+      title: titleFor(i + 1),
+      absPath: absAt(offset + i + 1),
+    }));
+
+  // Over budget: keep the first segment and the last two (parent + file), and
+  // collapse only the middle of the path. Names themselves are never elided.
+  if (display.length <= FILE_PATH_CRUMB_MAX_CHARS || segments.length <= 3) {
+    return fullCrumbs();
+  }
+  const tailStart = segments.length - Math.min(2, segments.length - 1);
+  return [
+    {
+      label: segments[0],
+      title: titleFor(1),
+      absPath: absAt(offset + 1),
+    },
+    { label: "…", title: segments.slice(1, tailStart).join("/") },
+    ...segments.slice(tailStart).map((label, i) => ({
+      label,
+      title: titleFor(tailStart + i + 1),
+      absPath: absAt(offset + tailStart + i + 1),
+    })),
+  ];
+}
+
+/** Parent directory of a normalized absolute path ("/" stays "/"). */
+export function parentDirPath(path: string): string {
+  const norm = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  const cut = norm.lastIndexOf("/");
+  if (cut < 0) return "";
+  if (cut === 0) return "/";
+  return norm.slice(0, cut);
+}
+
+/**
+ * Key for the file-tree listing cache: workdir-relative when the dir is inside
+ * the workdir, otherwise the absolute path (the host lists those directly).
+ */
+export function workspaceDirKey(dirAbs: string, workdir?: string): string {
+  const abs = dirAbs.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+  const wd = workdir?.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (wd && abs === wd) return "";
+  if (wd && abs.startsWith(`${wd}/`)) return abs.slice(wd.length + 1);
+  return abs;
+}
+
 /**
  * Markdown/HTML hrefs percent-encode non-ASCII names (`认证指引.md` →
  * `%E8%AE%A4…md`). Decode so openFile hits the real path. Leaves the string
