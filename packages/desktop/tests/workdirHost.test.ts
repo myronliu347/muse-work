@@ -1000,6 +1000,71 @@ describe("installWorkdirHost", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it("desktopListDir lists an absolute dir outside the workdir", async () => {
+    const userData = fs.mkdtempSync(path.join(os.tmpdir(), "muse-wd-listdir-abs-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-listdir-wd-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "muse-listdir-out-"));
+    fs.mkdirSync(path.join(outside, "sub"));
+    fs.writeFileSync(path.join(outside, "b.ts"), "export {}\n");
+
+    const sent: unknown[] = [];
+    let handler:
+      | ((event: { sender: unknown }, raw: unknown) => void | Promise<void>)
+      | undefined;
+
+    const fakeWin = {
+      isDestroyed: () => false,
+      webContents: {
+        send: (channel: string, data: unknown) => {
+          if (channel === TO_WEBVIEW) sent.push(data);
+        },
+      },
+    };
+
+    const host = installWorkdirHost({
+      userDataPath: userData,
+      getWindow: () => fakeWin as never,
+      defaultWorkdir: dir,
+      ipc: {
+        on: (_channel, listener) => {
+          handler = listener as typeof handler;
+        },
+        removeListener: () => {},
+      },
+      fromWebContents: () => fakeWin as never,
+      showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    });
+
+    await handler!(
+      { sender: {} },
+      { command: "desktopListDir", requestId: "r2", dir: outside },
+    );
+    expect(sent).toContainEqual(
+      expect.objectContaining({
+        command: "desktopListDirResult",
+        requestId: "r2",
+        dir: outside,
+        entries: expect.arrayContaining([
+          expect.objectContaining({
+            name: "sub",
+            isDirectory: true,
+            relativePath: path.join(outside, "sub"),
+          }),
+          expect.objectContaining({
+            name: "b.ts",
+            isDirectory: false,
+            relativePath: path.join(outside, "b.ts"),
+          }),
+        ]),
+      }),
+    );
+
+    host.dispose();
+    fs.rmSync(userData, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  });
+
   it("desktopSearchContent replies with matches", async () => {
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), "muse-wd-cs-"));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-cs-ipc-"));

@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   findFilesByPathQuery,
   listWorkspaceDir,
+  listWorkspaceAbsoluteDir,
   searchContentInWorkspace,
   searchWorkspaceFiles,
 } from "../src/main/fileSearch.js";
@@ -89,6 +90,48 @@ describe("listWorkspaceDir", () => {
     expect(names).toContain("ok.ts");
     expect(names).not.toContain("secret.txt");
     expect(names).not.toContain("node_modules");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("file-tree mode lists gitignored entries and only hides OS/VCS noise", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ls-all-"));
+    fs.writeFileSync(path.join(root, ".gitignore"), "secret.txt\ndist/\n");
+    fs.writeFileSync(path.join(root, "secret.txt"), "x");
+    fs.writeFileSync(path.join(root, "ok.ts"), "x");
+    fs.writeFileSync(path.join(root, ".DS_Store"), "");
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.mkdirSync(path.join(root, ".github"));
+    fs.mkdirSync(path.join(root, "dist"));
+    fs.mkdirSync(path.join(root, "node_modules"));
+    fs.mkdirSync(path.join(root, ".muse-work", "worktrees", "feature-x"), {
+      recursive: true,
+    });
+
+    const names = listWorkspaceDir(root, "", { includeIgnored: true }).map(
+      (h) => h.name,
+    );
+    expect(names).toContain("secret.txt");
+    expect(names).toContain("ok.ts");
+    expect(names).toContain(".github");
+    expect(names).toContain("dist");
+    expect(names).not.toContain(".git");
+    expect(names).not.toContain(".DS_Store");
+    expect(names).not.toContain("node_modules");
+
+    // includeIgnored wins when both flags are passed.
+    expect(
+      listWorkspaceDir(root, "", {
+        respectGitignore: true,
+        includeIgnored: true,
+      }).map((h) => h.name),
+    ).toContain("secret.txt");
+
+    // Transient worktree dirs stay hidden even in file-tree mode.
+    expect(
+      listWorkspaceDir(root, ".muse-work", { includeIgnored: true }).map(
+        (h) => h.name,
+      ),
+    ).toEqual([]);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -192,6 +235,41 @@ describe("listWorkspaceDir", () => {
         (h) => h.name,
       ),
     ).toEqual(["lib.ts"]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("listWorkspaceAbsoluteDir", () => {
+  it("lists an absolute dir with the file-tree noise rules", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ls-abs-"));
+    fs.mkdirSync(path.join(root, "sub"));
+    fs.writeFileSync(path.join(root, "a.ts"), "");
+    fs.writeFileSync(path.join(root, ".DS_Store"), "");
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.mkdirSync(path.join(root, "node_modules"));
+    fs.mkdirSync(path.join(root, ".github"));
+
+    const names = listWorkspaceAbsoluteDir(root).map((e) => e.name);
+    expect(names).toEqual([".github", "sub", "a.ts"]);
+    expect(listWorkspaceAbsoluteDir(path.join(root, "a.ts"))).toEqual([]);
+    expect(listWorkspaceAbsoluteDir("relative/dir")).toEqual([]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("hides linked worktree roots listed by absolute path", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ls-abs-wt-"));
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
+    const wt = path.join(root, "wt");
+    fs.mkdirSync(wt);
+    fs.writeFileSync(
+      path.join(wt, ".git"),
+      `gitdir: ${repo}/.git/worktrees/feature-x\n`,
+    );
+
+    expect(listWorkspaceAbsoluteDir(root).map((e) => e.name)).toEqual([
+      "repo",
+    ]);
     fs.rmSync(root, { recursive: true, force: true });
   });
 });

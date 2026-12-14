@@ -11,6 +11,7 @@ import { readLocalFileForPanel } from "./filePanel.js";
 import {
   findFilesByPathQuery,
   listWorkspaceDir,
+  listWorkspaceAbsoluteDir,
   searchContentInWorkspace,
   searchWorkspaceFiles,
 } from "./fileSearch.js";
@@ -561,14 +562,19 @@ export function installWorkdirHost(options: WorkdirHostDeps): WorkdirHost {
       const dir = typeof msg.dir === "string" ? msg.dir : "";
       const cwd =
         (typeof msg.workdir === "string" && msg.workdir) || state.workdir;
-      const entries = cwd
-        ? listWorkspaceDir(cwd, dir, { respectGitignore: true }).map((e) => ({
-            name: e.name,
-            path: e.path,
-            relativePath: e.relativePath.replace(/\/$/, ""),
-            isDirectory: e.isDirectory,
-          }))
-        : [];
+      // Breadcrumb menus can point outside the workdir; those come as absolute
+      // paths and bypass the workdir-relative traversal guard.
+      const listed = path.isAbsolute(dir)
+        ? listWorkspaceAbsoluteDir(dir)
+        : cwd
+          ? listWorkspaceDir(cwd, dir, { includeIgnored: true })
+          : [];
+      const entries = listed.map((e) => ({
+        name: e.name,
+        path: e.path,
+        relativePath: e.relativePath.replace(/\/$/, ""),
+        isDirectory: e.isDirectory,
+      }));
       pushToWebview(win, {
         command: "desktopListDirResult",
         requestId,

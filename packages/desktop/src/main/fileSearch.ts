@@ -7,11 +7,11 @@ import fs from "node:fs";
 import path from "node:path";
 import ignore from "ignore";
 
+/** OS / VCS noise: never listed, in any mode. */
+const SYSTEM_ENTRY_NAMES = new Set([".git", ".hg", ".svn", ".DS_Store"]);
+
+/** Deps / build output hidden from the fuzzy walk and the @ browser. */
 const SKIP_DIR_NAMES = new Set([
-  ".git",
-  ".hg",
-  ".svn",
-  ".DS_Store",
   "node_modules",
   ".pnpm-store",
   "dist",
@@ -51,6 +51,12 @@ export type SearchWorkspaceFilesOptions = {
 export type ListWorkspaceDirOptions = {
   /** When true, apply .gitignore rules (plus always-skip node_modules/.git). */
   respectGitignore?: boolean;
+  /**
+   * File-tree mode: list gitignored entries too, hiding only OS/VCS noise
+   * (.git / .hg / .svn / .DS_Store), node_modules, and transient worktree
+   * dirs. Takes precedence over `respectGitignore`.
+   */
+  includeIgnored?: boolean;
 };
 
 export type ContentSearchMatch = {
@@ -105,6 +111,15 @@ function isTransientDirRel(rel: string): boolean {
   );
 }
 
+/** Same worktree dirs, matched on an absolute path (outside-workdir listing). */
+function isTransientAbsPath(abs: string): boolean {
+  const posix = abs.replace(/\\/g, "/");
+  return (
+    /(^|\/)\.wave\/worktrees(\/|$)/.test(posix) ||
+    /(^|\/)\.muse-work\/worktrees(\/|$)/.test(posix)
+  );
+}
+
 /**
  * A linked git worktree root can live anywhere: its dir contains a `.git`
  * *file* whose `gitdir:` line points at `<repo>/.git/worktrees/<name>` (the
@@ -126,7 +141,11 @@ function isLinkedWorktreeRoot(abs: string): boolean {
 }
 
 function isTransientDir(rel: string, abs: string): boolean {
-  return isTransientDirRel(rel) || isLinkedWorktreeRoot(abs);
+  return (
+    isTransientDirRel(rel) ||
+    isTransientAbsPath(abs) ||
+    isLinkedWorktreeRoot(abs)
+  );
 }
 
 function toWorkspaceSuggestion(
@@ -145,6 +164,16 @@ function toWorkspaceSuggestion(
     icon: isDirectory ? "codicon-folder" : "codicon-file",
     isDirectory,
   };
+}
+
+function sortSuggestions(
+  items: WorkspaceFileSuggestion[],
+): WorkspaceFileSuggestion[] {
+  items.sort((a, b) => {
+    if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  return items;
 }
 
 /** Always hide these; merge .gitignore from workdir up to the git repo root.
@@ -194,6 +223,8 @@ function loadIgnoreFilter(workdirAbs: string) {
 
 /**
  * List direct children of `dir` (relative to workdir). Does not recurse.
+ * Modes: `.gitignore` rules, the default skip list (hidden dirs + build
+ * output), or the file tree's "everything but OS/VCS noise" mode.
  */
 export function listWorkspaceDir(
   workdir: string,
@@ -227,14 +258,20 @@ export function listWorkspaceDir(
     return [];
   }
 
-  const ig = options.respectGitignore ? loadIgnoreFilter(workdirAbs) : null;
+  const includeIgnored = options.includeIgnored === true;
+  const ig =
+    !includeIgnored && options.respectGitignore
+      ? loadIgnoreFilter(workdirAbs)
+      : null;
 
   const items: WorkspaceFileSuggestion[] = [];
   for (const entry of entries) {
     const name = entry.name;
-    if (name === ".DS_Store") continue;
-    if (name === "node_modules" || name === ".git") continue;
-    if (!ig && entry.isDirectory() && isSkippedDir(name)) continue;
+    if (SYSTEM_ENTRY_NAMES.has(name)) continue;
+    if (name === "node_modules") continue;
+    if (!ig && !includeIgnored && entry.isDirectory() && isSkippedDir(name)) {
+      continue;
+    }
     const rel = normalized ? `${normalized}/${name}` : name;
     const abs = path.join(target, name);
     if (entry.isDirectory() && isTransientDir(rel, abs)) continue;
@@ -249,11 +286,39 @@ export function listWorkspaceDir(
     items.push(toWorkspaceSuggestion(abs, rel, name, entry.isDirectory()));
   }
 
-  items.sort((a, b) => {
-    if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-  return items;
+  return sortSuggestions(items);
+}
+
+/**
+ * List direct children of an absolute directory outside the workdir. The file
+ * panel's breadcrumb can point anywhere, so its menu needs this without the
+ * workdir-relative traversal guard. Same noise rules as the file tree;
+ * `relativePath` is the absolute path here.
+ */
+export function listWorkspaceAbsoluteDir(
+  dirAbs: string,
+): WorkspaceFileSuggestion[] {
+  if (!dirAbs || !path.isAbsolute(dirAbs)) return [];
+
+  let entries: fs.Dirent[];
+  try {
+    const stat = fs.statSync(dirAbs);
+    if (!stat.isDirectory()) return [];
+    entries = fs.readdirSync(dirAbs, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const items: WorkspaceFileSuggestion[] = [];
+  for (const entry of entries) {
+    const name = entry.name;
+    if (SYSTEM_ENTRY_NAMES.has(name)) continue;
+    if (name === "node_modules") continue;
+    const abs = path.join(dirAbs, name);
+    if (entry.isDirectory() && isTransientDir(abs, abs)) continue;
+    items.push(toWorkspaceSuggestion(abs, abs, name, entry.isDirectory()));
+  }
+  return sortSuggestions(items);
 }
 
 function scoreMatch(relativePath: string, name: string, query: string): number {
@@ -307,8 +372,8 @@ export function searchWorkspaceFiles(
     for (const entry of entries) {
       if (visited >= maxVisit) break;
       const name = entry.name;
-      if (name === ".DS_Store") continue;
-      if (name === "node_modules" || name === ".git") continue;
+      if (SYSTEM_ENTRY_NAMES.has(name)) continue;
+      if (name === "node_modules") continue;
       if (!ig && entry.isDirectory() && isSkippedDir(name)) continue;
 
       const rel = relDir ? `${relDir}/${name}` : name;
@@ -483,8 +548,8 @@ export function searchContentInWorkspace(
     for (const entry of entries) {
       if (truncated || filesVisited >= maxFiles) break;
       const name = entry.name;
-      if (name === ".DS_Store") continue;
-      if (name === "node_modules" || name === ".git") continue;
+      if (SYSTEM_ENTRY_NAMES.has(name)) continue;
+      if (name === "node_modules") continue;
 
       const rel = relDir ? `${relDir}/${name}` : name;
       const isDirectory = entry.isDirectory();
