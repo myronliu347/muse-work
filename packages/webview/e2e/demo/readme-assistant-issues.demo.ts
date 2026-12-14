@@ -153,8 +153,11 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
           {
             sessionId: "plan-login",
             title: "登录页输入框对齐",
-            workdir: "/Users/dev/projects/muse-work",
-            hasWorktree: false,
+            workdir: "/Users/dev/.muse-work/worktrees/bold-breeze-322",
+            hasWorktree: true,
+            worktreeName: "bold-breeze-322",
+            worktreeBranch: "worktree-bold-breeze-322",
+            baseBranch: "origin/test",
             lastActiveAt: at(12),
           },
         ],

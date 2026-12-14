@@ -548,6 +548,50 @@ describe("dock detail tab", () => {
     expect(writeText).toHaveBeenCalledWith("/repo/demo");
   });
 
+  it("worktree 分支和基准分支分开显示，且都能复制", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const group = {
+      ...issue({ issueId: "wt-1", title: "在 worktree 里的事", priority: "p2" }),
+      sessions: [
+        {
+          sessionId: "plan-wt-1",
+          title: "在 worktree 里的事",
+          lastActiveAt: 1,
+          workdir: "/Users/me/.muse-work/worktrees/bold-breeze-322",
+          hasWorktree: true,
+          worktreeName: "bold-breeze-322",
+          worktreeBranch: "worktree-bold-breeze-322",
+          baseBranch: "origin/test",
+        },
+      ],
+    };
+
+    render(
+      <DockDetail
+        selection={{ kind: "issue", issue: group }}
+        actionLabel={null}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("分支")).toBeInTheDocument();
+    expect(screen.getByText("worktree-bold-breeze-322")).toBeInTheDocument();
+    expect(screen.getByText("基准分支")).toBeInTheDocument();
+    expect(screen.getByText("origin/test")).toBeInTheDocument();
+    // The old combined "worktree name · branch" row is gone.
+    expect(screen.queryByText(/bold-breeze-322 · worktree-/)).toBeNull();
+
+    await user.click(screen.getByTestId("dock-detail-branch-copy"));
+    expect(writeText).toHaveBeenCalledWith("worktree-bold-breeze-322");
+    await user.click(screen.getByTestId("dock-detail-base-branch-copy"));
+    expect(writeText).toHaveBeenCalledWith("origin/test");
+  });
+
   it("待办事项不给完成 / 取消，只给删除", async () => {
     const user = userEvent.setup();
     const onDeleteIssue = vi.fn();

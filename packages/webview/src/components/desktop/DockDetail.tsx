@@ -430,19 +430,16 @@ function descriptionPreviewText(description: string): string | undefined {
 
 function issueEnvironment(issue: DesktopIssueGroup): {
   workdir: string;
-  worktree: string;
+  worktreeBranch: string;
   baseBranch: string;
 } {
   const sessionId = issueTabSessionId(issue);
   const session =
     issue.sessions.find((item) => item.sessionId === sessionId) ??
     issue.sessions[0];
-  const worktree = [session?.worktreeName, session?.worktreeBranch]
-    .filter((part) => part && part.length > 0)
-    .join(" · ");
   return {
     workdir: session?.workdir || issue.workdir || "",
-    worktree,
+    worktreeBranch: session?.worktreeBranch || "",
     baseBranch: session?.baseBranch || issue.baseBranch || "",
   };
 }
@@ -893,7 +890,7 @@ export function DockDetail({
   const [open, setOpen] = useState(true);
   const [peek, setPeek] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [workdirCopied, setWorkdirCopied] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [loadedIssue, setLoadedIssue] = useState<ClosedIssueDetail | null>(null);
   const [closedLoading, setClosedLoading] = useState(false);
   const [extraClosedIssues, setExtraClosedIssues] = useState<DockDetailIssue[]>([]);
@@ -1564,13 +1561,13 @@ export function DockDetail({
     }
   };
 
-  const copyWorkdir = async (path: string): Promise<void> => {
+  const copyField = async (value: string, field: string): Promise<void> => {
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(path);
+        await navigator.clipboard.writeText(value);
       } else {
         const area = document.createElement("textarea");
-        area.value = path;
+        area.value = value;
         area.setAttribute("readonly", "");
         area.style.position = "fixed";
         area.style.left = "-9999px";
@@ -1579,8 +1576,10 @@ export function DockDetail({
         document.execCommand("copy");
         area.remove();
       }
-      setWorkdirCopied(true);
-      window.setTimeout(() => setWorkdirCopied(false), 1200);
+      setCopiedField(field);
+      window.setTimeout(() => {
+        setCopiedField((current) => (current === field ? null : current));
+      }, 1200);
     } catch {
       // 复制失败就不给反馈，和文件标签的「复制路径」一致。
     }
@@ -1966,16 +1965,16 @@ export function DockDetail({
                       >
                         <span className="dock-detail-workdir">{workdirLabel(workdir)}</span>
                       </Tooltip>
-                      <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text={workdirCopied ? "已复制" : "复制路径"} position="bottom">
+                      <Tooltip showDelay={DETAIL_TOOLTIP_DELAY_MS} text={copiedField === "workdir" ? "已复制" : "复制路径"} position="bottom">
                         <button
                           type="button"
                           className="dock-detail-workdir-copy"
                           aria-label="复制路径"
                           data-testid="dock-detail-workdir-copy"
-                          onClick={() => void copyWorkdir(workdir)}
+                          onClick={() => void copyField(workdir, "workdir")}
                         >
                           <i
-                            className={`codicon ${workdirCopied ? "codicon-check" : "codicon-copy"}`}
+                            className={`codicon ${copiedField === "workdir" ? "codicon-check" : "codicon-copy"}`}
                             aria-hidden
                           />
                         </button>
@@ -1986,16 +1985,74 @@ export function DockDetail({
                   )}
                 </dd>
               </div>
-              {environment.worktree ? (
+              {environment.worktreeBranch ? (
                 <div>
-                  <dt>Worktree</dt>
-                  <dd>{environment.worktree}</dd>
+                  <dt>分支</dt>
+                  <dd>
+                    <span className="dock-detail-workdir-row">
+                      <span
+                        className="dock-detail-workdir"
+                        title={environment.worktreeBranch}
+                      >
+                        {environment.worktreeBranch}
+                      </span>
+                      <Tooltip
+                        showDelay={DETAIL_TOOLTIP_DELAY_MS}
+                        text={copiedField === "branch" ? "已复制" : "复制 Worktree 分支"}
+                        position="bottom"
+                      >
+                        <button
+                          type="button"
+                          className="dock-detail-workdir-copy"
+                          aria-label="复制 Worktree 分支"
+                          data-testid="dock-detail-branch-copy"
+                          onClick={() =>
+                            void copyField(environment.worktreeBranch, "branch")
+                          }
+                        >
+                          <i
+                            className={`codicon ${copiedField === "branch" ? "codicon-check" : "codicon-copy"}`}
+                            aria-hidden
+                          />
+                        </button>
+                      </Tooltip>
+                    </span>
+                  </dd>
                 </div>
               ) : null}
               {environment.baseBranch ? (
                 <div>
-                  <dt>分支名称</dt>
-                  <dd>{environment.baseBranch}</dd>
+                  <dt>基准分支</dt>
+                  <dd>
+                    <span className="dock-detail-workdir-row">
+                      <span
+                        className="dock-detail-workdir"
+                        title={environment.baseBranch}
+                      >
+                        {environment.baseBranch}
+                      </span>
+                      <Tooltip
+                        showDelay={DETAIL_TOOLTIP_DELAY_MS}
+                        text={copiedField === "base" ? "已复制" : "复制基准分支"}
+                        position="bottom"
+                      >
+                        <button
+                          type="button"
+                          className="dock-detail-workdir-copy"
+                          aria-label="复制基准分支"
+                          data-testid="dock-detail-base-branch-copy"
+                          onClick={() =>
+                            void copyField(environment.baseBranch, "base")
+                          }
+                        >
+                          <i
+                            className={`codicon ${copiedField === "base" ? "codicon-check" : "codicon-copy"}`}
+                            aria-hidden
+                          />
+                        </button>
+                      </Tooltip>
+                    </span>
+                  </dd>
                 </div>
               ) : null}
             </dl>
@@ -2203,4 +2260,3 @@ function Checklist({
     </section>
   );
 }
-
