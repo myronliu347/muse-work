@@ -2643,6 +2643,14 @@ body.is-panel-resizing-row * {
   overflow: hidden;
 }
 
+/* Pinned session dock: chat keeps its pixel track and the dock fills the rest
+   of the row, so window resizes move the dock instead of the conversation. */
+.desktop-chat-body--dock-flex > .desktop-panel-dock {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
 .desktop-chat-main {
   position: relative;
   display: flex;

@@ -50,6 +50,7 @@ import { prefetchTerminalLib } from "./panels/TerminalPane";
 import {
   DESKTOP_SIDEBAR_WIDTH,
   chatMainMinWidth,
+  clampDockWidth,
   dockFlexGridColumns,
   paneHasSidebarInset,
 } from "../muse/layout";
@@ -73,6 +74,7 @@ import { usePreview } from "../hooks/usePreview";
 import { useRewind } from "../hooks/useRewind";
 import { useDialogs } from "../hooks/useDialogs";
 import { useAssistantDockColumn } from "../hooks/useAssistantDockColumn";
+import { useDockChatWidth } from "../hooks/useDockChatWidth";
 import { useBotDockTools } from "../hooks/useBotDockTools";
 import { useDockSurface } from "../hooks/useDockSurface";
 import { useSessionsPageSession } from "../hooks/useSessionsPageSession";
@@ -461,6 +463,29 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   const chatMinWidth = chatMainMinWidth(sidebarInset, contentInset);
   const layoutChatMin = chatMinWidth;
   const dockMaxWidth = chatColumnWidth - layoutChatMin;
+  // Session dock: like the assistant dock, the conversation keeps its width
+  // and the dock absorbs window resizes. Detail-only is an assistant concern.
+  const sessionDockOpen =
+    !assistantVisible &&
+    view === "chat" &&
+    !isDraftSession &&
+    checkedPanels.length > 0 &&
+    activePanel != null;
+  const sessionDockWidth = clampDockWidth(
+    shownWidths[activePanel ?? "preview"] ?? 0,
+    Math.max(0, dockMaxWidth),
+  );
+  const {
+    chatPaneWidth: sessionChatPaneWidth,
+    pinChatPane: pinSessionChatPane,
+  } = useDockChatWidth({
+    open: sessionDockOpen,
+    dockWidth: sessionDockWidth,
+    chatColumnWidth,
+    chatMinWidth: layoutChatMin,
+    chatContainerRef,
+    resetKey: groupKey,
+  });
   const {
     assistantDockOpen,
     setAssistantDockOpen,
@@ -607,14 +632,20 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   const handleDockWidthChangeAndPin = useCallback(
     (width: number) => {
       handleDockWidthChange(width);
-      pinChatPaneAfterDrag(width);
+      if (assistantVisible) pinChatPaneAfterDrag(width);
+      else pinSessionChatPane(width);
     },
-    [handleDockWidthChange, pinChatPaneAfterDrag],
+    [
+      handleDockWidthChange,
+      assistantVisible,
+      pinChatPaneAfterDrag,
+      pinSessionChatPane,
+    ],
   );
-  // Live dock width while a splitter drags. The assistant frame sizes the dock
-  // from its own grid, so the drag writes that grid (and the dock's
-  // --dock-width, used by the flex chat layout) straight to the DOM. The width
-  // reaches the store once, from handleDockWidthChangeAndPin on release.
+  // Live dock width while a splitter drags. Both dock layouts size the dock
+  // from their own grid, so the drag writes that grid (and the dock's
+  // --dock-width) straight to the DOM. The width reaches the store once, from
+  // handleDockWidthChangeAndPin on release.
   const previewDockWidth = useCallback(
     (width: number) => {
       const frame = chatContainerRef.current;
@@ -622,14 +653,31 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       frame
         .querySelector<HTMLElement>(".desktop-panel-dock")
         ?.style.setProperty("--dock-width", `${width}px`);
-      if (assistantDockOpen && !dockFullscreen && chatColumnWidth > 0) {
-        frame.style.gridTemplateColumns = dockFlexGridColumns(
-          Math.max(0, chatColumnWidth - width),
-          chatMinWidth,
-        );
-      }
+      if (dockFullscreen || !(chatColumnWidth > 0)) return;
+      const assistantPinned =
+        assistantVisible && assistantDockOpen && chatPaneWidth != null;
+      const sessionPinned =
+        !assistantVisible && sessionDockOpen && sessionChatPaneWidth != null;
+      if (!assistantPinned && !sessionPinned) return;
+      const target = assistantPinned
+        ? frame
+        : frame.querySelector<HTMLElement>(".desktop-chat-body");
+      if (!target) return;
+      target.style.gridTemplateColumns = dockFlexGridColumns(
+        Math.max(0, chatColumnWidth - width),
+        chatMinWidth,
+      );
     },
-    [assistantDockOpen, dockFullscreen, chatColumnWidth, chatMinWidth],
+    [
+      assistantVisible,
+      assistantDockOpen,
+      chatPaneWidth,
+      sessionDockOpen,
+      sessionChatPaneWidth,
+      dockFullscreen,
+      chatColumnWidth,
+      chatMinWidth,
+    ],
   );
   handleToggleDockRef.current = handleToggleDock;
   handleAddPanelRef.current = handleAddPanel;
@@ -1207,6 +1255,8 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       composer={composer}
       issueSessionHeader={issueSessionHeader}
       showIssueChrome={showIssueChrome}
+      chatPaneWidth={sessionChatPaneWidth}
+      chatMinWidth={chatMinWidth}
     />
   );
 

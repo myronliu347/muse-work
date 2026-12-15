@@ -9,6 +9,7 @@ import type {
   VsCodeApi,
 } from "../../types";
 import type { ChatAppCore } from "../../hooks/useChatAppCore";
+import { dockFlexGridColumns } from "../../muse/layout";
 
 export interface ChatContainerProps extends ChatChromeProps {
   /** The chat column element; measured for dock width planning + focus routing. */
@@ -23,6 +24,9 @@ export interface ChatContainerProps extends ChatChromeProps {
   effectiveWorkdir?: string;
   dock: DesktopPanelSlotsProps;
   vscode: VsCodeApi;
+  /** Pinned chat width while the session dock is open (null → flexible). */
+  chatPaneWidth: number | null;
+  chatMinWidth: number;
 }
 
 /**
@@ -41,11 +45,18 @@ export const ChatContainer: FC<ChatContainerProps> = ({
   effectiveWorkdir,
   dock,
   vscode,
+  chatPaneWidth,
+  chatMinWidth,
   ...chromeProps
 }) => {
   const isDraftSession =
     !currentSession?.id || currentSession.id === "__draft__";
   const showNewSessionPage = isDraftSession && initialized;
+  const dockOpen =
+    view === "chat" &&
+    !isDraftSession &&
+    (dock.detailActive || (dock.checked.length > 0 && dock.active));
+  const pinDock = dockOpen && chatPaneWidth != null && !dock.fullscreen;
 
   return (
     <div
@@ -69,7 +80,20 @@ export const ChatContainer: FC<ChatContainerProps> = ({
           </button>
         </div>
       )}
-      <div className="desktop-chat-body">
+      <div
+        className={`desktop-chat-body${pinDock ? " desktop-chat-body--dock-flex" : ""}`}
+        style={
+          pinDock
+            ? {
+                display: "grid",
+                gridTemplateColumns: dockFlexGridColumns(
+                  chatPaneWidth,
+                  chatMinWidth,
+                ),
+              }
+            : undefined
+        }
+      >
         <div className="desktop-chat-main">
           {isDraftSession && !initialized ? (
             <LoadingLogo />
@@ -92,12 +116,7 @@ export const ChatContainer: FC<ChatContainerProps> = ({
             />
           )}
         </div>
-        {view === "chat" &&
-          !isDraftSession &&
-          (dock.detailActive ||
-            (dock.checked.length > 0 && dock.active)) && (
-            <DesktopPanelSlots {...dock} />
-          )}
+        {dockOpen && <DesktopPanelSlots {...dock} />}
       </div>
     </div>
   );
