@@ -34,11 +34,11 @@
 **非目标**
 
 - 不迁终端（node-pty）、浏览器预览/元素选取、打开编辑器/终端/Finder、原生文件/目录选择框。
-- 不做浏览器本地文件上传或拖拽附件。v1 的 web 只使用 server 侧路径；本地附件留在 desktop。
+- 不做浏览器本地文件选择、系统文件拖拽或上传附件。v1 的 web 只使用 server 侧路径；本地路径附件留在 desktop。剪贴板图片以 data URL 随消息发送，`@` 提及和文件树拖拽引用工作区文件，这两类在两端都可用。
 - 不做 server 独立服务、launchd/systemd 或开机启动。
 - 不做远程访问、多用户、登录、TLS。
 - 不做主题/UI 偏好跨端同步。web 继续用 localStorage，desktop 继续用 `ui.json` 和 preload。
-- 不迁更新、菜单、快捷键、退出确认和服务拉起。
+- 不迁更新、桌面应用菜单、窗口级快捷键、退出确认和服务拉起。
 - 不改 Issue、助手、自动化的模型，不替换 Electron 壳。
 - 不新增文件 watcher 和缓存层，获取数据仍按需刷新。
 
@@ -70,9 +70,17 @@ desktop 和浏览器加载同一个 server 提供的页面。desktop 额外带 p
 | 终端 | desktop | 无 | 有 |
 | 浏览器预览、元素选取 | desktop | 无 | 有 |
 | 打开编辑器/终端/Finder | desktop | 无 | 有 |
-| 本地文件选择、拖拽、粘贴附件 | desktop | 无 | 有 |
-| 窗口、菜单、快捷键、更新、退出、server 生命周期 | desktop | 无 | 有 |
+| 本地文件选择、系统文件拖拽、路径附件 | desktop | 无 | 有 |
+| 窗口、系统菜单、应用级快捷键、更新、退出、server 生命周期 | desktop | 无 | 有 |
 | webview 页面托管 | server | 有 | 有 |
+
+浏览器端边界补充：
+
+- 剪贴板图片粘贴、`@` 提及和文件树拖拽引用工作区文件在两端都可用；浏览器不能选择、从系统拖入本地文件，也不能把本地路径作为附件。
+- 浏览器只在 desktop 运行时可用；desktop 退出后浏览器入口不可用，没有常驻服务。
+- 浏览器只通过 loopback 访问，单账号，无登录、多用户隔离和远程访问。
+- 主题/界面偏好不跨端同步。
+- 旧 desktop `userData` 里的最近目录不会自动导入 server；首次需要重新选择一次，之后两端共享 server 最近目录。
 
 ## 4. 入口与运行方式
 
@@ -117,10 +125,12 @@ type HostCapabilities = {
   revealInFinder: boolean;
   desktopUpdate: boolean;
   desktopLifecycle: boolean;
+  filePanel: boolean;
+  gitPanel: boolean;
 };
 ```
 
-值由 `window.museHostType === "desktop"` 等 preload 标记推导。browser 全部为 false；desktop 为 true。不要用 `outer` 是否存在来判断宿主：web 也会传一个空操作的 `outer`。`openExternal` 两边都能用，不属于能力开关。
+值由 `window.museHostType === "desktop"` 等 preload 标记推导。终端、预览、原生对话框、系统集成、更新和生命周期等宿主专属项 browser 为 false、desktop 为 true；`filePanel` 和 `gitPanel` 在阶段 2/3 接通后对两端都为 true。不要用 `outer` 是否存在来判断宿主：web 也会传一个空操作的 `outer`。`openExternal` 两边都能用，不属于能力开关。
 
 web 端：
 
