@@ -135,6 +135,27 @@ describe("listWorkspaceDir", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it("lists child directories when the workdir itself is a linked worktree", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ls-worktree-"));
+    // A session whose workdir is a worktree uses ~/.muse-work/worktrees/<name>
+    // as its root, so the transient-pool rule must not filter its children.
+    const wt = path.join(root, ".muse-work", "worktrees", "bold-breeze-322");
+    fs.mkdirSync(path.join(wt, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(wt, ".git"),
+      `gitdir: ${root}/repo/.git/worktrees/bold-breeze-322\n`,
+    );
+    fs.writeFileSync(path.join(wt, "package.json"), "{}");
+    fs.writeFileSync(path.join(wt, "src", "index.ts"), "");
+
+    const hits = listWorkspaceDir(wt, "", { includeIgnored: true });
+    expect(hits.map((h) => h.name)).toEqual(["src", "package.json"]);
+    expect(listWorkspaceDir(wt, "src", { includeIgnored: true }).map((h) => h.name)).toEqual([
+      "index.ts",
+    ]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it("does not inherit gitignore from outside the git repo", () => {
     const outer = fs.mkdtempSync(path.join(os.tmpdir(), "muse-ls-outer-"));
     const root = path.join(outer, "proj");

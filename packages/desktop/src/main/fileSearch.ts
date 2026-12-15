@@ -141,11 +141,15 @@ function isLinkedWorktreeRoot(abs: string): boolean {
 }
 
 function isTransientDir(rel: string, abs: string): boolean {
-  return (
-    isTransientDirRel(rel) ||
-    isTransientAbsPath(abs) ||
-    isLinkedWorktreeRoot(abs)
-  );
+  // Workdir-relative listing: judge transient pools by the relative path.
+  // The workdir itself may be a linked worktree under ~/.muse-work/worktrees,
+  // so matching the absolute path here would hide every child directory.
+  return isTransientDirRel(rel) || isLinkedWorktreeRoot(abs);
+}
+
+/** Absolute listing outside the workdir: also hide transient worktree pools. */
+function isTransientAbsoluteDir(abs: string): boolean {
+  return isTransientAbsPath(abs) || isLinkedWorktreeRoot(abs);
 }
 
 function toWorkspaceSuggestion(
@@ -315,7 +319,7 @@ export function listWorkspaceAbsoluteDir(
     if (SYSTEM_ENTRY_NAMES.has(name)) continue;
     if (name === "node_modules") continue;
     const abs = path.join(dirAbs, name);
-    if (entry.isDirectory() && isTransientDir(abs, abs)) continue;
+    if (entry.isDirectory() && isTransientAbsoluteDir(abs)) continue;
     items.push(toWorkspaceSuggestion(abs, abs, name, entry.isDirectory()));
   }
   return sortSuggestions(items);
