@@ -22,6 +22,7 @@ import { planPanelWidthsForOpen, firstOpenDockWidths } from "../muse/panelFit";
 import { PANEL_MIN_WIDTH, clampDockWidth } from "../muse/layout";
 import { defaultDockKind, PANEL_TAB_ORDER } from "../muse/panelTabs";
 import { collapseDockState, expandDockState } from "../muse/dockActions";
+import { isPanelAvailable, unsupportedPanelKinds } from "../muse/hostCapabilities";
 import {
   usePanelGroupStore,
   emptyPanelGroup,
@@ -420,7 +421,11 @@ export function usePanels({
         }
         return;
       }
-      if (!isDraftSession && matchQuickOpenShortcut(event)) {
+      if (
+        !isDraftSession &&
+        isPanelAvailable("file") &&
+        matchQuickOpenShortcut(event)
+      ) {
         event.preventDefault();
         event.stopPropagation();
         setQuickOpenOpen(true);
@@ -499,6 +504,7 @@ export function usePanels({
   // its workdir has loaded.
   const panelDisabled: DesktopPanelKind[] = useMemo(() => {
     const hidden = new Set<DesktopPanelKind>(hideDiff ? ["diff"] : []);
+    for (const kind of unsupportedPanelKinds()) hidden.add(kind);
     if (!panelWorkdir) {
       for (const kind of PANEL_ORDER) {
         if (kind === "preview" && previewWithoutWorkdir) continue;

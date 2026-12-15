@@ -11,6 +11,12 @@ class ResizeObserverStub {
 // Select/ScrollArea mount one even while closed.
 globalThis.ResizeObserver = ResizeObserverStub;
 
+if (typeof window !== "undefined") {
+  // Existing component tests describe the desktop preload host. Browser
+  // behaviour is exercised by tests that explicitly unset this marker.
+  (window as Window & { museHostType?: string }).museHostType ??= "desktop";
+}
+
 if (typeof HTMLElement !== "undefined") {
   HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
 }

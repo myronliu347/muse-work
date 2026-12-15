@@ -13,6 +13,7 @@ import { NewIssueDialog } from "../issue/NewIssueDialog";
 import { OpenPlanningDialog } from "../issue/OpenPlanningDialog";
 import { SkillsPage } from "../skills/SkillsPage";
 import type { MuseApiClient } from "../../muse/apiClient";
+import { getHostCapabilities } from "../../muse/hostCapabilities";
 import type { ChatState, ConfigurationData, DesktopHostProps, VsCodeApi } from "../../types";
 
 type AppView = "newChat" | "chat" | "automations" | "skills" | "assistant";
@@ -81,6 +82,7 @@ export function DesktopChatLayout({
   sessionListWidth: number;
   setSessionListWidth: (width: number) => void;
 }) {
+    const capabilities = getHostCapabilities();
     const refreshSessionTree = () =>
       postToHost({ command: "desktopRefreshSessionTree" });
     const issueSidebarProps = {
@@ -241,14 +243,23 @@ export function DesktopChatLayout({
           onDeleteSession={host.onDeleteSession}
           onTogglePin={host.onTogglePin}
           onRenameSession={host.onRenameSession}
-          onOpenInEditor={(workdir) =>
-            postToHost({ command: "desktopOpenInEditor", workdir })
+          onOpenInEditor={
+            capabilities.openInEditor
+              ? (workdir) =>
+                  postToHost({ command: "desktopOpenInEditor", workdir })
+              : undefined
           }
-          onOpenInTerminal={(workdir) =>
-            postToHost({ command: "desktopOpenInTerminal", workdir })
+          onOpenInTerminal={
+            capabilities.openInTerminal
+              ? (workdir) =>
+                  postToHost({ command: "desktopOpenInTerminal", workdir })
+              : undefined
           }
-          onRevealInFinder={(workdir) =>
-            postToHost({ command: "revealInFinder", path: workdir })
+          onRevealInFinder={
+            capabilities.revealInFinder
+              ? (workdir) =>
+                  postToHost({ command: "revealInFinder", path: workdir })
+              : undefined
           }
           onOpenSessions={() => {
             if (
@@ -328,14 +339,23 @@ export function DesktopChatLayout({
             onDeleteSession={host.onDeleteSession}
             onTogglePin={host.onTogglePin}
             onRenameSession={host.onRenameSession}
-            onOpenInEditor={(workdir) =>
-              postToHost({ command: "desktopOpenInEditor", workdir })
+            onOpenInEditor={
+              capabilities.openInEditor
+                ? (workdir) =>
+                    postToHost({ command: "desktopOpenInEditor", workdir })
+                : undefined
             }
-            onOpenInTerminal={(workdir) =>
-              postToHost({ command: "desktopOpenInTerminal", workdir })
+            onOpenInTerminal={
+              capabilities.openInTerminal
+                ? (workdir) =>
+                    postToHost({ command: "desktopOpenInTerminal", workdir })
+                : undefined
             }
-            onRevealInFinder={(workdir) =>
-              postToHost({ command: "revealInFinder", path: workdir })
+            onRevealInFinder={
+              capabilities.revealInFinder
+                ? (workdir) =>
+                    postToHost({ command: "revealInFinder", path: workdir })
+                : undefined
             }
             width={sessionListWidth}
             onWidthChange={setSessionListWidth}

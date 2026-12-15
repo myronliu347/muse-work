@@ -21,6 +21,7 @@ import {
   registerDesktopNewSessionOpener,
 } from "../../muse/desktopNewSessionNav";
 import { registerDesktopSettingsOpener } from "../../muse/desktopSettingsNav";
+import { getHostCapabilities } from "../../muse/hostCapabilities";
 import { ShellSurfaceProvider, type ShellSurface } from "./shellSurface";
 import {
   BotWorkspaceProvider,
@@ -136,6 +137,7 @@ const DesktopShellView: React.FC<
   postToHost,
   workspace,
 }) => {
+  const capabilities = getHostCapabilities();
   const panes: DesktopPane[] = useMemo(() => host.panes ?? [], [host.panes]);
   const sidebarWidth = DESKTOP_SIDEBAR_WIDTH;
   const { collapsed: sidebarCollapsed } = useDesktopSidebarCollapsed();
@@ -773,14 +775,23 @@ const DesktopShellView: React.FC<
         onDeleteSession={host.onDeleteSession}
         onTogglePin={host.onTogglePin}
         onRenameSession={host.onRenameSession}
-        onOpenInEditor={(workdir) =>
-          vscode.postMessage({ command: "desktopOpenInEditor", workdir })
+        onOpenInEditor={
+          capabilities.openInEditor
+            ? (workdir) =>
+                vscode.postMessage({ command: "desktopOpenInEditor", workdir })
+            : undefined
         }
-        onOpenInTerminal={(workdir) =>
-          vscode.postMessage({ command: "desktopOpenInTerminal", workdir })
+        onOpenInTerminal={
+          capabilities.openInTerminal
+            ? (workdir) =>
+                vscode.postMessage({ command: "desktopOpenInTerminal", workdir })
+            : undefined
         }
-        onRevealInFinder={(workdir) =>
-          vscode.postMessage({ command: "revealInFinder", path: workdir })
+        onRevealInFinder={
+          capabilities.revealInFinder
+            ? (workdir) =>
+                vscode.postMessage({ command: "revealInFinder", path: workdir })
+            : undefined
         }
         onOpenSessions={() => {
           if (settingsPageLeaveBlocked(shellView, "sessions", settingsPageRef.current)) {
@@ -833,14 +844,23 @@ const DesktopShellView: React.FC<
           onDeleteSession={host.onDeleteSession}
           onTogglePin={host.onTogglePin}
           onRenameSession={host.onRenameSession}
-          onOpenInEditor={(workdir) =>
-            vscode.postMessage({ command: "desktopOpenInEditor", workdir })
+          onOpenInEditor={
+            capabilities.openInEditor
+              ? (workdir) =>
+                  vscode.postMessage({ command: "desktopOpenInEditor", workdir })
+              : undefined
           }
-          onOpenInTerminal={(workdir) =>
-            vscode.postMessage({ command: "desktopOpenInTerminal", workdir })
+          onOpenInTerminal={
+            capabilities.openInTerminal
+              ? (workdir) =>
+                  vscode.postMessage({ command: "desktopOpenInTerminal", workdir })
+              : undefined
           }
-          onRevealInFinder={(workdir) =>
-            vscode.postMessage({ command: "revealInFinder", path: workdir })
+          onRevealInFinder={
+            capabilities.revealInFinder
+              ? (workdir) =>
+                  vscode.postMessage({ command: "revealInFinder", path: workdir })
+              : undefined
           }
           width={sessionListWidth}
           onWidthChange={setSessionListWidth}

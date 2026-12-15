@@ -207,12 +207,15 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
       const key = `${removal.path}\0${removal.branch}\0${removal.repoRoot}`;
       if (posted.has(key)) continue;
       posted.add(key);
-      ctx.outer?.postMessage({
-        command: "desktopRemoveWorktree",
-        path: removal.path,
-        branch: removal.branch,
-        repoRoot: removal.repoRoot,
-      });
+      void ctx.api
+        .removeWorktree({
+          path: removal.path,
+          branch: removal.branch,
+          repoRoot: removal.repoRoot,
+        })
+        .catch(() => {
+          // Best-effort cleanup after the Issue has already closed.
+        });
     }
   };
 
@@ -326,10 +329,6 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
       ctx.suppressWorkdirPush = false;
       ctx.rememberRecentWorkdir(workdir);
       ctx.emitWorkdirState({ workdir, recentWorkdirs: ctx.recentWorkdirs });
-      ctx.outer?.postMessage({
-        command: "desktopSelectRecentWorkdir",
-        path: workdir,
-      });
     } else {
       ctx.suppressWorkdirPush = true;
       // New session starts with no workdir; first send auto-creates one.
@@ -360,9 +359,8 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
     // Terminal PTY is workdir-scoped — deleting a chat must not kill the shell.
     const removal = existing ? worktreeRemovalForSession(existing) : null;
     if (removal) {
-      ctx.outer?.postMessage({
-        command: "desktopRemoveWorktree",
-        ...removal,
+      void ctx.api.removeWorktree(removal).catch(() => {
+        // Best-effort cleanup; deleting the session should still proceed.
       });
     }
     await ctx.api.deleteSession(id);
@@ -414,6 +412,22 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
   };
 
   const handleDesktopReady = async (): Promise<void> => {
+    try {
+      const hostWorkdirs = await ctx.api.getWorkdirs();
+      if (typeof hostWorkdirs.homeDir === "string" && hostWorkdirs.homeDir) {
+        ctx.homeDir = hostWorkdirs.homeDir;
+      }
+      ctx.recentWorkdirs = hostWorkdirs.recentWorkdirs.filter(
+        (p) => typeof p === "string",
+      );
+      if (hostWorkdirs.workdir) {
+        ctx.currentWorkdir = hostWorkdirs.workdir;
+      } else if (!ctx.currentWorkdir && hostWorkdirs.homeDir) {
+        ctx.currentWorkdir = hostWorkdirs.homeDir;
+      }
+    } catch {
+      // Keep the launch workdir if the host API is unavailable.
+    }
     ctx.emitWorkdirState();
     try {
       const grouped = await refreshTree();

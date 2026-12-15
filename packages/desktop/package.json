@@ -16,7 +16,6 @@
     },
     "files": [
       "dist/main/**/*",
-      "webview/**/*",
       "assets/**/*",
       "package.json",
       "node_modules/node-pty/**/*"
@@ -60,19 +59,17 @@
   },
   "scripts": {
     "build": "pnpm run compile",
-    "compile": "pnpm run sync:webview && tsup && node scripts/copyServerPlugins.mjs",
-    "sync:webview": "node scripts/syncWebview.mjs",
+    "compile": "tsup && node scripts/copyServerPlugins.mjs",
     "brand:dev-electron": "node scripts/brandDevElectron.mjs",
     "prepare:server": "node scripts/prepareServer.mjs",
     "dev": "pnpm -F @muse-work/agent build && pnpm -F @muse-work/provider build && pnpm -F @muse-work/plugin-sdk build && pnpm -F @muse-work/server build && pnpm -F @muse-work/webview build && pnpm run compile && pnpm run brand:dev-electron && node scripts/ensureNodePty.mjs && node scripts/stopDevApp.mjs && env -u ELECTRON_RUN_AS_NODE electron . --no-sandbox",
     "dist:mac": "pnpm -F @muse-work/agent build && pnpm -F @muse-work/webview build && pnpm run prepare:server && pnpm run compile && node scripts/packMac.mjs",
-    "clean": "node -e \"import('fs').then(fs => ['dist', 'release', 'webview'].forEach(d => {try{fs.rmSync(d, {recursive:true, force:true})}catch(e){}}))\"",
+    "clean": "node -e \"import('fs').then(fs => ['dist', 'release'].forEach(d => {try{fs.rmSync(d, {recursive:true, force:true})}catch(e){}}))\"",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "ignore": "^7.0.6",
     "node-pty": "1.0.0"
   },
   "devDependencies": {

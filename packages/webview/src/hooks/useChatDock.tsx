@@ -11,6 +11,7 @@ import type { MessageInputHandle } from "../components/chat/MessageInput";
 import { DOCK_DETAIL_TAB } from "../muse/panelTabs";
 import { patchDockTool } from "../muse/dockTools";
 import { issueGroupSessionWorkdir } from "../utils/issueGroups";
+import { getHostCapabilities } from "../muse/hostCapabilities";
 import {
   ASSISTANT_PANEL_GROUP_KEY,
   EMPTY_DOCK_TOOLS,
@@ -167,6 +168,7 @@ export function useChatDock(input: {
   handleRevealInFinder: (path: string) => void;
   openPreviewHandler: DesktopPanelSlotsProps["openPreviewHandler"];
 }): DesktopPanelSlotsProps {
+  const capabilities = getHostCapabilities();
   const { surface, board, ...extras } = input;
   const {
     workspace,
@@ -395,11 +397,17 @@ export function useChatDock(input: {
         recentChangedFiles={issueRecentDiffFiles.map((file) => file.path)}
         actionLabel={detailActionLabel}
         onOpenSession={workspace.openIssueSession}
-        onOpenInEditor={(workdir) =>
-          postToHost({ command: "desktopOpenInEditor", workdir })
+        onOpenInEditor={
+          capabilities.openInEditor
+            ? (workdir) =>
+                postToHost({ command: "desktopOpenInEditor", workdir })
+            : undefined
         }
-        onRevealInFinder={(workdir) =>
-          postToHost({ command: "revealInFinder", path: workdir })
+        onRevealInFinder={
+          capabilities.revealInFinder
+            ? (workdir) =>
+                postToHost({ command: "revealInFinder", path: workdir })
+            : undefined
         }
         issues={botIssues.map((item) => ({
           issueId: item.issueId,
@@ -648,7 +656,9 @@ export function useChatDock(input: {
     contentSearch: shownContentSearch,
     onContentSearchChange: handleContentSearchChange,
     onOpenInPreview: handleOpenLocalFilePreview,
-    onRevealInFinder: handleRevealInFinder,
+    onRevealInFinder: capabilities.revealInFinder
+      ? handleRevealInFinder
+      : undefined,
     openPreviewHandler,
   };
 

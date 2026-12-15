@@ -136,6 +136,132 @@ export interface MuseSession {
   interrupted?: boolean;
 }
 
+export interface MuseWorkdirState {
+  workdir?: string;
+  recentWorkdirs: string[];
+  homeDir: string;
+}
+
+export interface MuseFsDirListing {
+  path: string;
+  parent: string;
+  dirs: Array<{ name: string; path: string }>;
+}
+
+export interface MuseFsEntry {
+  name: string;
+  path: string;
+  relativePath: string;
+  isDirectory: boolean;
+}
+
+export interface MuseFileSuggestion extends MuseFsEntry {
+  extension: string;
+  icon: string;
+}
+
+export interface MuseFileView {
+  path: string;
+  host: string;
+  content?: string;
+  imageBase64?: string;
+  error?: string;
+  unsupported?: "binary" | "too-large";
+  sizeBytes?: number;
+  truncated?: boolean;
+  totalLines?: number;
+  startLine?: number;
+  endLine?: number;
+}
+
+export interface MuseContentSearchMatch {
+  line: number;
+  text: string;
+  startCol: number;
+  endCol: number;
+}
+
+export interface MuseContentSearchFileHit {
+  path: string;
+  relativePath: string;
+  matches: MuseContentSearchMatch[];
+}
+
+export interface MuseContentSearchResult {
+  results: MuseContentSearchFileHit[];
+  totalMatches: number;
+  truncated?: boolean;
+  error?: string;
+}
+
+export type MuseFsOpenResult =
+  | { kind: "file"; fileView: MuseFileView }
+  | { kind: "quick-open"; query: string; path: string }
+  | { kind: "not-found"; message: string; fileView: MuseFileView };
+
+export type MuseGitWorkspaceFileStatus =
+  | "added"
+  | "modified"
+  | "deleted"
+  | "renamed"
+  | "untracked";
+
+export interface MuseGitWorkspaceDiffFile {
+  path: string;
+  status: MuseGitWorkspaceFileStatus;
+  oldPath?: string;
+  additions: number;
+  deletions: number;
+  hunks: string;
+  truncated: boolean;
+  binary: boolean;
+  snapshotPath?: string;
+}
+
+export type MuseGitWorkspaceDiffResult =
+  | { kind: "not-a-repo" }
+  | { kind: "error"; message: string }
+  | {
+      kind: "ok";
+      files: MuseGitWorkspaceDiffFile[];
+      baseRef?: string;
+    };
+
+export interface MuseGitCommitSummary {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+}
+
+export type MuseGitCommitsResult =
+  | { kind: "not-a-repo" }
+  | { kind: "ok"; commits: MuseGitCommitSummary[] };
+
+export interface MuseGitBranchesResult {
+  branches: string[];
+  remotes: string[];
+  current: string | null;
+}
+
+export type MuseGitDiffSides =
+  | { oldContent: string; newContent: string }
+  | { error: string };
+
+export type MuseGitRevertResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+export interface MuseWorktreeSession {
+  name: string;
+  path: string;
+  branch: string;
+  baseBranch: string;
+  repoRoot: string;
+  isNew: boolean;
+}
+
 export type MuseIssuePriority = "p0" | "p1" | "p2";
 export type MuseIssueStatus =
   | "pending"
@@ -397,6 +523,217 @@ export class MuseApiClient {
 
   async getHealth(): Promise<{ ok: boolean }> {
     const res = await this.request("/health");
+    return parseJson(res);
+  }
+
+  async getWorkdirs(): Promise<MuseWorkdirState> {
+    const res = await this.request("/workdirs");
+    return parseJson(res);
+  }
+
+  async rememberWorkdir(workdir: string): Promise<MuseWorkdirState> {
+    const res = await this.request("/workdirs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workdir }),
+    });
+    return parseJson(res);
+  }
+
+  async removeRecentWorkdir(path: string): Promise<MuseWorkdirState> {
+    const query = new URLSearchParams({ path });
+    const res = await this.request(`/workdirs?${query.toString()}`, {
+      method: "DELETE",
+    });
+    return parseJson(res);
+  }
+
+  async listDirs(path?: string): Promise<MuseFsDirListing> {
+    const query = new URLSearchParams();
+    if (path) query.set("path", path);
+    const suffix = query.toString();
+    const res = await this.request(`/fs/dirs${suffix ? `?${suffix}` : ""}`);
+    return parseJson(res);
+  }
+
+  async listFsTree(
+    workdir: string,
+    dir: string,
+    includeIgnored = false,
+  ): Promise<{ entries: MuseFsEntry[] }> {
+    const query = new URLSearchParams({ workdir, dir });
+    if (includeIgnored) query.set("includeIgnored", "1");
+    const res = await this.request(`/fs/tree?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async listFsAbsDir(path: string): Promise<{ entries: MuseFsEntry[] }> {
+    const query = new URLSearchParams({ path });
+    const res = await this.request(`/fs/abs-list?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async findWorkspaceFiles(
+    workdir: string,
+    options: {
+      q?: string;
+      dir?: string;
+      source?: string;
+      filesOnly?: boolean;
+      respectGitignore?: boolean;
+    } = {},
+  ): Promise<{ suggestions: MuseFileSuggestion[] }> {
+    const query = new URLSearchParams({ workdir });
+    if (options.q) query.set("q", options.q);
+    if (options.dir) query.set("dir", options.dir);
+    if (options.source) query.set("source", options.source);
+    if (options.filesOnly) query.set("filesOnly", "1");
+    if (options.respectGitignore) query.set("respectGitignore", "1");
+    const res = await this.request(`/fs/find?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async searchWorkspaceContent(
+    workdir: string,
+    options: {
+      q?: string;
+      caseSensitive?: boolean;
+      wholeWord?: boolean;
+      regex?: boolean;
+    } = {},
+  ): Promise<MuseContentSearchResult> {
+    const query = new URLSearchParams({ workdir });
+    if (options.q) query.set("q", options.q);
+    if (options.caseSensitive) query.set("caseSensitive", "1");
+    if (options.wholeWord) query.set("wholeWord", "1");
+    if (options.regex) query.set("regex", "1");
+    const res = await this.request(`/fs/search?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async openWorkspaceFile(input: {
+    workdir: string;
+    path: string;
+    startLine?: number;
+    endLine?: number;
+  }): Promise<MuseFsOpenResult> {
+    const res = await this.request("/fs/open", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return parseJson(res);
+  }
+
+  async probeWorkspaceLinks(
+    workdir: string,
+    paths: string[],
+  ): Promise<{ openable: string[] }> {
+    const res = await this.request("/fs/probe-links", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workdir, paths }),
+    });
+    return parseJson(res);
+  }
+
+  async getWorkspaceDiff(
+    workdir: string,
+  ): Promise<MuseGitWorkspaceDiffResult> {
+    const query = new URLSearchParams({ workdir });
+    const res = await this.request(`/git/workspace-diff?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async getDiffSides(
+    workdir: string,
+    input: {
+      path: string;
+      oldRev: string;
+      newRev?: string;
+      oldPath?: string;
+      snapshotPath?: string;
+    },
+  ): Promise<MuseGitDiffSides> {
+    const query = new URLSearchParams({ workdir, path: input.path, oldRev: input.oldRev });
+    if (input.newRev) query.set("newRev", input.newRev);
+    if (input.oldPath) query.set("oldPath", input.oldPath);
+    if (input.snapshotPath) query.set("snapshotPath", input.snapshotPath);
+    const res = await this.request(`/git/diff-sides?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async getBranchDiff(
+    workdir: string,
+    baseBranch?: string,
+  ): Promise<MuseGitWorkspaceDiffResult> {
+    const query = new URLSearchParams({ workdir });
+    if (baseBranch) query.set("baseBranch", baseBranch);
+    const res = await this.request(`/git/branch-diff?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async listGitCommits(workdir: string): Promise<MuseGitCommitsResult> {
+    const query = new URLSearchParams({ workdir });
+    const res = await this.request(`/git/commits?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async getCommitDiff(
+    workdir: string,
+    rev: string,
+  ): Promise<MuseGitWorkspaceDiffResult> {
+    const query = new URLSearchParams({ workdir, rev });
+    const res = await this.request(`/git/commit-diff?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async revertWorkspaceDiff(
+    workdir: string,
+    paths?: string[],
+  ): Promise<MuseGitRevertResult> {
+    const res = await this.request("/git/revert", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        workdir,
+        ...(paths !== undefined ? { paths } : {}),
+      }),
+    });
+    return parseJson(res);
+  }
+
+  async listGitBranches(
+    workdir: string,
+  ): Promise<MuseGitBranchesResult | null> {
+    const query = new URLSearchParams({ workdir });
+    const res = await this.request(`/git/branches?${query.toString()}`);
+    return parseJson(res);
+  }
+
+  async createWorktree(input: {
+    workdir: string;
+    baseBranch?: string;
+    name?: string;
+  }): Promise<MuseWorktreeSession> {
+    const res = await this.request("/git/worktrees", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return parseJson(res);
+  }
+
+  async removeWorktree(input: {
+    path: string;
+    branch: string;
+    repoRoot: string;
+  }): Promise<{ ok: true }> {
+    const res = await this.request("/git/worktrees", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
     return parseJson(res);
   }
 

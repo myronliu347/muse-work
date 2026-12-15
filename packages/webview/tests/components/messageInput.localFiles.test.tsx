@@ -118,6 +118,7 @@ describe("MessageInput local file pick", () => {
     fireEvent.click(screen.getByTestId("add-local-file-btn"));
     expect(vscode.postMessage).toHaveBeenCalledWith({
       command: "desktopSelectFiles",
+      workdir: "/proj",
     });
 
     const input = screen.getByTestId("message-input");

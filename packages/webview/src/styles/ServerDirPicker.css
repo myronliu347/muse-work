@@ -1,0 +1,144 @@
+.server-dir-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: var(--overlay-scrim);
+}
+
+.server-dir-picker {
+  width: 520px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background-color: var(--surface-card, var(--surface-panel));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  box-shadow:
+    0 16px 48px var(--shadow-color-strong),
+    0 1px 2px var(--shadow-color);
+  color: var(--text-primary);
+}
+
+.server-dir-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.server-dir-picker-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.server-dir-picker-close:hover {
+  background-color: var(--surface-hover);
+}
+
+.server-dir-picker-path {
+  overflow: hidden;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background-color: var(--surface-panel);
+  font-family: var(--font-mono, Menlo, Monaco, monospace);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-dir-picker-toolbar {
+  display: flex;
+  gap: 8px;
+}
+
+.server-dir-picker-toolbar button,
+.server-dir-picker-actions button,
+.server-dir-picker-item {
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background-color: var(--surface-panel);
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.server-dir-picker-toolbar button:disabled,
+.server-dir-picker-actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.server-dir-picker-toolbar button:hover:not(:disabled),
+.server-dir-picker-actions button:hover:not(:disabled),
+.server-dir-picker-item:hover {
+  background-color: var(--surface-hover);
+}
+
+.server-dir-picker-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 180px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+}
+
+.server-dir-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-color: transparent;
+  text-align: left;
+}
+
+.server-dir-picker-item-icon {
+  color: var(--accent-text);
+}
+
+.server-dir-picker-state {
+  padding: 16px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.server-dir-picker-state.is-error {
+  color: var(--status-danger-text);
+  text-align: left;
+}
+
+.server-dir-picker-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.server-dir-picker-actions .server-dir-picker-primary {
+  border-color: var(--action-primary-bg);
+  background-color: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+}
+
+.server-dir-picker-actions .server-dir-picker-primary:hover:not(:disabled) {
+  background-color: var(--action-primary-bg-hover);
+}

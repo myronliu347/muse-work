@@ -363,11 +363,6 @@ export function createChatModule(ctx: BridgeCtx): ChatModule {
           workdir: session.workdir,
           recentWorkdirs: ctx.recentWorkdirs,
         });
-        // Persist recents via Electron when available.
-        ctx.outer?.postMessage({
-          command: "desktopSelectRecentWorkdir",
-          path: session.workdir,
-        });
       }
       ctx.emitCurrentSession(session);
       await ctx.refreshTree();

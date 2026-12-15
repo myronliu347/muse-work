@@ -1,0 +1,210 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  isTransientWorkdir,
+  loadHostWorkdirState,
+  rememberHostWorkdir,
+  removeRecentHostWorkdir,
+} from "../src/services/host/workdirStore.js";
+import { closeTestApp, listenTestApp } from "./helpers.js";
+
+const dirs: string[] = [];
+const closes: Array<() => Promise<void>> = [];
+
+function tempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
+}
+
+async function appWithServer() {
+  const app = await listenTestApp();
+  closes.push(() => closeTestApp(app.server, app.home));
+  return app;
+}
+
+afterEach(async () => {
+  for (const close of closes.splice(0).reverse()) await close();
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe("host workdir store", () => {
+  it("filters server scratch/worktree dirs out of recents", () => {
+    expect(isTransientWorkdir("/Users/me/.muse-work/projects/20260818-abc")).toBe(true);
+    expect(isTransientWorkdir("/Users/me/.muse-work/worktrees/feat")).toBe(true);
+    expect(isTransientWorkdir("/repo/.wave/worktrees/feat")).toBe(true);
+    expect(isTransientWorkdir("/Users/me/projects/muse-work")).toBe(false);
+  });
+
+  it("remembers and removes workdirs in ~/.muse-work/workdirs.json", () => {
+    const home = tempDir("muse-home-");
+    const project = tempDir("muse-project-");
+    expect(loadHostWorkdirState(home)).toEqual({ recentWorkdirs: [] });
+    expect(rememberHostWorkdir(home, project)).toEqual({
+      workdir: project,
+      recentWorkdirs: [project],
+    });
+    expect(loadHostWorkdirState(home).recentWorkdirs).toEqual([project]);
+    const scratch = path.join(home, ".muse-work", "projects", "20260818-abc");
+    const state = rememberHostWorkdir(home, scratch);
+    expect(state.workdir).toBe(scratch);
+    expect(state.recentWorkdirs).toEqual([project]);
+    expect(removeRecentHostWorkdir(home, project)).toEqual({
+      workdir: scratch,
+      recentWorkdirs: [],
+    });
+  });
+});
+
+describe("host workdirs API", () => {
+  it("reads, remembers and removes recent directories", async () => {
+    const app = await appWithServer();
+    const project = tempDir("muse-api-project-");
+    let state = await (await fetch(`${app.baseUrl}/workdirs`)).json();
+    expect(state).toMatchObject({ recentWorkdirs: [], homeDir: app.home });
+
+    const saved = await (
+      await fetch(`${app.baseUrl}/workdirs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workdir: project }),
+      })
+    ).json();
+    expect(saved).toMatchObject({
+      workdir: project,
+      recentWorkdirs: [project],
+      homeDir: app.home,
+    });
+
+    state = await (
+      await fetch(`${app.baseUrl}/workdirs?path=${encodeURIComponent(project)}`, {
+        method: "DELETE",
+      })
+    ).json();
+    expect(state.recentWorkdirs).toEqual([]);
+  });
+});
+
+describe("host fs API", () => {
+  it("lists directories, tree entries, search results and probe links", async () => {
+    const app = await appWithServer();
+    const workdir = tempDir("muse-fs-api-");
+    fs.mkdirSync(path.join(workdir, "src"));
+    fs.writeFileSync(path.join(workdir, "README.md"), "# hello\n");
+    fs.writeFileSync(path.join(workdir, "src", "hello.ts"), "export const a = 1\n");
+
+    const dirs = await (
+      await fetch(`${app.baseUrl}/fs/dirs?path=${encodeURIComponent(workdir)}`)
+    ).json();
+    expect(dirs.dirs.map((d: { name: string }) => d.name)).toContain("src");
+
+    const tree = await (
+      await fetch(
+        `${app.baseUrl}/fs/tree?workdir=${encodeURIComponent(workdir)}&dir=`,
+      )
+    ).json();
+    expect(tree.entries.map((e: { name: string }) => e.name)).toEqual(
+      expect.arrayContaining(["README.md", "src"]),
+    );
+
+    const found = await (
+      await fetch(
+        `${app.baseUrl}/fs/find?workdir=${encodeURIComponent(workdir)}&q=hello`,
+      )
+    ).json();
+    expect(found.suggestions.map((s: { name: string }) => s.name)).toContain(
+      "hello.ts",
+    );
+
+    const searched = await (
+      await fetch(
+        `${app.baseUrl}/fs/search?workdir=${encodeURIComponent(workdir)}&q=const`,
+      )
+    ).json();
+    expect(searched.totalMatches).toBeGreaterThan(0);
+    expect(searched.results[0].relativePath).toBe("src/hello.ts");
+
+    const probe = await (
+      await fetch(`${app.baseUrl}/fs/probe-links`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          workdir,
+          paths: ["README.md", "missing.ts"],
+        }),
+      })
+    ).json();
+    expect(probe.openable).toEqual(["README.md"]);
+  });
+
+  it("opens direct, relative, ~/ and search-resolved files", async () => {
+    const app = await appWithServer();
+    const workdir = tempDir("muse-fs-open-");
+    fs.mkdirSync(path.join(workdir, "src"));
+    fs.writeFileSync(path.join(workdir, "README.md"), "# hello\n");
+    fs.writeFileSync(path.join(workdir, "src", "hello.ts"), "export const a = 1\n");
+    fs.writeFileSync(path.join(app.home, "dotfile.txt"), "from home\n");
+
+    const read = async (body: Record<string, unknown>) =>
+      (await (
+        await fetch(`${app.baseUrl}/fs/open`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).json()) as {
+        kind: string;
+        fileView?: { path: string; content?: string; error?: string };
+        query?: string;
+      };
+
+    const relative = await read({ workdir, path: "README.md" });
+    expect(relative.kind).toBe("file");
+    expect(relative.fileView?.content).toContain("# hello");
+
+    const unique = await read({ workdir, path: "hello.ts" });
+    expect(unique.kind).toBe("file");
+    expect(unique.fileView?.path).toBe(path.join(workdir, "src", "hello.ts"));
+
+    const home = await read({ path: "~/dotfile.txt" });
+    expect(home.kind).toBe("file");
+    expect(home.fileView?.content).toContain("from home");
+
+    const missing = await read({ workdir, path: "nope.ts" });
+    expect(missing.kind).toBe("not-found");
+    expect(missing.fileView?.error).toContain("文件不存在");
+  });
+
+  it("reports multiple path hits as quick-open and embeds markdown images", async () => {
+    const app = await appWithServer();
+    const workdir = tempDir("muse-fs-open2-");
+    fs.mkdirSync(path.join(workdir, "a"));
+    fs.mkdirSync(path.join(workdir, "b"));
+    fs.mkdirSync(path.join(workdir, "docs"));
+    fs.writeFileSync(path.join(workdir, "a", "hello.ts"), "a\n");
+    fs.writeFileSync(path.join(workdir, "b", "hello.ts"), "b\n");
+    fs.writeFileSync(path.join(workdir, "docs", "img.png"), Buffer.from([1, 2, 3]));
+    fs.writeFileSync(path.join(workdir, "README.md"), "![shot](docs/img.png)\n");
+
+    const quick = await (
+      await fetch(`${app.baseUrl}/fs/open`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workdir, path: "hello.ts" }),
+      })
+    ).json();
+    expect(quick.kind).toBe("quick-open");
+
+    const image = await (
+      await fetch(`${app.baseUrl}/fs/open`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workdir, path: "README.md" }),
+      })
+    ).json();
+    expect(image.kind).toBe("file");
+    expect(image.fileView.content).toContain("data:image/png;base64,AQID");
+  });
+});

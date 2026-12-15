@@ -19,6 +19,28 @@ export type { HostBridgeOptions } from "./ctx.js";
 
 type BridgeMsg = { command?: string; [k: string]: unknown };
 
+/** Commands the bridge now serves itself through /workdirs and /fs/*. */
+const BRIDGE_LOCAL_COMMANDS = new Set([
+  "desktopReady",
+  "requestFileSuggestions",
+  "desktopListDir",
+  "desktopSearchContent",
+  "probeFileLinks",
+  "openFile",
+  "previewImage",
+  "desktopSelectRecentWorkdir",
+  "desktopRemoveRecentWorkdir",
+  "desktopGetWorkspaceDiff",
+  "desktopReadDiffSides",
+  "desktopGetBranchDiff",
+  "desktopListCommits",
+  "desktopGetCommitDiff",
+  "desktopRevertWorkspaceDiff",
+  "desktopListGitBranches",
+  "desktopCreateWorktree",
+  "desktopRemoveWorktree",
+]);
+
 /**
  * Minimal host bridge: maps legacy webview postMessage commands onto Muse HTTP/WS.
  * Compatible subset: login / logout / sendMessage / confirmationResponse (+ auth bootstrap).
@@ -349,6 +371,120 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
     void resyncAfterReconnect();
   });
 
+  const errorMessage = (err: unknown): string =>
+    err instanceof Error ? err.message : String(err);
+  const workdirFor = (msg: BridgeMsg): string => {
+    const fromMsg =
+      typeof msg.workdir === "string" ? msg.workdir.trim() : "";
+    return fromMsg || ctx.currentWorkdir;
+  };
+  const paneAndRequest = (msg: BridgeMsg) => ({
+    ...(typeof msg.paneId === "string" ? { paneId: msg.paneId } : {}),
+    ...(typeof msg.requestId === "string" ? { requestId: msg.requestId } : {}),
+  });
+
+  const handleOpenFile = (msg: BridgeMsg) => {
+    const filePath = typeof msg.path === "string" ? msg.path : "";
+    if (!filePath) return;
+    const fileGroupKey =
+      typeof msg.fileGroupKey === "string" && msg.fileGroupKey
+        ? msg.fileGroupKey
+        : undefined;
+    const base = {
+      ...(typeof msg.paneId === "string" ? { paneId: msg.paneId } : {}),
+      requestedPath: filePath,
+      ...(fileGroupKey ? { fileGroupKey } : {}),
+    };
+    void ctx.api
+      .openWorkspaceFile({
+        workdir: workdirFor(msg),
+        path: filePath,
+        ...(typeof msg.startLine === "number"
+          ? { startLine: msg.startLine }
+          : {}),
+        ...(typeof msg.endLine === "number" ? { endLine: msg.endLine } : {}),
+      })
+      .then((result) => {
+        if (result.kind === "file") {
+          postToWebview({
+            command: "desktopFileContent",
+            ...base,
+            fileView: result.fileView,
+          });
+          return;
+        }
+        if (result.kind === "quick-open") {
+          postToWebview({
+            command: "openQuickOpen",
+            ...(typeof msg.paneId === "string" ? { paneId: msg.paneId } : {}),
+            query: result.query,
+            path: result.path,
+            ...(fileGroupKey ? { fileGroupKey } : {}),
+          });
+          return;
+        }
+        showServerToast(result.message);
+        postToWebview({
+          command: "desktopFileContent",
+          ...base,
+          fileView: result.fileView,
+        });
+      })
+      .catch((err: unknown) => {
+        showServerToast(errorMessage(err));
+        postToWebview({
+          command: "desktopFileContent",
+          ...base,
+          fileView: { path: filePath, host: "local", error: errorMessage(err) },
+        });
+      });
+  };
+
+  const handleCreateWorktreeRequest = async (msg: BridgeMsg) => {
+    const requestId =
+      typeof msg.requestId === "string" ? msg.requestId : undefined;
+    const base = {
+      ...(requestId ? { requestId } : {}),
+      ...(typeof msg.paneId === "string" ? { paneId: msg.paneId } : {}),
+    };
+    const workdir = workdirFor(msg);
+    if (!workdir) {
+      postToWebview({
+        command: "desktopWorktreeCreated",
+        ...base,
+        error: "无法确定仓库目录",
+      });
+      return;
+    }
+    try {
+      const created = await ctx.api.createWorktree({
+        workdir,
+        ...(typeof msg.baseBranch === "string" && msg.baseBranch
+          ? { baseBranch: msg.baseBranch }
+          : {}),
+        ...(typeof msg.name === "string" && msg.name.trim()
+          ? { name: msg.name.trim() }
+          : {}),
+      });
+      postToWebview({
+        command: "desktopWorktreeCreated",
+        ...base,
+        name: created.name,
+        path: created.path,
+        branch: created.branch,
+        baseBranch: created.baseBranch,
+        repoRoot: created.repoRoot,
+        isNew: created.isNew,
+      });
+    } catch (err) {
+      postToWebview({
+        command: "desktopWorktreeCreated",
+        ...base,
+        error: errorMessage(err),
+      });
+    }
+  };
+
   const dispatch: Record<string, (msg: BridgeMsg) => void> = {
     desktopReady: () => void session.handleDesktopReady(),
     watchSession: (msg) => {
@@ -405,6 +541,322 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
           clearSession: true,
         });
       }
+    },
+    desktopRemoveRecentWorkdir: (msg) => {
+      const path = typeof msg.path === "string" ? msg.path : undefined;
+      if (!path) return;
+      void ctx.api
+        .removeRecentWorkdir(path)
+        .then((state) => {
+          ctx.recentWorkdirs = state.recentWorkdirs;
+          if (state.homeDir) ctx.homeDir = state.homeDir;
+          if (ctx.currentWorkdir === path) {
+            if (state.workdir) {
+              ctx.emitWorkdirState({
+                workdir: state.workdir,
+                recentWorkdirs: state.recentWorkdirs,
+                clearSession: true,
+                ...(state.homeDir ? { homeDir: state.homeDir } : {}),
+              });
+            } else {
+              ctx.emitWorkdirState({
+                clearWorkdir: true,
+                recentWorkdirs: state.recentWorkdirs,
+                ...(state.homeDir ? { homeDir: state.homeDir } : {}),
+              });
+            }
+          } else {
+            ctx.emitWorkdirState({
+              recentWorkdirs: state.recentWorkdirs,
+              ...(state.homeDir ? { homeDir: state.homeDir } : {}),
+            });
+          }
+        })
+        .catch((err: unknown) => showServerToast(errorMessage(err)));
+    },
+    requestFileSuggestions: (msg) => {
+      const requestId =
+        typeof msg.requestId === "string" ? msg.requestId : undefined;
+      const filterText =
+        typeof msg.filterText === "string" ? msg.filterText : "";
+      const dir = typeof msg.dir === "string" ? msg.dir : "";
+      const workdir = workdirFor(msg);
+      if (!workdir) {
+        postToWebview({
+          command: "fileSuggestionsError",
+          error: "未选择工作目录",
+          requestId,
+        });
+        return;
+      }
+      void ctx.api
+        .findWorkspaceFiles(workdir, {
+          q: filterText.trim(),
+          ...(dir ? { dir } : {}),
+          ...(typeof msg.source === "string" ? { source: msg.source } : {}),
+        })
+        .then(({ suggestions }) => {
+          postToWebview({
+            command: "fileSuggestionsResponse",
+            suggestions,
+            filterText,
+            requestId,
+          });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "fileSuggestionsError",
+            error: errorMessage(err),
+            requestId,
+          });
+        });
+    },
+    desktopListDir: (msg) => {
+      const requestId =
+        typeof msg.requestId === "string" ? msg.requestId : "";
+      const dir = typeof msg.dir === "string" ? msg.dir : "";
+      void ctx.api
+        .listFsTree(workdirFor(msg), dir, true)
+        .then(({ entries }) => {
+          postToWebview({
+            command: "desktopListDirResult",
+            requestId,
+            dir,
+            entries,
+          });
+        })
+        .catch((err: unknown) => {
+          showServerToast(errorMessage(err));
+          postToWebview({
+            command: "desktopListDirResult",
+            requestId,
+            dir,
+            entries: [],
+          });
+        });
+    },
+    desktopSearchContent: (msg) => {
+      const requestId =
+        typeof msg.requestId === "string" ? msg.requestId : "";
+      const workdir = workdirFor(msg);
+      const query = typeof msg.query === "string" ? msg.query : "";
+      if (!workdir) {
+        postToWebview({
+          command: "desktopSearchContentResult",
+          requestId,
+          results: [],
+          totalMatches: 0,
+        });
+        return;
+      }
+      void ctx.api
+        .searchWorkspaceContent(workdir, {
+          q: query,
+          caseSensitive: Boolean(msg.caseSensitive),
+          wholeWord: Boolean(msg.wholeWord),
+          regex: Boolean(msg.regex),
+        })
+        .then((out) => {
+          postToWebview({
+            command: "desktopSearchContentResult",
+            requestId,
+            results: out.results,
+            totalMatches: out.totalMatches,
+            truncated: out.truncated,
+            error: out.error,
+          });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "desktopSearchContentResult",
+            requestId,
+            results: [],
+            totalMatches: 0,
+            error: errorMessage(err),
+          });
+        });
+    },
+    probeFileLinks: (msg) => {
+      const workdir = workdirFor(msg);
+      const paths = Array.isArray(msg.paths)
+        ? msg.paths.filter(
+            (item): item is string =>
+              typeof item === "string" && item.length > 0,
+          )
+        : [];
+      if (!workdir) {
+        postToWebview({
+          command: "probeFileLinksResult",
+          requestId: msg.requestId,
+          openable: [],
+        });
+        return;
+      }
+      void ctx.api
+        .probeWorkspaceLinks(workdir, paths)
+        .then(({ openable }) => {
+          postToWebview({
+            command: "probeFileLinksResult",
+            requestId: msg.requestId,
+            openable,
+          });
+        })
+        .catch(() => {
+          postToWebview({
+            command: "probeFileLinksResult",
+            requestId: msg.requestId,
+            openable: [],
+          });
+        });
+    },
+    openFile: handleOpenFile,
+    previewImage: handleOpenFile,
+    desktopGetWorkspaceDiff: (msg) => {
+      const base = paneAndRequest(msg);
+      void ctx.api
+        .getWorkspaceDiff(workdirFor(msg))
+        .then((result) => {
+          postToWebview({ command: "desktopWorkspaceDiff", ...base, result });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "desktopWorkspaceDiff",
+            ...base,
+            result: { kind: "error", message: errorMessage(err) },
+          });
+        });
+    },
+    desktopReadDiffSides: (msg) => {
+      const base = paneAndRequest(msg);
+      const filePath = typeof msg.path === "string" ? msg.path : "";
+      const oldRev = typeof msg.oldRev === "string" ? msg.oldRev : "";
+      const snapshotPath =
+        typeof msg.snapshotPath === "string" ? msg.snapshotPath : undefined;
+      const workdir = workdirFor(msg);
+      const fail = (error: string) =>
+        postToWebview({ command: "desktopDiffFileSides", ...base, error });
+      if (!workdir || !filePath || (!oldRev && !snapshotPath)) {
+        fail("无法读取文件");
+        return;
+      }
+      void ctx.api
+        .getDiffSides(workdir, {
+          path: filePath,
+          oldRev,
+          ...(typeof msg.newRev === "string" ? { newRev: msg.newRev } : {}),
+          ...(typeof msg.oldPath === "string" ? { oldPath: msg.oldPath } : {}),
+          ...(snapshotPath ? { snapshotPath } : {}),
+        })
+        .then((result) => {
+          postToWebview({ command: "desktopDiffFileSides", ...base, ...result });
+        })
+        .catch((err: unknown) => fail(errorMessage(err)));
+    },
+    desktopGetBranchDiff: (msg) => {
+      const base = paneAndRequest(msg);
+      const baseBranch =
+        typeof msg.baseBranch === "string" && msg.baseBranch
+          ? msg.baseBranch
+          : undefined;
+      void ctx.api
+        .getBranchDiff(workdirFor(msg), baseBranch)
+        .then((result) => {
+          postToWebview({ command: "desktopWorkspaceDiff", ...base, result });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "desktopWorkspaceDiff",
+            ...base,
+            result: { kind: "error", message: errorMessage(err) },
+          });
+        });
+    },
+    desktopListCommits: (msg) => {
+      const paneId =
+        typeof msg.paneId === "string" ? { paneId: msg.paneId } : {};
+      void ctx.api
+        .listGitCommits(workdirFor(msg))
+        .then((result) => {
+          postToWebview({ command: "desktopCommits", ...paneId, result });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "desktopCommits",
+            ...paneId,
+            result: { kind: "error", message: errorMessage(err) },
+          });
+        });
+    },
+    desktopGetCommitDiff: (msg) => {
+      const base = paneAndRequest(msg);
+      const rev = typeof msg.rev === "string" ? msg.rev : "";
+      void ctx.api
+        .getCommitDiff(workdirFor(msg), rev)
+        .then((result) => {
+          postToWebview({ command: "desktopWorkspaceDiff", ...base, result });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "desktopWorkspaceDiff",
+            ...base,
+            result: { kind: "error", message: errorMessage(err) },
+          });
+        });
+    },
+    desktopRevertWorkspaceDiff: (msg) => {
+      const paneId =
+        typeof msg.paneId === "string" ? { paneId: msg.paneId } : {};
+      const paths = Array.isArray(msg.paths)
+        ? msg.paths.filter((p): p is string => typeof p === "string")
+        : undefined;
+      void ctx.api
+        .revertWorkspaceDiff(workdirFor(msg), paths)
+        .then((result) => {
+          postToWebview({
+            command: "desktopWorkspaceDiffReverted",
+            ...paneId,
+            ok: result.ok,
+            ...(result.ok ? {} : { error: result.error }),
+          });
+        })
+        .catch((err: unknown) => {
+          postToWebview({
+            command: "desktopWorkspaceDiffReverted",
+            ...paneId,
+            ok: false,
+            error: errorMessage(err),
+          });
+        });
+    },
+    desktopListGitBranches: (msg) => {
+      const workdir = workdirFor(msg);
+      void ctx.api
+        .listGitBranches(workdir)
+        .then((result) => {
+          postToWebview({
+            command: "desktopGitBranches",
+            workdir,
+            ...(typeof msg.paneId === "string" ? { paneId: msg.paneId } : {}),
+            result,
+          });
+        })
+        .catch(() => {
+          postToWebview({
+            command: "desktopGitBranches",
+            workdir,
+            ...(typeof msg.paneId === "string" ? { paneId: msg.paneId } : {}),
+            result: null,
+          });
+        });
+    },
+    desktopRemoveWorktree: (msg) => {
+      const path = typeof msg.path === "string" ? msg.path : "";
+      const branch = typeof msg.branch === "string" ? msg.branch : "";
+      const repoRoot = typeof msg.repoRoot === "string" ? msg.repoRoot : "";
+      if (!path || !branch || !repoRoot) return;
+      void ctx.api.removeWorktree({ path, branch, repoRoot }).catch(() => {
+        // Removal is best-effort cleanup; the session is already gone.
+      });
     },
     login: () => void auth.handleLogin(),
     saveDeepSeekKey: (msg) => {
@@ -468,10 +920,10 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
     stopWorkflowRun: (msg) =>
       void tasks.handleStopWorkflowRun(msg as { runId?: string }),
     desktopCreateWorktree: (msg) => {
-      // Open-planning (and any create-only caller) tags requestId and waits
-      // for desktopWorktreeCreated. Forward to Electron; do not mint a session.
+      // Open-planning tags requestId and waits for desktopWorktreeCreated.
+      // The bridge creates it through the server and does not mint a session.
       if (typeof msg.requestId === "string" && msg.requestId) {
-        opts.outer?.postMessage(msg);
+        void handleCreateWorktreeRequest(msg);
         return;
       }
       void ctx.handleDesktopCreateWorktree(
@@ -489,18 +941,12 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
 
   const bridge: VsCodeApi = {
     postMessage(raw: unknown) {
-      // Always mirror to the outer host (Electron IPC / e2e harness) so tests
-      // can observe every command ChatApp posts, even when this bridge handles
-      // the command locally via HTTP/WS.
-      //
-      // EXCEPT desktopCreateWorktree: the dispatch below hands it to
-      // handleDesktopCreateWorktree, which itself forwards a requestId-tagged
-      // message to the outer host. Mirroring the raw message here too would
-      // make the main process run createWorktree TWICE per send (one from the
-      // mirror, one from the tagged forward), producing a duplicate worktree.
+      // Mirror native commands to the outer host (Electron IPC / e2e harness)
+      // so tests can observe them. Commands in BRIDGE_LOCAL_COMMANDS are served
+      // by the bridge through HTTP/WS and never touch Electron.
       const msg = raw as BridgeMsg;
       const command = msg?.command;
-      if (command !== "desktopCreateWorktree") {
+      if (!(command && BRIDGE_LOCAL_COMMANDS.has(command))) {
         opts.outer?.postMessage(raw);
       }
       if (!command) {
@@ -534,6 +980,12 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
 }
 
 export function resolveMuseServerUrl(): string {
+  if (typeof window !== "undefined") {
+    const protocol = window.location?.protocol;
+    if ((protocol === "http:" || protocol === "https:") && window.location.origin) {
+      return window.location.origin;
+    }
+  }
   const w = window as Window & {
     __MUSE_SERVER_URL__?: string;
     museServerUrl?: string;

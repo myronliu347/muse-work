@@ -1,4 +1,5 @@
 import { beginSplitDrag, widthFromRightEdge } from "../../muse/splitDrag";
+import { getHostCapabilities } from "../../muse/hostCapabilities";
 import React, { useEffect, useRef, useState } from "react";
 import type {
   ContentSearchState,
@@ -285,7 +286,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 </button>
               </div>
             )}
-            {isHtml && (
+            {isHtml && getHostCapabilities().browserPreview && (
               <button
                 type="button"
                 className="preview-pane-button"

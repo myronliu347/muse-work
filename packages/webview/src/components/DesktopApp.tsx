@@ -8,6 +8,8 @@ import {
   workdirTermId,
 } from "../stores/panelGroupStore";
 import { useDesktopStore } from "../stores/desktopStore";
+import { getHostCapabilities } from "../muse/hostCapabilities";
+import { pickServerDirectory } from "../muse/serverDirPicker";
 import "../styles/DesktopApp.css";
 
 interface DesktopAppProps {
@@ -15,8 +17,9 @@ interface DesktopAppProps {
 }
 
 /**
- * Root component for the desktop (Electron) host. Owns the workdir state pushed
- * by the main process and renders the shared ChatApp with a desktop sidebar.
+ * Root component for both the desktop shell and the browser-hosted UI. The host
+ * bridge provides workdir state (from the server in either host); this renders
+ * the shared ChatApp with the desktop-style sidebar.
  */
 export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
   const {
@@ -98,7 +101,19 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
   }, [vscode, setWorkdirState, setSessionTree, setIssueGroups, setClosedIssueGroups, setPanes]);
 
   const handleSelectWorkdir = useCallback(() => {
-    vscode.postMessage({ command: "desktopSelectWorkdir" });
+    const current = useDesktopStore.getState().workdirState?.workdir;
+    if (getHostCapabilities().nativeDialogs) {
+      vscode.postMessage({
+        command: "desktopSelectWorkdir",
+        ...(current ? { workdir: current } : {}),
+      });
+      return;
+    }
+    void pickServerDirectory(current || undefined).then((path) => {
+      if (path) {
+        vscode.postMessage({ command: "desktopSelectRecentWorkdir", path });
+      }
+    });
   }, [vscode]);
 
   const handleSelectRecentWorkdir = useCallback(

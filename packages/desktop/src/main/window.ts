@@ -11,8 +11,6 @@ export type CreateMainWindowOpts = {
   backgroundColor: string;
   /** Absolute path to preload.cjs */
   preloadPath: string;
-  /** Absolute path to webview/index.html */
-  webviewHtmlPath: string;
   title?: string;
 };
 
@@ -229,7 +227,11 @@ export function createMainWindow(opts: CreateMainWindowOpts): BrowserWindow {
   });
 
   win.webContents.on("will-navigate", (event, url) => {
-    if (url.startsWith("file:")) return;
+    try {
+      if (new URL(url).origin === new URL(opts.serverBaseUrl).origin) return;
+    } catch {
+      // fall through to deny
+    }
     event.preventDefault();
     if (/^https?:/.test(url)) {
       void shell.openExternal(url);
@@ -240,7 +242,7 @@ export function createMainWindow(opts: CreateMainWindowOpts): BrowserWindow {
     if (!win.isDestroyed()) win.show();
   });
 
-  void win.loadFile(opts.webviewHtmlPath);
+  void win.loadURL(opts.serverBaseUrl);
   attachRendererRecovery(win);
   return win;
 }
@@ -283,7 +285,6 @@ export function desktopPaths(
   opts: DesktopPathsOpts = {},
 ): {
   preloadPath: string;
-  webviewHtmlPath: string;
   serverEntry: string;
 } {
   const packageRoot = path.join(dirname, "..", "..");
@@ -297,7 +298,6 @@ export function desktopPaths(
     : path.join(packageRoot, "..", "server", "dist", "index.js");
   return {
     preloadPath: path.join(dirname, "preload.cjs"),
-    webviewHtmlPath: path.join(packageRoot, "webview", "index.html"),
     serverEntry,
   };
 }

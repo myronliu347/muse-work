@@ -30,6 +30,7 @@ import {
   type PanelGroupState,
 } from "../stores";
 import type { DesktopPanelKind, VsCodeApi } from "../types";
+import { getHostCapabilities } from "../muse/hostCapabilities";
 
 type FileTab = { path: string; tabKey?: string };
 type ToolTab = { id: string; kind: DesktopPanelKind };
@@ -176,6 +177,7 @@ export function useBotDockTools({
     selectDockRef.current(tool.kind);
   };
   actionsRef.current.openBotTerminal = (placeAtEnd = false): boolean => {
+    if (!getHostCapabilities().terminal) return false;
     const cwd = dockWorkdirRef.current?.trim();
     if (!cwd) return false;
     const tool: DockToolInstance = {
@@ -199,6 +201,7 @@ export function useBotDockTools({
     return true;
   };
   actionsRef.current.openBotPreview = (placeAtEnd = false): boolean => {
+    if (!getHostCapabilities().browserPreview) return false;
     const tool: DockToolInstance = {
       id: createDockToolId("preview"),
       kind: "preview",
@@ -223,6 +226,7 @@ export function useBotDockTools({
     return true;
   };
   actionsRef.current.focusOrOpenBotPreview = (): boolean => {
+    if (!getHostCapabilities().browserPreview) return false;
     const { tools, group } = actionsRef.current.readAssistantTools();
     const existing = activePreviewTool(tools, group.activeToolId);
     if (existing) {
@@ -284,6 +288,12 @@ export function useBotDockTools({
   focusOrOpenBotPreviewRef.current = () =>
     actionsRef.current.focusOrOpenBotPreview();
   beforeToggleRef.current = (kind) => {
+    if (
+      (kind === "terminal" && !getHostCapabilities().terminal) ||
+      (kind === "preview" && !getHostCapabilities().browserPreview)
+    ) {
+      return false;
+    }
     if (!assistantVisibleRef.current) return false;
     if (kind !== "terminal" && kind !== "preview") return false;
     const { tools, group } = actionsRef.current.readAssistantTools();
@@ -307,6 +317,12 @@ export function useBotDockTools({
     return true;
   };
   panelShortcutRef.current = (kind) => {
+    if (
+      (kind === "terminal" && !getHostCapabilities().terminal) ||
+      (kind === "preview" && !getHostCapabilities().browserPreview)
+    ) {
+      return false;
+    }
     if (!assistantVisibleRef.current) {
       // 会话页的选中项和 Muse Bot 共用。快捷键只改目录里的 active 时，
       // 开过浏览器之后界面仍停在原来的那种面板上。

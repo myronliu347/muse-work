@@ -31,7 +31,7 @@ function run(cmd, args, cwd = workspaceRoot) {
   }
 }
 
-for (const filter of ["@muse-work/agent", "@muse-work/provider", "@muse-work/plugin-sdk", "@muse-work/server"]) {
+for (const filter of ["@muse-work/agent", "@muse-work/provider", "@muse-work/plugin-sdk", "@muse-work/server", "@muse-work/webview"]) {
   run("pnpm", ["-F", filter, "build"]);
 }
 
@@ -63,6 +63,27 @@ try {
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
+}
+
+const webviewSrc = path.join(workspaceRoot, "packages/webview/dist");
+const webviewDest = path.join(out, "webview");
+fs.rmSync(webviewDest, { recursive: true, force: true });
+fs.mkdirSync(webviewDest, { recursive: true });
+for (const name of [
+  "index.html",
+  "chat.js",
+  "chat.css",
+  "terminal.js",
+  "terminal.css",
+]) {
+  const src = path.join(webviewSrc, name);
+  const optional = name.startsWith("terminal.");
+  if (!fs.existsSync(src)) {
+    if (optional) continue;
+    console.error(`[prepareServer] missing webview asset: ${src}`);
+    process.exit(1);
+  }
+  fs.copyFileSync(src, path.join(webviewDest, name));
 }
 
 try {

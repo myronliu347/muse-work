@@ -3,6 +3,17 @@ import { isLocalhostUrl } from "../utils/isLocalhostUrl";
 import type { RemoteForwardRef } from "../stores";
 import type { ChatAppCore } from "./useChatAppCore";
 import type { PanelHandlers } from "./usePanels";
+import { getHostCapabilities } from "../muse/hostCapabilities";
+
+/** Browser preview lives in Electron. In a plain browser, open http(s) links
+ *  in a new tab instead of trying to open a panel the host cannot provide. */
+function openWithoutPreview(url: string): boolean {
+  if (getHostCapabilities().browserPreview) return false;
+  if (/^https?:/i.test(url)) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  return true;
+}
 
 /**
  * Hostname spellings that name the same remote service through an ssh tunnel:
@@ -93,6 +104,7 @@ export function usePreview({
   // to openExternal.
   const handleOpenPreview = useCallback(
     (url: string) => {
+      if (openWithoutPreview(url)) return;
       if (!tryOpenPanel("preview")) return;
       updatePanelGroup({ previewUrl: url });
     },
@@ -107,6 +119,7 @@ export function usePreview({
   // and only die when the session is deleted (scenario 18).
   const handleOpenRemotePreview = useCallback(
     (url: string) => {
+      if (openWithoutPreview(url)) return;
       if (!tryOpenPanel("preview")) return;
       // Read the refs, not the state values: this callback is captured by the
       // memoized Message component at mount, so closing over state would freeze

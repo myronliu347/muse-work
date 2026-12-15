@@ -5,6 +5,8 @@ import "../../styles/ConfirmDialog.css";
 import "../../styles/NewIssueDialog.css";
 import "../../styles/OpenPlanningDialog.css";
 import { bodyPortal, getOverlayHost } from "../../utils/bodyPortal";
+import { getHostCapabilities } from "../../muse/hostCapabilities";
+import { pickServerDirectory } from "../../muse/serverDirPicker";
 
 export const PICK_DIRECTORY_TIMEOUT_MS = 15_000;
 
@@ -51,6 +53,7 @@ export function listBranchesViaHost(
   postToHost: PostToHost,
   workdir: string,
 ): Promise<GitBranchesResult | null> {
+  if (!getHostCapabilities().gitPanel) return Promise.resolve(null);
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => {
       window.removeEventListener("message", onMessage);
@@ -79,7 +82,11 @@ export function listBranchesViaHost(
 /** Pick a directory via Electron; canceled/timeout → null. */
 export function pickDirectoryViaHost(
   postToHost: PostToHost,
+  initialPath?: string,
 ): Promise<string | null> {
+  if (!getHostCapabilities().nativeDialogs) {
+    return pickServerDirectory(initialPath);
+  }
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => {
       window.removeEventListener("message", onMessage);
@@ -93,7 +100,10 @@ export function pickDirectoryViaHost(
       resolve(typeof msg.path === "string" && msg.path ? msg.path : null);
     };
     window.addEventListener("message", onMessage);
-    postToHost({ command: "desktopPickDirectory" });
+    postToHost({
+      command: "desktopPickDirectory",
+      ...(initialPath ? { workdir: initialPath } : {}),
+    });
   });
 }
 
@@ -105,6 +115,9 @@ function createWorktreeViaHost(
   | { ok: true; worktree: WorktreeCreated }
   | { ok: false; error: string; aborted?: boolean }
 > {
+  if (!getHostCapabilities().gitPanel) {
+    return Promise.resolve({ ok: false, error: "浏览器端暂不支持创建 worktree" });
+  }
   const requestId = `wt_${Math.random().toString(36).slice(2, 10)}`;
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -187,8 +200,8 @@ function createWorktreeViaHost(
 
 /**
  * Modal to bind an Issue session: pick workdir, work mode, optional worktree.
- * Mode is written once and cannot be changed later. Git worktree is created
- * by the desktop host, never by the server.
+ * Mode is written once and cannot be changed later. The worktree is created
+ * through the host bridge's server API.
  */
 export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
   issueId,
@@ -244,7 +257,9 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
 
   const handlePick = async () => {
     setError(null);
-    const pick = pickDirectory ?? (() => pickDirectoryViaHost(postToHost));
+    const pick =
+      pickDirectory ??
+      (() => pickDirectoryViaHost(postToHost, workdir.trim() || undefined));
     const path = await pick();
     if (cancelledRef.current) return;
     if (path) applyWorkdir(path);

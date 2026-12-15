@@ -10,7 +10,7 @@ vi.mock("electron", () => {
       on: vi.fn(),
       send: vi.fn(),
     };
-    loadFile = vi.fn();
+    loadURL = vi.fn();
     isDestroyed = () => false;
     reload = vi.fn();
     on = vi.fn();
@@ -52,8 +52,8 @@ describe("createMainWindow", () => {
       serverBaseUrl: "http://127.0.0.1:8787",
       backgroundColor: "#000",
       preloadPath: "/tmp/preload.cjs",
-      webviewHtmlPath: "/tmp/index.html",
     });
+    expect(win.loadURL).toHaveBeenCalledWith("http://127.0.0.1:8787");
     expect(ctorOpts).toHaveLength(1);
     const prefs = (ctorOpts[0].webPreferences ?? {}) as Record<
       string,
@@ -129,7 +129,6 @@ describe("createMainWindow", () => {
       serverBaseUrl: "http://127.0.0.1:8787",
       backgroundColor: "#000",
       preloadPath: "/tmp/preload.cjs",
-      webviewHtmlPath: "/tmp/index.html",
     });
     if (process.platform === "darwin") {
       expect(ctorOpts[0].titleBarStyle).toBe("hiddenInset");
@@ -145,7 +144,6 @@ describe("createMainWindow", () => {
       serverBaseUrl: "http://127.0.0.1:8787",
       backgroundColor: "#0c0c0c",
       preloadPath: "/tmp/preload.cjs",
-      webviewHtmlPath: "/tmp/index.html",
     });
     expect(ctorOpts[0].show).toBe(false);
     expect(ctorOpts[0].backgroundColor).toBe("#0c0c0c");

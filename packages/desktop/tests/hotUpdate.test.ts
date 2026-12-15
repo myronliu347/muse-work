@@ -33,8 +33,8 @@ afterEach(() => {
 
 function writeHot(hotRoot: string, version: string): void {
   const dir = path.join(hotRoot, "versions", version);
-  fs.mkdirSync(path.join(dir, "webview"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "webview", "index.html"), "<html></html>");
+  fs.mkdirSync(path.join(dir, "muse-server", "webview"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "muse-server", "webview", "index.html"), "<html></html>");
   fs.mkdirSync(path.join(dir, "muse-server", "dist"), { recursive: true });
   fs.writeFileSync(path.join(dir, "muse-server", "dist", "index.js"), "export {}");
   fs.writeFileSync(
@@ -70,16 +70,14 @@ describe("hot update", () => {
   it("uses a newer hot tree and drops it when the layout is broken", () => {
     const hotRoot = tempRoot();
     const bundled = {
-      webviewHtmlPath: "/bundled/index.html",
       serverEntry: "/bundled/index.js",
       version: "0.1.0",
     };
     writeHot(hotRoot, "0.2.0");
     const launch = resolveLaunchResources({ hotRoot, bundled });
     expect(launch.source).toBe("hot");
-    expect(launch.webviewHtmlPath).toContain(`${path.sep}0.2.0${path.sep}webview${path.sep}index.html`);
 
-    fs.rmSync(path.join(hotRoot, "versions", "0.2.0", "webview"), { recursive: true });
+    fs.rmSync(path.join(hotRoot, "versions", "0.2.0", "muse-server", "webview"), { recursive: true });
     const fallback = resolveLaunchResources({ hotRoot, bundled });
     expect(fallback.source).toBe("bundled");
     expect(fs.existsSync(path.join(hotRoot, "current.json"))).toBe(false);
@@ -91,8 +89,7 @@ describe("hot update", () => {
     const launch = resolveLaunchResources({
       hotRoot,
       bundled: {
-        webviewHtmlPath: "/bundled/index.html",
-        serverEntry: "/bundled/index.js",
+          serverEntry: "/bundled/index.js",
         version: "0.2.0",
       },
     });
@@ -123,8 +120,8 @@ describe("hot update", () => {
       bundledVersion: "0.1.0",
       fetch: fetchImpl,
       extract: async (_zip, dest) => {
-        fs.mkdirSync(path.join(dest, "webview"), { recursive: true });
-        fs.writeFileSync(path.join(dest, "webview", "index.html"), "<html></html>");
+        fs.mkdirSync(path.join(dest, "muse-server", "webview"), { recursive: true });
+        fs.writeFileSync(path.join(dest, "muse-server", "webview", "index.html"), "<html></html>");
         fs.mkdirSync(path.join(dest, "muse-server", "dist"), { recursive: true });
         fs.writeFileSync(path.join(dest, "muse-server", "dist", "index.js"), "");
         fs.writeFileSync(
@@ -137,8 +134,7 @@ describe("hot update", () => {
     const launch = resolveLaunchResources({
       hotRoot,
       bundled: {
-        webviewHtmlPath: "/bundled/index.html",
-        serverEntry: "/bundled/index.js",
+          serverEntry: "/bundled/index.js",
         version: "0.1.0",
       },
     });
@@ -288,8 +284,8 @@ describe("hot update", () => {
       runningVersion: "0.1.0",
       fetch: fetchImpl,
       extract: async (_zip, dest) => {
-        fs.mkdirSync(path.join(dest, "webview"), { recursive: true });
-        fs.writeFileSync(path.join(dest, "webview", "index.html"), "<html></html>");
+        fs.mkdirSync(path.join(dest, "muse-server", "webview"), { recursive: true });
+        fs.writeFileSync(path.join(dest, "muse-server", "webview", "index.html"), "<html></html>");
         fs.mkdirSync(path.join(dest, "muse-server", "dist"), { recursive: true });
         fs.writeFileSync(path.join(dest, "muse-server", "dist", "index.js"), "");
         fs.writeFileSync(
@@ -338,7 +334,7 @@ describe("hot update", () => {
   it("re-downloads over a broken applied tree instead of calling it current", async () => {
     const hotRoot = tempRoot();
     writeHot(hotRoot, "0.2.0");
-    fs.rmSync(path.join(hotRoot, "versions", "0.2.0", "webview"), { recursive: true });
+    fs.rmSync(path.join(hotRoot, "versions", "0.2.0", "muse-server", "webview"), { recursive: true });
     const zipBody = Buffer.from("hot-bytes");
     const fetchImpl = (async (url: string) => {
       const href = String(url);
@@ -360,8 +356,8 @@ describe("hot update", () => {
       runningVersion: "0.1.0",
       fetch: fetchImpl,
       extract: async (_zip, dest) => {
-        fs.mkdirSync(path.join(dest, "webview"), { recursive: true });
-        fs.writeFileSync(path.join(dest, "webview", "index.html"), "<html></html>");
+        fs.mkdirSync(path.join(dest, "muse-server", "webview"), { recursive: true });
+        fs.writeFileSync(path.join(dest, "muse-server", "webview", "index.html"), "<html></html>");
         fs.mkdirSync(path.join(dest, "muse-server", "dist"), { recursive: true });
         fs.writeFileSync(path.join(dest, "muse-server", "dist", "index.js"), "");
         fs.writeFileSync(

@@ -17,22 +17,10 @@ export interface HostBridgeOptions {
 export type WorkdirStatePatch = {
   workdir?: string | null;
   recentWorkdirs?: string[];
+  homeDir?: string;
   clearSession?: boolean;
   /** When true, clear current workdir (new-session default). */
   clearWorkdir?: boolean;
-};
-
-export type PendingWorktree = {
-  text: string;
-  images?: unknown;
-  resolve: (value: {
-    ok: true;
-    name: string;
-    path: string;
-    branch: string;
-    baseBranch: string;
-    repoRoot: string;
-  } | { ok: false; error: string }) => void;
 };
 
 /**
@@ -51,6 +39,7 @@ export interface BridgeCtx {
   // State (originally the 216-528 closure block of the monolithic factory).
   currentWorkdir: string;
   recentWorkdirs: string[];
+  homeDir?: string;
   sessionId: string | null;
   /** True after「新对话」until the first send creates a real session. */
   pendingNewSession: boolean;
@@ -142,7 +131,6 @@ export interface BridgeCtx {
     string,
     { tasks: boolean; workflows: boolean }
   >;
-  pendingWorktrees: Map<string, PendingWorktree>;
 
   // State-derived helpers (moved from the monolithic closure).
   treeById: () => Map<string, TreeSession>;
@@ -199,6 +187,7 @@ export function createBridgeCtx(opts: HostBridgeOptions): BridgeCtx {
 
     currentWorkdir: opts.workdir ?? "/",
     recentWorkdirs: [],
+    homeDir: undefined,
     sessionId: null,
     pendingNewSession: false,
     suppressWorkdirPush: false,
@@ -224,7 +213,6 @@ export function createBridgeCtx(opts: HostBridgeOptions): BridgeCtx {
     watchedSessionIds: new Set<string>(),
     compactingSessions: new Set<string>(),
     runningWorkBySession: new Map<string, { tasks: boolean; workflows: boolean }>(),
-    pendingWorktrees: new Map<string, PendingWorktree>(),
 
     treeById(): Map<string, TreeSession> {
       const map = new Map<string, TreeSession>();

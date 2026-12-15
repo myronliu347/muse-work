@@ -1667,26 +1667,30 @@ export function DockDetail({
               <i className="codicon codicon-comment" aria-hidden />
             </DetailIconButton>
           ) : null}
-          {!closed ? (
+          {!closed && (onOpenInEditor || onRevealInFinder) ? (
             <>
-              <DetailIconButton
-                label="在 IDE 中打开"
-                disabled={!workdir}
-                onClick={() => {
-                  if (workdir) onOpenInEditor?.(workdir);
-                }}
-              >
-                <i className="codicon codicon-code" aria-hidden />
-              </DetailIconButton>
-              <DetailIconButton
-                label="在访达中打开"
-                disabled={!workdir}
-                onClick={() => {
-                  if (workdir) onRevealInFinder?.(workdir);
-                }}
-              >
-                <i className="codicon codicon-folder" aria-hidden />
-              </DetailIconButton>
+              {onOpenInEditor ? (
+                <DetailIconButton
+                  label="在 IDE 中打开"
+                  disabled={!workdir}
+                  onClick={() => {
+                    if (workdir) onOpenInEditor?.(workdir);
+                  }}
+                >
+                  <i className="codicon codicon-code" aria-hidden />
+                </DetailIconButton>
+              ) : null}
+              {onRevealInFinder ? (
+                <DetailIconButton
+                  label="在访达中打开"
+                  disabled={!workdir}
+                  onClick={() => {
+                    if (workdir) onRevealInFinder?.(workdir);
+                  }}
+                >
+                  <i className="codicon codicon-folder" aria-hidden />
+                </DetailIconButton>
+              ) : null}
             </>
           ) : null}
           {railIssues > 0 ? (

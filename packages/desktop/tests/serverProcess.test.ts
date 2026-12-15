@@ -19,6 +19,20 @@ describe("startMuseServer", () => {
     await handle.stop();
   });
 
+  it("starts on a preferred port when one is given", async () => {
+    const marker = path.join(os.tmpdir(), `muse-preferred-${process.pid}.log`);
+    fs.rmSync(marker, { force: true });
+    const handle = await startMuseServer({
+      entry: path.join(__dirname, "fixtures", "crash-restart-server.mjs"),
+      preferredPort: 19191,
+      env: { ...process.env, CRASH_RESTART_MARKER: marker },
+    });
+    expect(handle.port).toBe(19191);
+    expect(fs.readFileSync(marker, "utf8")).toContain("spawn --port 19191\n");
+    await handle.stop();
+    fs.rmSync(marker, { force: true });
+  });
+
   it("rejects when entry exits before ready", async () => {
     const boom = path.join(__dirname, "fixtures", "boom-server.mjs");
     await expect(startMuseServer({ entry: boom, readyTimeoutMs: 2000 })).rejects.toThrow(

@@ -1,4 +1,4 @@
-import { allTreeSessions, newId, postToWebview, showServerToast } from "./utils.js";
+import { allTreeSessions, postToWebview, showServerToast } from "./utils.js";
 import type { BridgeCtx, WorkdirStatePatch } from "./ctx.js";
 
 export type DesktopCreateWorktreeMsg = {
@@ -47,10 +47,17 @@ export function createDesktopModule(ctx: BridgeCtx): DesktopModule {
       if (patch.clearSession) ctx.sessionId = null;
     } else if (typeof patch?.workdir === "string" && patch.workdir) {
       ctx.currentWorkdir = patch.workdir;
+      rememberRecentWorkdir(patch.workdir);
+      void ctx.api.rememberWorkdir(patch.workdir).catch(() => {
+        // The local UI can still use the workdir; the next server call retries.
+      });
       if (patch.clearSession) ctx.sessionId = null;
     }
     if (patch?.recentWorkdirs) {
       ctx.recentWorkdirs = patch.recentWorkdirs;
+    }
+    if (typeof patch?.homeDir === "string" && patch.homeDir) {
+      ctx.homeDir = patch.homeDir;
     }
     const workdir = ctx.currentWorkdir || undefined;
     postToWebview({
@@ -58,8 +65,19 @@ export function createDesktopModule(ctx: BridgeCtx): DesktopModule {
       workdir,
       recentWorkdirs: ctx.recentWorkdirs,
       host: "local",
+      ...(ctx.homeDir ? { homeDir: ctx.homeDir } : {}),
     });
     syncChatWorkdir(workdir);
+  };
+
+  const applySelectedWorkdir = (path: string) => {
+    ctx.suppressWorkdirPush = false;
+    ctx.rememberRecentWorkdir(path);
+    ctx.emitWorkdirState({
+      workdir: path,
+      recentWorkdirs: ctx.recentWorkdirs,
+      clearSession: true,
+    });
   };
 
   // Keep createSession workdir in sync when Electron main (or tests) push state.
@@ -68,6 +86,7 @@ export function createDesktopModule(ctx: BridgeCtx): DesktopModule {
       command?: string;
       workdir?: string;
       recentWorkdirs?: string[];
+      homeDir?: string;
       requestId?: string;
       name?: string;
       path?: string;
@@ -76,37 +95,6 @@ export function createDesktopModule(ctx: BridgeCtx): DesktopModule {
       repoRoot?: string;
       error?: string;
     };
-    if (message?.command === "desktopWorktreeCreated") {
-      const reqId =
-        typeof message.requestId === "string" ? message.requestId : "";
-      const pending = reqId ? ctx.pendingWorktrees.get(reqId) : undefined;
-      if (pending) {
-        ctx.pendingWorktrees.delete(reqId);
-        if (typeof message.error === "string" && message.error) {
-          pending.resolve({ ok: false, error: message.error });
-        } else if (
-          typeof message.name === "string" &&
-          typeof message.path === "string" &&
-          typeof message.branch === "string" &&
-          typeof message.repoRoot === "string"
-        ) {
-          pending.resolve({
-            ok: true,
-            name: message.name,
-            path: message.path,
-            branch: message.branch,
-            baseBranch:
-              typeof message.baseBranch === "string"
-                ? message.baseBranch
-                : "HEAD",
-            repoRoot: message.repoRoot,
-          });
-        } else {
-          pending.resolve({ ok: false, error: "创建 worktree 返回不完整" });
-        }
-      }
-      return;
-    }
     if (message?.command === "desktopPrepareQuit") {
       void (async () => {
         const ids = new Set<string>();
@@ -160,7 +148,16 @@ export function createDesktopModule(ctx: BridgeCtx): DesktopModule {
       }
       return;
     }
+    if (message?.command === "desktopWorkdirSelected") {
+      if (typeof message.workdir === "string" && message.workdir) {
+        applySelectedWorkdir(message.workdir);
+      }
+      return;
+    }
     if (message?.command !== "desktopWorkdirState") return;
+    if (typeof message.homeDir === "string" && message.homeDir) {
+      ctx.homeDir = message.homeDir;
+    }
     if (Array.isArray(message.recentWorkdirs)) {
       ctx.recentWorkdirs = message.recentWorkdirs.filter(
         (p) => typeof p === "string" && !isTransientWorkdir(p),
@@ -192,49 +189,36 @@ export function createDesktopModule(ctx: BridgeCtx): DesktopModule {
     }
     if (!text && images.length === 0) return;
 
-    const requestId = newId("wt");
-    const created = await new Promise<
-      | {
-          ok: true;
-          name: string;
-          path: string;
-          branch: string;
-          baseBranch: string;
-          repoRoot: string;
-        }
-      | { ok: false; error: string }
-    >((resolve) => {
-      ctx.pendingWorktrees.set(requestId, { text, images, resolve });
-      ctx.outer?.postMessage({
-        command: "desktopCreateWorktree",
-        requestId,
+    let created: {
+      name: string;
+      path: string;
+      branch: string;
+      baseBranch: string;
+      repoRoot: string;
+    };
+    try {
+      const result = await ctx.api.createWorktree({
         workdir,
-        baseBranch: msg.baseBranch,
-        name: msg.name,
-        text,
-        images,
+        ...(msg.baseBranch ? { baseBranch: msg.baseBranch } : {}),
+        ...(msg.name ? { name: msg.name } : {}),
       });
-      // If Electron is unavailable (tests without outer), fail fast.
-      if (!ctx.outer) {
-        ctx.pendingWorktrees.delete(requestId);
-        resolve({ ok: false, error: "桌面宿主不可用" });
-      }
-    });
-
-    if (!created.ok) {
+      created = result;
+    } catch (err) {
       postToWebview({
         command: "updateErrorBlock",
-        error: `创建 worktree 失败：${created.error}`,
+        error: `创建 worktree 失败：${err instanceof Error ? err.message : String(err)}`,
       });
       return;
     }
 
     // Switch createSession into the new worktree path.
     ctx.suppressWorkdirPush = false;
-    ctx.currentWorkdir = created.path;
-    syncChatWorkdir(created.path);
     ctx.pendingNewSession = true;
-    ctx.sessionId = null;
+    ctx.emitWorkdirState({
+      workdir: created.path,
+      recentWorkdirs: ctx.recentWorkdirs,
+      clearSession: true,
+    });
 
     try {
       await ctx.ensureWs();

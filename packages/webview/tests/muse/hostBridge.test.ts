@@ -47,6 +47,28 @@ function stubApi(overrides: Partial<MuseApiClient> = {}): MuseApiClient {
     respondPermission: vi.fn(async () => ({ ok: true as const })),
     getBackgroundTasks: vi.fn(async () => ({ tasks: [] })),
     getWorkflowRuns: vi.fn(async () => ({ runs: [] })),
+    getWorkdirs: vi.fn(async () => ({ recentWorkdirs: [], homeDir: "" })),
+    rememberWorkdir: vi.fn(async (workdir: string) => ({
+      workdir,
+      recentWorkdirs: [],
+      homeDir: "",
+    })),
+    getWorkspaceDiff: vi.fn(async () => ({ kind: "ok", files: [] })),
+    getBranchDiff: vi.fn(async () => ({ kind: "ok", files: [] })),
+    getCommitDiff: vi.fn(async () => ({ kind: "ok", files: [] })),
+    getDiffSides: vi.fn(async () => ({ oldContent: "", newContent: "" })),
+    listGitCommits: vi.fn(async () => ({ kind: "ok", commits: [] })),
+    revertWorkspaceDiff: vi.fn(async () => ({ ok: true })),
+    listGitBranches: vi.fn(async () => null),
+    createWorktree: vi.fn(async () => ({
+      name: "gentle-pike-147",
+      path: "/tmp/.muse-work/worktrees/gentle-pike-147",
+      branch: "worktree-gentle-pike-147",
+      baseBranch: "main",
+      repoRoot: "/tmp",
+      isNew: true,
+    })),
+    removeWorktree: vi.fn(async () => ({ ok: true })),
     ...overrides,
   } as unknown as MuseApiClient;
 }
@@ -168,7 +190,9 @@ describe("createHostBridge desktop workdir bootstrap", () => {
       recentWorkdirs: [],
       host: "local",
     });
-    expect(outer.postMessage).toHaveBeenCalledWith({ command: "desktopReady" });
+    expect(outer.postMessage).not.toHaveBeenCalledWith({
+      command: "desktopReady",
+    });
   });
 
   it("desktopSelectWorkdir is forwarded to outer (Electron folder pick)", () => {
@@ -355,7 +379,9 @@ describe("createHostBridge desktop workdir bootstrap", () => {
       sessions: [wtSession],
     };
     let calls = 0;
+    const removeWorktree = vi.fn(async () => ({ ok: true as const }));
     const api = stubApi({
+      removeWorktree,
       listSessionsGrouped: vi.fn(async () => {
         calls++;
         if (calls === 1) {
@@ -374,23 +400,19 @@ describe("createHostBridge desktop workdir bootstrap", () => {
         };
       }),
     });
-    const outer = { postMessage: vi.fn(), getState: () => null, setState: () => {} };
     const bridge = createHostBridge({
       api,
       ws: stubWs(),
       workdir: "/tmp",
-      outer,
     });
 
     bridge.postMessage({ command: "desktopReady" });
     await flushUntil(() => calls >= 1);
-    vi.mocked(outer.postMessage).mockClear();
 
     bridge.postMessage({ command: "desktopRefreshSessionTree" });
     await flushUntil(() => calls >= 2);
 
-    expect(outer.postMessage).toHaveBeenCalledWith({
-      command: "desktopRemoveWorktree",
+    expect(removeWorktree).toHaveBeenCalledWith({
       path: "/Users/me/.muse-work/worktrees/login-fix",
       branch: "worktree-login-fix",
       repoRoot: "/repo",
@@ -1400,7 +1422,7 @@ describe("createHostBridge desktop workdir bootstrap", () => {
     expect(messages).toContainEqual({
       command: "desktopWorkdirState",
       workdir: "/Users/me/.muse-work/worktrees/feat-x",
-      recentWorkdirs: [],
+      recentWorkdirs: ["/tmp"],
       host: "local",
     });
   });
@@ -1496,6 +1518,14 @@ describe("createHostBridge desktop workdir bootstrap", () => {
       baseBranch: "main",
       worktreeRepoRoot: "/tmp",
     };
+    const createWorktree = vi.fn(async () => ({
+      name: "gentle-pike-147",
+      path: "/tmp/.muse-work/worktrees/gentle-pike-147",
+      branch: "worktree-gentle-pike-147",
+      baseBranch: "main",
+      repoRoot: "/tmp",
+      isNew: true,
+    }));
     const api = stubApi({
       listSessionsGrouped: vi.fn(async () => ({
         pinned: [],
@@ -1504,36 +1534,12 @@ describe("createHostBridge desktop workdir bootstrap", () => {
       })),
       createSession: vi.fn(async () => created),
       selectSession: vi.fn(async () => ({ session: created })),
+      createWorktree,
     });
-    const outer = {
-      postMessage: vi.fn((msg: Record<string, unknown>) => {
-        if (msg.command === "desktopCreateWorktree") {
-          // Match Electron→webview delivery (async relative to the request).
-          queueMicrotask(() => {
-            window.dispatchEvent(
-              new MessageEvent("message", {
-                data: {
-                  command: "desktopWorktreeCreated",
-                  requestId: msg.requestId,
-                  name: "gentle-pike-147",
-                  path: "/tmp/.muse-work/worktrees/gentle-pike-147",
-                  branch: "worktree-gentle-pike-147",
-                  baseBranch: "main",
-                  repoRoot: "/tmp",
-                },
-              }),
-            );
-          });
-        }
-      }),
-      getState: () => null,
-      setState: () => {},
-    };
     const bridge = createHostBridge({
       api,
       ws: stubWs(),
       workdir: "/tmp",
-      outer,
     });
 
     bridge.postMessage({ command: "desktopReady" });
@@ -1552,21 +1558,10 @@ describe("createHostBridge desktop workdir bootstrap", () => {
     });
     await flushUntil(() => vi.mocked(api.sendMessage).mock.calls.length > 0);
 
-    expect(outer.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: "desktopCreateWorktree",
-        workdir: "/tmp",
-        baseBranch: "main",
-      }),
-    );
-    // The bridge must forward exactly ONE requestId-tagged create to the host.
-    // Mirroring the raw message on top of handleDesktopCreateWorktree's tagged
-    // forward made the main process create TWO worktrees per send.
-    const createCalls = outer.postMessage.mock.calls.filter(
-      ([m]: [Record<string, unknown>]) => m.command === "desktopCreateWorktree",
-    );
-    expect(createCalls).toHaveLength(1);
-    expect(createCalls[0]?.[0]?.requestId).toBeTruthy();
+    expect(createWorktree).toHaveBeenCalledWith({
+      workdir: "/tmp",
+      baseBranch: "main",
+    });
     expect(api.createSession).toHaveBeenCalledWith(
       "/tmp/.muse-work/worktrees/gentle-pike-147",
       expect.objectContaining({
@@ -3282,6 +3277,205 @@ describe("turn settle reconcile", () => {
 
     expect(vi.mocked(api.listSessionsGrouped).mock.calls.length).toBeGreaterThan(
       callsBefore,
+    );
+  });
+});
+
+describe("server-backed workdir and file commands", () => {
+  const messages: unknown[] = [];
+
+  beforeEach(() => {
+    messages.length = 0;
+    vi.spyOn(window, "dispatchEvent").mockImplementation((event) => {
+      if (event instanceof MessageEvent) messages.push(event.data);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("loads server workdirs on ready and persists a selection locally", async () => {
+    const api = stubApi({
+      getWorkdirs: vi.fn(async () => ({
+        workdir: "/repo",
+        recentWorkdirs: ["/repo"],
+        homeDir: "/Users/me",
+      })),
+      rememberWorkdir: vi.fn(async (workdir: string) => ({
+        workdir,
+        recentWorkdirs: [workdir],
+        homeDir: "/Users/me",
+      })),
+    });
+    const outer = { postMessage: vi.fn(), getState: () => null, setState: () => {} };
+    const bridge = createHostBridge({ api, ws: stubWs(), workdir: "/tmp", outer });
+
+    bridge.postMessage({ command: "desktopReady" });
+    await flush();
+
+    expect(api.getWorkdirs).toHaveBeenCalled();
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        command: "desktopWorkdirState",
+        workdir: "/repo",
+        recentWorkdirs: ["/repo"],
+        homeDir: "/Users/me",
+      }),
+    );
+
+    bridge.postMessage({ command: "desktopSelectRecentWorkdir", path: "/repo2" });
+    await flush();
+
+    expect(api.rememberWorkdir).toHaveBeenCalledWith("/repo2");
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        command: "desktopWorkdirState",
+        workdir: "/repo2",
+        recentWorkdirs: expect.arrayContaining(["/repo2"]),
+      }),
+    );
+    expect(outer.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "desktopSelectRecentWorkdir" }),
+    );
+  });
+
+  it("routes openFile to the server and emits the same file response", async () => {
+    const openWorkspaceFile = vi.fn(async () => ({
+      kind: "file" as const,
+      fileView: { path: "/repo/a.ts", host: "local", content: "export {}\n" },
+    }));
+    const api = stubApi({ openWorkspaceFile });
+    const outer = { postMessage: vi.fn(), getState: () => null, setState: () => {} };
+    const bridge = createHostBridge({ api, ws: stubWs(), workdir: "/repo", outer });
+
+    bridge.postMessage({
+      command: "openFile",
+      path: "a.ts",
+      paneId: "pane-1",
+      fileGroupKey: "wk-1",
+    });
+    await flush();
+
+    expect(openWorkspaceFile).toHaveBeenCalledWith({
+      workdir: "/repo",
+      path: "a.ts",
+    });
+    expect(messages).toContainEqual({
+      command: "desktopFileContent",
+      paneId: "pane-1",
+      requestedPath: "a.ts",
+      fileGroupKey: "wk-1",
+      fileView: { path: "/repo/a.ts", host: "local", content: "export {}\n" },
+    });
+    expect(outer.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "openFile" }),
+    );
+  });
+
+  it("creates a requestId worktree through the server and answers the dialog", async () => {
+    const createWorktree = vi.fn(async () => ({
+      name: "gentle-pike-147",
+      path: "/tmp/.muse-work/worktrees/gentle-pike-147",
+      branch: "worktree-gentle-pike-147",
+      baseBranch: "main",
+      repoRoot: "/tmp",
+      isNew: true,
+    }));
+    const api = stubApi({ createWorktree });
+    const outer = { postMessage: vi.fn(), getState: () => null, setState: () => {} };
+    const bridge = createHostBridge({ api, ws: stubWs(), workdir: "/tmp", outer });
+
+    bridge.postMessage({
+      command: "desktopCreateWorktree",
+      requestId: "wt-1",
+      workdir: "/tmp",
+      baseBranch: "main",
+    });
+    await flush();
+
+    expect(createWorktree).toHaveBeenCalledWith({
+      workdir: "/tmp",
+      baseBranch: "main",
+    });
+    expect(messages).toContainEqual({
+      command: "desktopWorktreeCreated",
+      requestId: "wt-1",
+      name: "gentle-pike-147",
+      path: "/tmp/.muse-work/worktrees/gentle-pike-147",
+      branch: "worktree-gentle-pike-147",
+      baseBranch: "main",
+      repoRoot: "/tmp",
+      isNew: true,
+    });
+    expect(api.createSession).not.toHaveBeenCalled();
+    expect(outer.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "desktopCreateWorktree" }),
+    );
+  });
+
+  it("serves workspace diff through the bridge without forwarding to Electron", async () => {
+    const result = {
+      kind: "ok" as const,
+      files: [
+        {
+          path: "a.txt",
+          status: "modified" as const,
+          additions: 1,
+          deletions: 0,
+          hunks: "@@ -1 +1 @@",
+          truncated: false,
+          binary: false,
+        },
+      ],
+    };
+    const getWorkspaceDiff = vi.fn(async () => result);
+    const api = stubApi({ getWorkspaceDiff });
+    const outer = { postMessage: vi.fn(), getState: () => null, setState: () => {} };
+    const bridge = createHostBridge({ api, ws: stubWs(), workdir: "/tmp", outer });
+
+    bridge.postMessage({
+      command: "desktopGetWorkspaceDiff",
+      requestId: "req-1",
+      paneId: "pane-1",
+    });
+    await flush();
+
+    expect(getWorkspaceDiff).toHaveBeenCalledWith("/tmp");
+    expect(messages).toContainEqual({
+      command: "desktopWorkspaceDiff",
+      requestId: "req-1",
+      paneId: "pane-1",
+      result,
+    });
+    expect(outer.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "desktopGetWorkspaceDiff" }),
+    );
+  });
+
+  it("keeps a not-found open as a toast plus an error file view", async () => {
+    const api = stubApi({
+      openWorkspaceFile: vi.fn(async () => ({
+        kind: "not-found" as const,
+        message: "文件不存在：/repo/nope.ts",
+        fileView: { path: "nope.ts", host: "local", error: "文件不存在：/repo/nope.ts" },
+      })),
+    });
+    const bridge = createHostBridge({ api, ws: stubWs(), workdir: "/repo" });
+
+    bridge.postMessage({ command: "openFile", path: "nope.ts" });
+    await flush();
+
+    expect(messages).toContainEqual({
+      command: "showToast",
+      toast: { id: "muse-server", message: "文件不存在：/repo/nope.ts" },
+    });
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        command: "desktopFileContent",
+        fileView: expect.objectContaining({ error: "文件不存在：/repo/nope.ts" }),
+      }),
     );
   });
 });

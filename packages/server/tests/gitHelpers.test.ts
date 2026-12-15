@@ -3,14 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { listGitBranches } from "../src/main/gitBranches.js";
+import { listGitBranches } from "../src/services/host/gitBranches.js";
 import {
   getBranchDiff,
   getCommitDiff,
   getWorkspaceDiff,
   readDiffFileSides,
   revertWorkspaceDiff,
-} from "../src/main/gitDiff.js";
+} from "../src/services/host/gitDiff.js";
 
 function initRepo(dir: string): void {
   execFileSync("git", ["-c", "init.templateDir=", "init"], { cwd: dir });

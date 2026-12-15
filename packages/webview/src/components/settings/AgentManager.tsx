@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Switch, Text } from "@radix-ui/themes";
@@ -47,17 +48,27 @@ export const AgentManager = forwardRef<
   >({});
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const aliveRef = useRef(true);
 
   const reload = useCallback(async () => {
     try {
       const res = await client.getScenarioModels();
+      if (!aliveRef.current) return;
       setModels(res.models);
       setRepl(res.repl ?? {});
       setLoadError(null);
     } catch (err) {
+      if (!aliveRef.current) return;
       setLoadError(err instanceof Error ? err.message : String(err));
     }
   }, [client]);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     void reload();

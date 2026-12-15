@@ -5,7 +5,7 @@
  * server base URL injected via preload (`window.museServerBaseUrl`).
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, shell, webContents } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powerMonitor, shell, webContents } from "electron";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -101,8 +101,12 @@ function resolveDesktopPaths() {
   });
 }
 
-function installAppMenu(getWindow: () => BrowserWindow | null): void {
+function installAppMenu(
+  getWindow: () => BrowserWindow | null,
+  getServerUrl: () => string | null,
+): void {
   const isMac = process.platform === "darwin";
+  const browserUrl = () => getServerUrl();
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: "appMenu" as const }] : []),
     {
@@ -117,6 +121,21 @@ function installAppMenu(getWindow: () => BrowserWindow | null): void {
             });
           },
         },
+        {
+          label: "在浏览器打开",
+          click: () => {
+            const url = browserUrl();
+            if (url) void shell.openExternal(url);
+          },
+        },
+        {
+          label: "复制地址",
+          click: () => {
+            const url = browserUrl();
+            if (url) clipboard.writeText(url);
+          },
+        },
+        { type: "separator" },
         {
           label: "关闭",
           accelerator: "CommandOrControl+W",
@@ -137,17 +156,13 @@ function installAppMenu(getWindow: () => BrowserWindow | null): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-function openMainWindow(
-  quitGate: ReturnType<typeof createQuitGate>,
-  webviewHtmlPath: string,
-): void {
+function openMainWindow(quitGate: ReturnType<typeof createQuitGate>): void {
   if (!serverBaseUrl || !themeHost) return;
   const paths = resolveDesktopPaths();
   mainWindow = createMainWindow({
     serverBaseUrl,
     backgroundColor: windowBackgroundFor(themeHost.effective),
     preloadPath: paths.preloadPath,
-    webviewHtmlPath,
     title: APP_DISPLAY_NAME,
   });
   mainWindow.on("close", (event) => {
@@ -282,7 +297,6 @@ if (!gotLock) {
     });
 
     workdirHost = installWorkdirHost({
-      userDataPath: app.getPath("userData"),
       getWindow: () => mainWindow,
       defaultWorkdir: process.cwd(),
       onAgentBusyChange: (busy) => quitGate.setAgentBusy(busy),
@@ -291,7 +305,7 @@ if (!gotLock) {
       getWindow: () => mainWindow,
     });
 
-    installAppMenu(() => mainWindow);
+    installAppMenu(() => mainWindow, () => serverBaseUrl);
 
     const publishUpdate = (status: UpdateStatus): void => {
       const win = mainWindow;
@@ -430,7 +444,6 @@ if (!gotLock) {
     const paths = resolveDesktopPaths();
     const hotRoot = path.join(app.getPath("userData"), "hot");
     const bundledLaunch: LaunchResources = {
-      webviewHtmlPath: paths.webviewHtmlPath,
       serverEntry: paths.serverEntry,
       source: "bundled",
       version: bundledVersion,
@@ -445,6 +458,7 @@ if (!gotLock) {
     const boot = async (entry: string): Promise<void> => {
       const server = await startMuseServer({
         entry,
+        preferredPort: 8787,
         // MUSE_HOME_DIR was set in the dev block above (and inherited here via
         // process.env merge), so the server keeps ALL state (db/settings/
         // providers/sessions/auth + logs) under ~/.dev-muse-work instead
@@ -488,7 +502,7 @@ if (!gotLock) {
     console.log(
       `[muse-desktop] server ready at ${serverBaseUrl} (${launch.source} ${launch.version})`,
     );
-    openMainWindow(quitGate, launch.webviewHtmlPath);
+    openMainWindow(quitGate);
     if (app.isPackaged) updateMonitor.start();
 
     powerMonitor.on("resume", () => {
@@ -497,7 +511,7 @@ if (!gotLock) {
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
-        openMainWindow(quitGate, launch.webviewHtmlPath);
+        openMainWindow(quitGate);
       }
     });
 

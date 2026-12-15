@@ -48,6 +48,8 @@ cp packages/provider/providers.json.example ~/.muse-work/providers.json
 pnpm dev:desktop
 ```
 
+桌面应用运行期间，界面也由 server 托管。直接访问 `http://127.0.0.1:8787` 即可在浏览器使用会话、助手、事项、自动化、技能、设置，以及工作目录、文件面板、变更（git/worktree）；端口被占用时用桌面菜单的「在浏览器打开」或「复制地址」取实际地址。终端、浏览器预览和本地系统集成仍只在桌面端。
+
 ## 配置
 
 Provider 配置位于 `~/.muse-work/providers.json`（默认端口 `8787`）：
@@ -85,9 +87,9 @@ Provider 配置位于 `~/.muse-work/providers.json`（默认端口 `8787`）：
 
 | 包 | 职责 |
 |---|---|
-| `@muse-work/desktop` | Electron 壳：拉起本地 server、加载 webview、窗口/工作目录/本地文件能力（`productName`: Muse） |
+| `@muse-work/desktop` | Electron 壳：拉起本地 server、加载 server 托管的 webview，提供终端/浏览器预览/本地系统集成（`productName`: Muse） |
 | `@muse-work/webview` | 对话 UI、model 选择、登录入口、各类面板 |
-| `@muse-work/server` | Agent 宿主：会话 / 消息流 / 权限，HTTP + WebSocket API |
+| `@muse-work/server` | Agent 宿主：会话 / 消息流 / 权限，HTTP + WebSocket API；同时托管 webview |
 | `@muse-work/agent` | Agent 运行时（从 `wave-agent-sdk` fork，本仓维护） |
 | `@muse-work/provider` | Provider 接口与 `providers.json` 配置 |
 
@@ -99,7 +101,7 @@ pnpm build
 pnpm test
 pnpm type-check
 
-# 仅 server（开发模式，可指定端口）
+# 仅 server（开发模式，可指定端口；构建好 webview 后可直接在浏览器访问）
 pnpm dev:server            # 等价：pnpm -F @muse-work/server dev -- --port 8787
 
 # 桌面端（构建 server + webview，编译 desktop，启动 Electron）

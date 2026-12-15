@@ -1,6 +1,6 @@
 /**
- * Zip the already-built webview and muse-server into a hot-update payload.
- * Run after `pnpm dist:mac` (or at least syncWebview + prepareServer).
+ * Zip the already-built muse-server (including its webview) into a hot-update payload.
+ * Run after `pnpm dist:mac` (or at least prepareServer).
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,6 +35,9 @@ function verifyPackage(zipPath) {
       return `missing ${link}`;
     }
     if (!stat.isSymbolicLink()) return "node_modules/hono is not a symlink";
+    if (!fs.existsSync(path.join(check, "muse-server", "webview", "index.html"))) {
+      return "missing muse-server/webview/index.html";
+    }
 
     const entry = path.join(check, "muse-server", "dist", "index.js");
     const boot = spawnSync(process.execPath, [entry, "--port", "0"], {
@@ -57,7 +60,6 @@ function verifyPackage(zipPath) {
 }
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const webviewDir = path.join(desktopRoot, "webview");
 const serverDir = path.join(desktopRoot, "dist", "muse-server");
 const releaseDir = path.join(desktopRoot, "release");
 
@@ -68,8 +70,11 @@ function requirePath(file, label) {
   }
 }
 
-requirePath(path.join(webviewDir, "index.html"), "webview");
 requirePath(path.join(serverDir, "dist", "index.js"), "muse-server");
+requirePath(
+  path.join(serverDir, "webview", "index.html"),
+  "muse-server webview",
+);
 
 const shell = shellVersion(desktopRoot);
 const version = resourceVersion(shell);
@@ -78,12 +83,11 @@ const zipPath = path.join(releaseDir, "muse-hot.zip");
 const manifestPath = path.join(releaseDir, "muse-hot.json");
 
 try {
-  fs.cpSync(webviewDir, path.join(stage, "webview"), { recursive: true, dereference: true });
   makeTreePortable(serverDir);
   copyTree(serverDir, path.join(stage, "muse-server"));
   fs.mkdirSync(releaseDir, { recursive: true });
   fs.rmSync(zipPath, { force: true });
-  const zipped = spawnSync("zip", [...ZIP_ARGS, zipPath, "webview", "muse-server"], {
+  const zipped = spawnSync("zip", [...ZIP_ARGS, zipPath, "muse-server"], {
     cwd: stage,
     stdio: "inherit",
   });

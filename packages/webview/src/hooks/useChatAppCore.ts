@@ -10,6 +10,7 @@ import {
   type PanelGroupState,
   type PaneUiSlice,
 } from "../stores";
+import { getHostCapabilities } from "../muse/hostCapabilities";
 
 /** Core host bridge + pane/group patches shared by every domain hook. */
 export interface ChatAppCore {
@@ -98,6 +99,10 @@ export function useChatAppCore({
 
   const requestPaneGitBranches = useCallback(
     (opts?: { clear?: boolean }) => {
+      if (!getHostCapabilities().gitPanel) {
+        if (opts?.clear) patchPane({ paneGitBranches: null });
+        return;
+      }
       if (!effectiveWorkdir) {
         if (opts?.clear) patchPane({ paneGitBranches: null });
         return;

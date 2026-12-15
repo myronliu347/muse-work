@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "@radix-ui/themes";
 import {
   MuseApiClient,
@@ -55,6 +55,7 @@ export const MuseModelSelect: React.FC<MuseModelSelectProps> = ({
 }) => {
   const [data, setData] = useState<MuseProvidersResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const aliveRef = useRef(true);
   const client = useMemo(
     () =>
       api ??
@@ -67,12 +68,21 @@ export const MuseModelSelect: React.FC<MuseModelSelectProps> = ({
   const refresh = useCallback(async () => {
     try {
       const body = await client.listProviders();
+      if (!aliveRef.current) return;
       setData(body);
       setError(null);
     } catch (err) {
+      if (!aliveRef.current) return;
       setError(err instanceof Error ? err.message : String(err));
     }
   }, [client]);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     void refresh();

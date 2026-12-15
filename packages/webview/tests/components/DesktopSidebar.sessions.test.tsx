@@ -661,12 +661,13 @@ describe("DesktopSidebar pin/recent sessions", () => {
       recentSessions: [
         entry({
           sessionId: "wt1",
+          lastActiveAt: 2000,
           workdir: "/Users/me/.muse-work/worktrees/a",
           hasWorktree: true,
           worktreeName: "a",
           worktreeBranch: "worktree-a",
         }),
-        entry({ sessionId: "plain", workdir: "/repo" }),
+        entry({ sessionId: "plain", lastActiveAt: 1000, workdir: "/repo" }),
       ],
     });
     expect(

@@ -22,6 +22,7 @@
     "@muse-work/plugin-sdk": "workspace:*",
     "hono": "^4.13.2",
     "@muse-work/agent": "workspace:*",
+    "ignore": "^7.0.6",
     "winston": "^3.19.0",
     "ws": "^8.18.0"
   },

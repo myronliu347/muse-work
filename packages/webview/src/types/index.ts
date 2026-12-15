@@ -427,8 +427,8 @@ export interface UpdateToast {
   autoDismissMs?: number;
 }
 
-// Pushed by the desktop main process in response to `desktopReady` and after
-// every workdir/host change (message command: 'desktopWorkdirState').
+// Pushed by the host bridge in response to `desktopReady` and after every
+// workdir/host change (message command: 'desktopWorkdirState').
 export interface DesktopWorkdirState {
   workdir?: string;
   /** Current host — the focused pane's host (local-only for now). */

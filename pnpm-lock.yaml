@@ -81,9 +81,6 @@ importers:
 
   packages/desktop:
     dependencies:
-      ignore:
-        specifier: ^7.0.6
-        version: 7.0.6
       node-pty:
         specifier: 1.0.0
         version: 1.0.0
@@ -152,6 +149,9 @@ importers:
       hono:
         specifier: ^4.13.2
         version: 4.13.2
+      ignore:
+        specifier: ^7.0.6
+        version: 7.0.6
       winston:
         specifier: ^3.19.0
         version: 3.19.0

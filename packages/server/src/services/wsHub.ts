@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { getLogger } from "../utils/logger.js";
+import { isAllowedWebSocketUpgrade } from "../middleware/requestGuard.js";
 import type { WsBroadcastEvent, WsEvent } from "./wsEvents.js";
 
 export type { WsBroadcastEvent, WsEvent } from "./wsEvents.js";
@@ -121,7 +122,7 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
 
       upgradeHandler = (req, socket, head) => {
         const url = new URL(req.url ?? "/", "http://127.0.0.1");
-        if (url.pathname !== "/ws") {
+        if (url.pathname !== "/ws" || !isAllowedWebSocketUpgrade(req)) {
           socket.destroy();
           return;
         }

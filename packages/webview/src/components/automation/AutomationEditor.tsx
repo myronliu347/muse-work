@@ -480,7 +480,7 @@ export const AutomationEditor: FC<{
   };
 
   const pickDir = async () => {
-    const path = await pickDirectoryViaHost(postToHost);
+    const path = await pickDirectoryViaHost(postToHost, workdir || undefined);
     if (!path) return;
     setDirs((prev) => (prev.includes(path) ? prev : [path, ...prev]));
     setWorkdir(path);

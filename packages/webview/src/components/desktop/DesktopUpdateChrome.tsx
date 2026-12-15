@@ -4,9 +4,11 @@ import {
   updateStatusText,
   useDesktopUpdateStatus,
 } from "../../desktop/updateStatus";
+import { getHostCapabilities } from "../../muse/hostCapabilities";
 
 /** Settings-header actions. The check stays a normal header button; 更新 appears beside it. */
 export function DesktopUpdateChrome() {
+  const capabilities = getHostCapabilities();
   const status = useDesktopUpdateStatus();
   const [pending, setPending] = useState(false);
   const checking = pending || status.phase === "checking";
@@ -25,6 +27,8 @@ export function DesktopUpdateChrome() {
       window.clearTimeout(timer);
     };
   }, [pending]);
+
+  if (!capabilities.desktopUpdate) return null;
 
   return (
     <div className="desktop-settings-update" data-testid="desktop-update-chrome">

@@ -60,6 +60,13 @@ function stubApi(overrides: Partial<MuseApiClient> = {}): MuseApiClient {
     stopBackgroundTask: vi.fn(async () => ({ ok: true })),
     getWorkflowRuns: vi.fn(async () => ({ runs: [] })),
     stopWorkflowRun: vi.fn(async () => ({ ok: true as const })),
+    getWorkdirs: vi.fn(async () => ({ recentWorkdirs: [], homeDir: "" })),
+    rememberWorkdir: vi.fn(async (workdir: string) => ({
+      workdir,
+      recentWorkdirs: [],
+      homeDir: "",
+    })),
+    removeWorktree: vi.fn(async () => ({ ok: true })),
     ...overrides,
   } as unknown as MuseApiClient;
 }

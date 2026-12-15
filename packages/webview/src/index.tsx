@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "@radix-ui/themes/styles.css";
 import { DesktopApp } from "./components/DesktopApp";
+import { ServerDirPickerHost } from "./components/dialogs/ServerDirPicker";
 import { MuseApiClient } from "./muse/apiClient";
 import { MuseWsClient } from "./muse/wsClient";
 import { createHostBridge, resolveMuseServerUrl } from "./muse/hostBridge";
@@ -48,7 +49,7 @@ const outer =
 const vscode = createHostBridge({
   api,
   ws,
-  workdir: window.museWorkdir || "/",
+  workdir: window.museWorkdir || "",
   outer,
 });
 
@@ -56,5 +57,6 @@ const root = ReactDOM.createRoot(document.getElementById("root")!);
 root.render(
   <MuseTheme>
     <DesktopApp vscode={vscode} />
+    <ServerDirPickerHost api={api} />
   </MuseTheme>,
 );

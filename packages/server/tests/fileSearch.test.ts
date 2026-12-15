@@ -8,7 +8,7 @@ import {
   listWorkspaceAbsoluteDir,
   searchContentInWorkspace,
   searchWorkspaceFiles,
-} from "../src/main/fileSearch.js";
+} from "../src/services/host/fileSearch.js";
 
 describe("searchWorkspaceFiles", () => {
   it("finds files by name substring and skips node_modules", () => {

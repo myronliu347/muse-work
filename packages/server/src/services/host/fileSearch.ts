@@ -1,6 +1,6 @@
 /**
- * Lightweight workspace file search for @ mentions (local desktop only).
- * Avoids pulling @muse-work/agent / ripgrep into the Electron main process.
+ * Lightweight workspace file search for @ mentions and the file tree.
+ * Runs in the server host so the web UI and desktop share one implementation.
  */
 
 import fs from "node:fs";

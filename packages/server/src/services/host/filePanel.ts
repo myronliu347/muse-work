@@ -1,5 +1,5 @@
 /**
- * Local file reads for the desktop file panel.
+ * File reads for the file panel, served from the server host.
  */
 
 import * as fs from "fs";

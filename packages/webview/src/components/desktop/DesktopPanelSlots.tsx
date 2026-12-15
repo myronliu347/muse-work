@@ -98,7 +98,7 @@ export interface DesktopPanelSlotsProps {
   contentSearch: ContentSearchState;
   onContentSearchChange: (next: ContentSearchState) => void;
   onOpenInPreview: (path: string) => void;
-  onRevealInFinder: (path: string) => void;
+  onRevealInFinder?: (path: string) => void;
   openPreviewHandler: (url: string) => void;
   /** 详情 stays mounted beside the kind panes and is the visible layer when set. */
   detailActive?: boolean;

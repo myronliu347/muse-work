@@ -33,6 +33,8 @@ export type MuseServerLifecycle =
 export type StartMuseServerOpts = {
   entry: string;
   host?: string;
+  /** First bind attempt; falls back to an ephemeral port when occupied. */
+  preferredPort?: number;
   /** Max unexpected-exit restarts (default 3). */
   maxRestarts?: number;
   /** Base backoff ms between restarts (default 500). */
@@ -126,7 +128,7 @@ export async function startMuseServer(
   let child: ChildProcess | null = null;
   let stopping = false;
   let restarts = 0;
-  let currentPort = 0;
+  let currentPort = opts.preferredPort ?? 0;
   let currentHost = preferredHost;
   let stdoutBuf = "";
 

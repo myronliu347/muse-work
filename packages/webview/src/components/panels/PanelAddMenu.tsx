@@ -4,6 +4,7 @@ import type { DesktopPanelKind } from "../../types";
 import { panelShortcutLabel } from "../../muse/panelShortcuts";
 import { PANEL_ADD_ORDER, PANEL_TAB_LABELS } from "../../muse/panelTabs";
 import { getOverlayHost } from "../../utils/bodyPortal";
+import { isPanelAvailable } from "../../muse/hostCapabilities";
 
 export type PanelAddMenuProps = {
   checked: DesktopPanelKind[];
@@ -27,7 +28,8 @@ export const PanelAddMenu: React.FC<PanelAddMenuProps> = ({
   const items = PANEL_ADD_ORDER.filter(
     (kind) =>
       (kind === "file" || !checked.includes(kind)) &&
-      !disabled.includes(kind),
+      !disabled.includes(kind) &&
+      isPanelAvailable(kind),
   );
   if (items.length === 0) return null;
 

@@ -29,7 +29,6 @@ export type HotManifest = {
 };
 
 export type LaunchResources = {
-  webviewHtmlPath: string;
   serverEntry: string;
   source: "hot" | "bundled";
   version: string;
@@ -107,9 +106,11 @@ export function readShellVersion(packageJsonPath: string): string | null {
 }
 
 export function hotLayoutError(dir: string): string | null {
-  if (!fs.existsSync(path.join(dir, "webview", "index.html"))) return "missing webview";
   if (!fs.existsSync(path.join(dir, "muse-server", "dist", "index.js"))) {
     return "missing server";
+  }
+  if (!fs.existsSync(path.join(dir, "muse-server", "webview", "index.html"))) {
+    return "missing webview";
   }
   try {
     const pkg = JSON.parse(
@@ -183,10 +184,9 @@ export function discardActiveHot(hotRoot: string): void {
 
 export function resolveLaunchResources(opts: {
   hotRoot: string;
-  bundled: { webviewHtmlPath: string; serverEntry: string; version: string };
+  bundled: { serverEntry: string; version: string };
 }): LaunchResources {
   const bundled: LaunchResources = {
-    webviewHtmlPath: opts.bundled.webviewHtmlPath,
     serverEntry: opts.bundled.serverEntry,
     source: "bundled",
     version: normalizeVersion(opts.bundled.version),
@@ -199,7 +199,6 @@ export function resolveLaunchResources(opts: {
     return bundled;
   }
   return {
-    webviewHtmlPath: path.join(dir, "webview", "index.html"),
     serverEntry: path.join(dir, "muse-server", "dist", "index.js"),
     source: "hot",
     version,

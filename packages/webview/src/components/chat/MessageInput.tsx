@@ -52,6 +52,7 @@ import {
   PermModeBypassIcon,
 } from "../shared/HeaderIcons";
 import { MuseModelSelect } from "../shared/MuseModelSelect";
+import { getHostCapabilities } from "../../muse/hostCapabilities";
 import "../../styles/MessageInput.css";
 
 interface AtMentionState {
@@ -1743,20 +1744,25 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             />
 
             <div className="input-buttons-row">
-              <Tooltip text="添加文件" position="top">
-                <button
-                  type="button"
-                  className="toolbar-icon-button"
-                  data-testid="add-local-file-btn"
-                  aria-label="添加文件"
-                  disabled={disabled}
-                  onClick={() =>
-                    vscode.postMessage({ command: "desktopSelectFiles" })
-                  }
-                >
-                  <i className="codicon codicon-add" />
-                </button>
-              </Tooltip>
+              {getHostCapabilities().nativeDialogs ? (
+                <Tooltip text="添加文件" position="top">
+                  <button
+                    type="button"
+                    className="toolbar-icon-button"
+                    data-testid="add-local-file-btn"
+                    aria-label="添加文件"
+                    disabled={disabled}
+                    onClick={() =>
+                      vscode.postMessage({
+                        command: "desktopSelectFiles",
+                        ...(workdir ? { workdir } : {}),
+                      })
+                    }
+                  >
+                    <i className="codicon codicon-add" />
+                  </button>
+                </Tooltip>
+              ) : null}
               <div className="button-spacer" />
               {onModelChange && (
                 <div

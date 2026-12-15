@@ -6,6 +6,7 @@ import type { HonoEnv } from "./honoEnv.js";
 import { getLogger } from "./utils/logger.js";
 import { accessLog } from "./middleware/accessLog.js";
 import { injectCtx } from "./middleware/injectCtx.js";
+import { requestOriginGuard } from "./middleware/requestGuard.js";
 import { authRoutes } from "./routes/auth.js";
 import { agentsRoutes } from "./routes/agents.js";
 import { controlRoutes } from "./routes/control.js";
@@ -21,10 +22,23 @@ import { automationsRoutes } from "./routes/automations.js";
 import { memoryDreamRoutes } from "./routes/memoryDream.js";
 import { assistantRoutes } from "./routes/assistant.js";
 import { hostPluginRoutes } from "./routes/hostPlugins.js";
+import { hostFileRoutes } from "./routes/hostFiles.js";
+import { hostGitRoutes } from "./routes/hostGit.js";
+import { hostWorkdirRoutes } from "./routes/hostWorkdirs.js";
+import { webviewAssetMiddleware } from "./services/webviewAssets.js";
 
-export function createHonoApp(ctx: AppContext): Hono<HonoEnv> {
+export type CreateHonoAppOptions = {
+  /** Directory containing the built webview index/assets. */
+  webviewDir?: string;
+};
+
+export function createHonoApp(
+  ctx: AppContext,
+  options: CreateHonoAppOptions = {},
+): Hono<HonoEnv> {
   const app = new Hono<HonoEnv>();
 
+  app.use("*", requestOriginGuard);
   app.use("*", injectCtx(ctx));
   app.use("*", accessLog);
 
@@ -53,6 +67,9 @@ export function createHonoApp(ctx: AppContext): Hono<HonoEnv> {
   app.route("/", memoryDreamRoutes);
   app.route("/", assistantRoutes);
   app.route("/", hostPluginRoutes);
+  app.route("/", hostWorkdirRoutes);
+  app.route("/", hostFileRoutes);
+  app.route("/", hostGitRoutes);
 
   for (const handle of ctx.pluginRoutes ?? []) {
     app.use("*", async (c, next) => {
@@ -63,6 +80,12 @@ export function createHonoApp(ctx: AppContext): Hono<HonoEnv> {
       }
       return res;
     });
+  }
+
+  if (options.webviewDir) {
+    for (const middleware of webviewAssetMiddleware(options.webviewDir)) {
+      app.use("*", middleware);
+    }
   }
 
   app.notFound((c) =>
@@ -82,8 +105,11 @@ export function createHonoApp(ctx: AppContext): Hono<HonoEnv> {
   return app;
 }
 
-export function createApp(ctx: AppContext): Server {
-  const app = createHonoApp(ctx);
+export function createApp(
+  ctx: AppContext,
+  options: CreateHonoAppOptions = {},
+): Server {
+  const app = createHonoApp(ctx, options);
   const server = createServer(getRequestListener(app.fetch));
   ctx.hub.attach(server);
   return server;

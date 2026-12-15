@@ -30,6 +30,7 @@ import { bodyPortal } from "../../utils/bodyPortal";
 import "../../styles/DesktopPanelDock.css";
 import { clampDockWidth } from "../../muse/layout";
 import { PANEL_MOTION_MS } from "../../hooks/useExitHold";
+import { isPanelAvailable } from "../../muse/hostCapabilities";
 
 export interface DockToolTab {
   id: string;
@@ -502,7 +503,7 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
   // 详情 is not a kind, so a detail-only dock still needs + to open
   // 文件、终端、浏览器、变更.
   const pickerItems = PANEL_ADD_ORDER.filter(
-    (kind) => !disabledPanels.includes(kind),
+    (kind) => !disabledPanels.includes(kind) && isPanelAvailable(kind),
   );
   const canAdd = pickerItems.length > 0;
   const detailLabel = detailTitle?.trim() || "详情";

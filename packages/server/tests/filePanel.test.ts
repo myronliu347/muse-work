@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readLocalFileForPanel } from "../src/main/filePanel.js";
+import { readLocalFileForPanel } from "../src/services/host/filePanel.js";
 
 describe("readLocalFileForPanel", () => {
   it("reads a text file", async () => {
