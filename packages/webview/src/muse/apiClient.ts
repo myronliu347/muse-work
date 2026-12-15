@@ -145,6 +145,7 @@ export interface MuseWorkdirState {
 export interface MuseFsDirListing {
   path: string;
   parent: string;
+  root: string;
   dirs: Array<{ name: string; path: string }>;
 }
 

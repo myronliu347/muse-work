@@ -12,6 +12,10 @@ import {
   clickedFileWillOpen,
   openFileInWorkspace,
 } from "../services/host/fileOpen.js";
+import {
+  isWebDirEntryAllowed,
+  resolveWebDirPickerLocation,
+} from "../services/host/webDirPicker.js";
 
 export const hostFileRoutes = new Hono<HonoEnv>();
 
@@ -38,12 +42,7 @@ function mapEntries(
 hostFileRoutes.get("/fs/dirs", (c) => {
   const ctx = c.get("ctx");
   const raw = c.req.query("path")?.trim() ?? "";
-  const input = raw
-    ? raw.startsWith("~/")
-      ? path.join(ctx.home, raw.slice(2))
-      : raw
-    : ctx.home;
-  const dir = path.resolve(input);
+  const { root, dir } = resolveWebDirPickerLocation(ctx.home, raw);
   let stat: fs.Stats;
   try {
     stat = fs.statSync(dir);
@@ -55,8 +54,14 @@ hostFileRoutes.get("/fs/dirs", (c) => {
   }
   const dirs = listWorkspaceAbsoluteDir(dir)
     .filter((entry) => entry.isDirectory)
+    .filter((entry) => isWebDirEntryAllowed(root, entry.path))
     .map((entry) => ({ name: entry.name, path: entry.path }));
-  return c.json({ path: dir, parent: path.dirname(dir), dirs });
+  return c.json({
+    path: dir,
+    parent: dir === root ? root : path.dirname(dir),
+    root,
+    dirs,
+  });
 });
 
 hostFileRoutes.get("/fs/tree", (c) => {

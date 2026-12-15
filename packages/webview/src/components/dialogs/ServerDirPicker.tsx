@@ -91,7 +91,12 @@ export const ServerDirPickerHost: React.FC<{ api: MuseApiClient }> = ({
   if (!request) return null;
 
   const parent = listing?.parent;
-  const canGoUp = Boolean(listing && parent && parent !== listing.path);
+  const canGoUp = Boolean(
+    listing &&
+      parent &&
+      parent !== listing.path &&
+      listing.path !== listing.root,
+  );
   const title = listing?.path || request.initialPath || "选择工作目录";
 
   return (
@@ -116,6 +121,11 @@ export const ServerDirPickerHost: React.FC<{ api: MuseApiClient }> = ({
         <div className="server-dir-picker-path" title={title}>
           {title}
         </div>
+        {listing?.root ? (
+          <div className="server-dir-picker-root" title={listing.root}>
+            可选范围：{listing.root}
+          </div>
+        ) : null}
         <div className="server-dir-picker-toolbar">
           <button
             type="button"

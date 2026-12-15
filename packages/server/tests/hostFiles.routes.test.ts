@@ -90,8 +90,8 @@ describe("host workdirs API", () => {
 describe("host fs API", () => {
   it("lists directories, tree entries, search results and probe links", async () => {
     const app = await appWithServer();
-    const workdir = tempDir("muse-fs-api-");
-    fs.mkdirSync(path.join(workdir, "src"));
+    const workdir = path.join(app.home, "Documents", "project");
+    fs.mkdirSync(path.join(workdir, "src"), { recursive: true });
     fs.writeFileSync(path.join(workdir, "README.md"), "# hello\n");
     fs.writeFileSync(path.join(workdir, "src", "hello.ts"), "export const a = 1\n");
 
@@ -137,6 +137,76 @@ describe("host fs API", () => {
       })
     ).json();
     expect(probe.openable).toEqual(["README.md"]);
+  });
+
+  it("keeps the web directory picker inside ~/Documents", async () => {
+    const app = await appWithServer();
+    const root = path.join(app.home, "Documents");
+    const project = path.join(root, "project");
+    const nested = path.join(project, "nested");
+    fs.mkdirSync(nested, { recursive: true });
+    const outside = tempDir("muse-outside-");
+    fs.mkdirSync(path.join(outside, "secret"));
+
+    const listing = await (
+      await fetch(`${app.baseUrl}/fs/dirs`)
+    ).json();
+    expect(listing).toMatchObject({ path: root, parent: root, root });
+    expect(listing.dirs.map((d: { name: string }) => d.name)).toEqual([
+      "project",
+    ]);
+
+    const requested = await (
+      await fetch(
+        `${app.baseUrl}/fs/dirs?path=${encodeURIComponent(project)}`,
+      )
+    ).json();
+    expect(requested).toMatchObject({
+      path: project,
+      parent: root,
+      root,
+      dirs: [expect.objectContaining({ name: "nested" })],
+    });
+
+    const escaped = await (
+      await fetch(
+        `${app.baseUrl}/fs/dirs?path=${encodeURIComponent(outside)}`,
+      )
+    ).json();
+    expect(escaped).toMatchObject({ path: root, parent: root, root });
+    expect(escaped.dirs.map((d: { name: string }) => d.name)).not.toContain(
+      "secret",
+    );
+
+    const above = await (
+      await fetch(
+        `${app.baseUrl}/fs/dirs?path=${encodeURIComponent(path.join(root, ".."))}`,
+      )
+    ).json();
+    expect(above).toMatchObject({ path: root, parent: root, root });
+  });
+
+  it("does not follow a symlinked directory out of Documents", async () => {
+    if (process.platform === "win32") return;
+    const app = await appWithServer();
+    const root = path.join(app.home, "Documents");
+    fs.mkdirSync(root, { recursive: true });
+    const outside = tempDir("muse-outside-link-");
+    fs.mkdirSync(path.join(outside, "secret"));
+    const link = path.join(root, "escape");
+    fs.symlinkSync(outside, link, "dir");
+
+    const listing = await (
+      await fetch(`${app.baseUrl}/fs/dirs`)
+    ).json();
+    expect(listing.dirs.map((d: { name: string }) => d.name)).not.toContain(
+      "escape",
+    );
+
+    const direct = await (
+      await fetch(`${app.baseUrl}/fs/dirs?path=${encodeURIComponent(link)}`)
+    ).json();
+    expect(direct).toMatchObject({ path: root, parent: root, root });
   });
 
   it("opens direct, relative, ~/ and search-resolved files", async () => {

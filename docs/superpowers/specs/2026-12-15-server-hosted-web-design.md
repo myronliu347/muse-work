@@ -64,7 +64,7 @@ desktop 和浏览器加载同一个 server 提供的页面。desktop 额外带 p
 | 能力 | 执行位置 | web | desktop |
 |---|---|---|---|
 | 会话、助手、事项、自动化、技能、设置、Provider | server | 有 | 有 |
-| 工作目录选择、最近目录 | server 存路径，client 存当前值 | 有（server 目录选择器） | 有（原生选择框） |
+| 工作目录选择、最近目录 | server 存路径，client 存当前值 | 有（server 目录选择器，范围限 `~/Documents`） | 有（原生选择框） |
 | 文件树、Quick Open、内容搜索、读文件/图片 | server | 有 | 有 |
 | git diff、branch、commit 列表、discard、worktree | server | 有 | 有 |
 | 终端 | desktop | 无 | 有 |
@@ -162,7 +162,7 @@ web 不显示这些入口，而不是显示后点击失败。desktop 的现有�
 | `GET /workdirs` | — | 返回 `{ workdir?, recentWorkdirs, homeDir }` |
 | `POST /workdirs` | `{ workdir }` | 记为最近目录并设为上次工作目录 |
 | `DELETE /workdirs?path=...` | — | 从最近目录移除 |
-| `GET /fs/dirs?path=...` | — | 列绝对目录下的子目录，供 web 选择工作目录 |
+| `GET /fs/dirs?path=...` | — | 列 `~/Documents` 内的子目录，供 web 选择工作目录；越界路径回到根，响应带 `root` |
 | `GET /fs/tree?workdir=&dir=&includeIgnored=` | — | 文件树直接子项 |
 | `GET /fs/abs-list?path=...` | — | 列绝对目录子项，供面包屑 |
 | `GET /fs/find?workdir=&q=&filesOnly=&respectGitignore=` | — | Quick Open / @ 文件候选 |
@@ -238,7 +238,7 @@ worktree 的两种入口保持：
 - 初始值：server 的上次工作目录；没有时 desktop 用 `museWorkdir`，web 用 `homeDir`。
 - 当前值仍是客户端状态。`suppressWorkdirPush`、新会话默认工作目录等逻辑保留。
 - desktop 的原生目录框不变，结果写回 server 的最近目录。
-- web 的「选择目录」打开一个 server 目录选择器：从 `homeDir` 或当前目录起浏览子目录，可进入父目录，选当前目录。数据来自 `GET /fs/dirs`，选中后调 `POST /workdirs`。
+- web 的「选择目录」打开一个 server 目录选择器：根目录为 `~/Documents`（不存在时退回 home），默认从根或范围内的当前目录开始，可进入父目录但不能越过根目录，选当前目录。数据来自 `GET /fs/dirs`（响应含 `root`，只列出范围内容，符号链接也不能逃出范围），选中后调 `POST /workdirs`。已有的最近目录和当前工作目录如果原本在范围外，仍可切换；限制只作用于 Web 的新目录浏览。
 
 ### 7.2 文件、搜索、diff、worktree
 
