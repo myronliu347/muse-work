@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { buildAutoMemoryPrompt } from "../../src/prompts/autoMemory.js";
 import { buildAutoMemoryExtractionPrompt } from "../../src/prompts/autoMemoryExtraction.js";
 import {
+  MEMORY_TYPE_CHOICE_SECTION,
   TYPES_SECTION,
   WHAT_NOT_TO_SAVE_SECTION,
   buildHowToSaveSection,
@@ -102,6 +103,16 @@ describe("auto-memory prompt", () => {
       const types = TYPES_SECTION.join("\n");
       expect(prompt).toContain(types);
       expect(forkPrompt).toContain(types);
+    });
+
+    it("chooses the type by content and never defaults a correction to feedback", () => {
+      const choice = MEMORY_TYPE_CHOICE_SECTION.join("\n");
+      expect(prompt).toContain(choice);
+      expect(forkPrompt).toContain(choice);
+      expect(choice).toContain(
+        "A user correction is not automatically `feedback`.",
+      );
+      expect(choice).toContain("Do not use `feedback` as the default for corrections");
     });
 
     it("renders the exclusions identically in both prompts", () => {

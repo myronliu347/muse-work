@@ -1023,9 +1023,11 @@ export function writeSkillDrafts(input: {
   for (const candidate of input.candidates) {
     if (seen.has(candidate.name)) continue;
     seen.add(candidate.name);
-    // Single occurrences still become reviewable drafts: the review page is
-    // where a person decides whether one instance is enough. Bulk "adopt all
-    // safe" excludes them; per-item adoption shows a first-occurrence warning.
+    // A skill is a reusable SOP: an occurrence that happened once (and was not
+    // explicitly requested as a standing practice) is almost always an
+    // incident report. Rules keep their first-occurrence drafts because a
+    // single correction can still be a general rule; skills need repetition.
+    if (!candidate.explicit && (candidate.occurrenceDays ?? 1) < 2) continue;
     if (
       input.suppressedNames?.has(candidate.name) ||
       input.suppressed?.has(learningContentHash("skill", candidate.content))

@@ -1,4 +1,5 @@
 import {
+  MEMORY_TYPE_CHOICE_SECTION,
   TYPES_SECTION,
   WHAT_NOT_TO_SAVE_SECTION,
   buildHowToSaveSection,
@@ -33,6 +34,7 @@ export function buildAutoMemoryExtractionPrompt(
     "If the user explicitly asks you to remember something, save it immediately as whichever type fits best. If they ask you to forget something, find and remove the relevant entry.",
     "",
     ...TYPES_SECTION,
+    ...MEMORY_TYPE_CHOICE_SECTION,
     ...WHAT_NOT_TO_SAVE_SECTION,
     "",
     ...buildHowToSaveSection(),

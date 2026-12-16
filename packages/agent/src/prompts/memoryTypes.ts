@@ -101,6 +101,35 @@ export const TYPES_SECTION: readonly string[] = [
 ];
 
 /**
+ * `## Choosing the right type` section.
+ *
+ * The four type descriptions above say what each type *is*; they do not stop
+ * the model from treating every user correction as `feedback`. In practice
+ * that produced hundreds of `feedback_*` files whose content was really one
+ * project's incident report or decision. Type must follow what the memory is
+ * about, not who said it: a correction about one project is `project`, and
+ * only a correction that generalizes across tasks is `feedback`.
+ */
+export const MEMORY_TYPE_CHOICE_SECTION: readonly string[] = [
+  "## Choosing the right type",
+  "",
+  "Choose the type from what the memory is about, not from who said it or when. A user correction is not automatically `feedback`.",
+  "",
+  "- `user` — stable facts about the person: role, expertise, preferences, language, access.",
+  "- `feedback` — guidance about how to approach work that stays true across projects and tasks: a rule, correction, or confirmed judgment about method, communication, or quality. It must still help next time in a similar situation.",
+  "- `project` — what is happening in one particular project, initiative, or issue: goals, decisions, constraints, status, ownership, bugs/incidents, and why. A correction or decision about this project belongs here, not in `feedback`.",
+  "- `reference` — where durable information lives (systems, APIs, docs, dashboards, tools) and stable facts about those resources.",
+  "",
+  "When more than one fits:",
+  "1. If it only makes sense for one project, task, or incident → `project` (or `reference` if it points at outside material).",
+  "2. If it tells the assistant how to behave next time in similar situations → `feedback`.",
+  "3. If it is about the person → `user`.",
+  "4. If it is a pointer to where information can be found → `reference`.",
+  "",
+  "Do not file an incident report, a stack trace, an evidence trail, or a project-specific decision under `feedback`. Do not use `feedback` as the default for corrections; if the sentence stops being true outside one project, it is `project`.",
+];
+
+/**
  * `## What NOT to save in memory` section. The closing paragraph is the
  * explicit-save gate: it applies even when the user asks for something the
  * model would otherwise happily record, which is exactly the case where

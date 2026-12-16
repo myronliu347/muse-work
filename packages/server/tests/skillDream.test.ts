@@ -88,7 +88,7 @@ describe("skillDream candidates", () => {
     ).toBe(false);
   });
 
-  it("drafts a single occurrence with a first-occurrence marker", () => {
+  it("does not draft a single-occurrence skill unless the user asked for it", () => {
     const draftDir = tempDir("muse-skill-gate-");
     const base = {
       action: "create" as const,
@@ -104,8 +104,15 @@ describe("skillDream candidates", () => {
       runId: "run-1",
       day: "2026-11-24",
     });
-    expect(drafts).toHaveLength(1);
-    expect(drafts[0]?.occurrenceDays).toBe(1);
+    expect(drafts).toHaveLength(0);
+    expect(
+      writeSkillDrafts({
+        draftDir,
+        candidates: [{ ...base, occurrenceDays: 1, explicit: true }],
+        runId: "run-1",
+        day: "2026-11-24",
+      }),
+    ).toHaveLength(1);
   });
 
   it("suppresses a rejected skill so it is not drafted again", () => {
@@ -249,6 +256,28 @@ describe("skillDream candidates", () => {
     expect(prompt).toContain("祈使句");
     expect(prompt).toContain("提炼成一条 always-on 规则");
     expect(prompt).toContain("不要提成规则");
+    expect(prompt).toContain("长期记忆里的 feedback 文件");
+  });
+
+  it("asks for generalizable skills and rejects one-off incident flows", () => {
+    const prompt = buildSkillExtractorPrompt({
+      transcriptPaths: ["/tmp/transcript.jsonl"],
+      existingSkills: [],
+      existingRules: [],
+      agentsMd: "",
+      memoryIndex: "",
+      memoryDir: "/tmp/assistant-chat/memory",
+      observations: "",
+      workdir: "/tmp/assistant-chat",
+      skillRoot: "/tmp/assistant-chat/.muse-work/skills",
+      maxCandidates: 5,
+      ignored: [],
+    });
+    expect(prompt).toContain("先做通用性审查");
+    expect(prompt).toContain("通用性检查");
+    expect(prompt).toContain("只发生一次的完整长流程不要出候选");
+    expect(prompt).toContain("只出现过 1 天、只对应一个任务的长流程不要提");
+    expect(prompt).toContain("先从长期记忆归纳规则");
   });
 
   it("forces create to update when the live skill exists, and downgrades a missing update", () => {

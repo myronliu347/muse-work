@@ -24,6 +24,10 @@ import { createMemoryDreamEngine, type DreamEngine } from "../src/services/memor
 import { dreamDraftDir } from "../src/services/memoryDreams.js";
 import { skillRootForWorkdir } from "../src/services/skillDream.js";
 import { ruleRootForWorkdir } from "../src/services/ruleDream.js";
+import {
+  buildAnalyzerSystemPrompt,
+  buildOrganizerSystemPrompt,
+} from "../src/prompts/memoryDream.js";
 import { createMemoryDreamScheduler } from "../src/services/memoryDreamScheduler.js";
 import {
   adoptDreamRun,
@@ -71,6 +75,25 @@ function makeMemoryDir(files: Array<{ name: string; description?: string }>): st
   }
   return dir;
 }
+
+describe("memoryDream prompts", () => {
+  it("classifies by content and lets the organizer repair wrong types", () => {
+    const analyzer = buildAnalyzerSystemPrompt({
+      memoryDir: "/tmp/memory",
+      transcriptPath: "/tmp/transcript.txt",
+    });
+    expect(analyzer).toContain("type 按内容判，不按来源判");
+    expect(analyzer).toContain("用户纠正过 ≠ feedback");
+    expect(analyzer).toContain("不要默认 feedback");
+    expect(analyzer).toContain("现有文件内容与 type 不符就直接改 type");
+
+    const organizer = buildOrganizerSystemPrompt({ memoryDir: "/tmp/memory" });
+    expect(organizer).toContain("类型审计");
+    expect(organizer).toContain("缺 type 的不要默认补 feedback");
+    expect(organizer).toContain("feedback_/project_/reference_/user_");
+    expect(organizer).toContain("类型判断属于整理，不属于新增事实");
+  });
+});
 
 describe("memoryDreamStore", () => {
   it("seeds the assistant target once and persists it", () => {

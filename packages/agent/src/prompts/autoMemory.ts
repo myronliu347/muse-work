@@ -1,6 +1,7 @@
 import {
   DIR_EXISTS_GUIDANCE,
   MEMORY_AND_OTHER_PERSISTENCE_SECTION,
+  MEMORY_TYPE_CHOICE_SECTION,
   TYPES_SECTION,
   TRUSTING_RECALL_SECTION,
   WHAT_NOT_TO_SAVE_SECTION,
@@ -28,6 +29,7 @@ export function buildAutoMemoryPrompt(memoryDir: string): string {
     "If the user explicitly asks you to remember something, save it immediately as whichever type fits best. If they ask you to forget something, find and remove the relevant entry.",
     "",
     ...TYPES_SECTION,
+    ...MEMORY_TYPE_CHOICE_SECTION,
     ...WHAT_NOT_TO_SAVE_SECTION,
     "",
     ...buildHowToSaveSection(),
