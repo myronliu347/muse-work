@@ -1,6 +1,6 @@
 {
   "name": "@muse-work/agent",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "private": true,
   "description": "Muse Agent runtime (forked from wave-agent-sdk)",
   "keywords": [
