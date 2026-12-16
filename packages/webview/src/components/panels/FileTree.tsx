@@ -1,4 +1,3 @@
-import { beginSplitDrag } from "../../muse/splitDrag";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type {
@@ -7,11 +6,7 @@ import type {
   FileTreeDirEntry,
   FileTreeState,
 } from "../../types";
-import {
-  clampFileTreeWidth,
-  emptyContentSearchState,
-  FILE_TREE_WIDTH_DEFAULT,
-} from "../../stores/panelGroupStore";
+import { emptyContentSearchState } from "../../stores/panelGroupStore";
 import { FileIcon } from "./FileIcon";
 import { FileContentSearch } from "./FileContentSearch";
 import { noteDesktopListDirRequest } from "../../muse/listDirRequests";
@@ -108,8 +103,6 @@ export const FileTree: React.FC<FileTreeProps> = ({
   const parentRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<Set<string>>(new Set());
   const [pendingDirs, setPendingDirs] = useState<Set<string>>(new Set());
-  const width = tree.width || FILE_TREE_WIDTH_DEFAULT;
-
   const commitPending = (next: Set<string>) => {
     pendingRef.current = next;
     setPendingDirs(next);
@@ -187,23 +180,6 @@ export const FileTree: React.FC<FileTreeProps> = ({
   // `useState(true)` replayed the 280ms slide on every panel open.
   const [opening, setOpening] = useState(Boolean(animateOpen));
 
-  const onWidthDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    const root = e.currentTarget.parentElement;
-    root?.classList.remove("is-opening");
-    setOpening(false);
-    const startX = e.clientX;
-    const startWidth = width;
-    beginSplitDrag(e, {
-      startValue: startWidth,
-      // Tree is on the right; dragging left increases width.
-      value: (ev) => clampFileTreeWidth(startWidth + (startX - ev.clientX)),
-      preview: (next) => {
-        if (root) root.style.width = `${next}px`;
-      },
-      commit: (next) => onTreeChange({ ...tree, width: next }),
-    });
-  };
-
   const toggleDir = (rel: string) => {
     const set = new Set(tree.expanded);
     if (set.has(rel)) set.delete(rel);
@@ -228,10 +204,8 @@ export const FileTree: React.FC<FileTreeProps> = ({
     return (
       <div
         className={`${shellClass} file-tree--empty`}
-        style={{ width }}
         onAnimationEnd={finishOpening}
       >
-        <div className="file-tree-drag-handle" onPointerDown={onWidthDragStart} />
         <div className="file-tree-header">
           <span className="file-tree-workdir" title="">
             无工作目录
@@ -258,15 +232,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
   return (
     <div
       className={shellClass}
-      style={{ width }}
       data-testid="file-tree"
       onAnimationEnd={finishOpening}
     >
-      <div
-        className="file-tree-drag-handle"
-        onPointerDown={onWidthDragStart}
-        data-testid="file-tree-resize"
-      />
       <div className="file-tree-header" title={workdir} data-testid="file-tree-workdir">
         <span className="file-tree-workdir">{workdirName}</span>
       </div>

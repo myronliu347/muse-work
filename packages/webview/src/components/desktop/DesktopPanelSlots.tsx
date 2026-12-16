@@ -10,7 +10,6 @@ import type { FileSelectionChatTarget } from "../panels/FilePreview";
 import { TerminalPane } from "../panels/TerminalPane";
 import { PANEL_TAB_ORDER } from "../../muse/panelTabs";
 import { botToolTermId, dockToolLabel, dockToolTitle } from "../../muse/dockTools";
-import { clampDockWidth } from "../../muse/layout";
 import type {
   ContentSearchState,
   DesktopPanelKind,
@@ -32,8 +31,6 @@ export interface DesktopPanelSlotsProps {
   mounted: DesktopPanelKind[];
   disabledPanels: DesktopPanelKind[];
   fullscreen: boolean;
-  widths: Record<DesktopPanelKind, number>;
-  dockMaxWidth: number;
   onSelect: (kind: DesktopPanelKind) => void;
   onCloseTab: (kind: DesktopPanelKind) => void;
   onAddPanel: (
@@ -44,9 +41,6 @@ export interface DesktopPanelSlotsProps {
   /** Tab menu 关闭所有：收起整个右侧面板。 */
   onCloseDock?: () => void;
   onToggleFullscreen: () => void;
-  onWidthChange: (width: number) => void;
-  /** Live width while a splitter drags; layouts size the dock from their own grid. */
-  onWidthPreview?: (width: number) => void;
   // Panel slot payloads
   vscode: VsCodeApi;
   paneId?: string;
@@ -136,16 +130,12 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
   mounted,
   disabledPanels,
   fullscreen,
-  widths,
-  dockMaxWidth,
   onSelect,
   onCloseTab,
   onAddPanel,
   onToggleDock,
   onCloseDock,
   onToggleFullscreen,
-  onWidthChange,
-  onWidthPreview,
   vscode,
   paneId,
   isStreaming,
@@ -208,12 +198,7 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
   onToolPreviewRetry,
 }) => {
   const renderPanelSlot = (kind: DesktopPanelKind) => {
-    const dockWidth = widths[active ?? kind] ?? 0;
     const common = {
-      width: dockWidth,
-      onWidthChange,
-      onWidthPreview,
-      maxWidth: dockMaxWidth,
       onClose: () => onCloseTab(kind),
     };
 
@@ -311,13 +296,6 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
       onCloseDock={onCloseDock}
       fullscreen={fullscreen}
       onToggleFullscreen={onToggleFullscreen}
-      width={clampDockWidth(
-        widths[active ?? "preview"] ?? 0,
-        Math.max(0, dockMaxWidth),
-      )}
-      onWidthChange={onWidthChange}
-      onWidthPreview={onWidthPreview}
-      maxWidth={Math.max(0, dockMaxWidth)}
       fileTabs={fileTabs}
       activeFilePath={activeFilePath}
       onSelectFileTab={onSelectFileTab}
@@ -363,12 +341,7 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
       ))}
       {tools.map((tool) => {
         const showing = tool.id === activeToolId && tool.kind === active;
-        const dockWidth = widths[active ?? tool.kind] ?? 0;
         const common = {
-          width: dockWidth,
-          onWidthChange,
-          onWidthPreview,
-          maxWidth: dockMaxWidth,
           onClose: () => onCloseTool?.(tool.id),
         };
         return (

@@ -1,4 +1,3 @@
-import { beginSplitDrag } from "../../muse/splitDrag";
 import React, {
   useCallback,
   useEffect,
@@ -7,6 +6,13 @@ import React, {
   useRef,
   useState,
 } from "react";
+import {
+  Group,
+  Panel,
+  Separator,
+  type GroupImperativeHandle,
+} from "react-resizable-panels";
+import { beginPanelDrag, endPanelDrag, isPanelDragging } from "../../muse/panelDrag";
 import { ChatApp } from "../ChatApp";
 import { DesktopSidebar, SESSION_DRAG_MIME, resolveSidebarSessions } from "./DesktopSidebar";
 import { DesktopSessionList } from "./DesktopSessionList";
@@ -51,6 +57,24 @@ import { AssistantNotice } from "../assistant/museBotNotice";
     the row separator clamps to it (the desktop host enforces the same limit). */
 const MIN_ROW_HEIGHT = 280;
 const PANE_DRAG_MIME = "application/x-muse-pane";
+
+/** Host ratios → react-resizable-panels layout percentages for one row. */
+function paneLayoutPercentages(rowPanes: DesktopPane[]): Record<string, number> {
+  const widths = rowPanes.map((pane) =>
+    typeof pane.width === "number" && pane.width > 0 ? pane.width : null,
+  );
+  const known = widths.every((width) => width !== null);
+  const raw = known
+    ? widths.map((width) => width as number)
+    : rowPanes.map(() => 1 / Math.max(1, rowPanes.length));
+  const sum = raw.reduce((total, width) => total + width, 0);
+  const layout: Record<string, number> = {};
+  rowPanes.forEach((pane, index) => {
+    layout[pane.paneId] =
+      sum > 0 ? (raw[index] / sum) * 100 : 100 / rowPanes.length;
+  });
+  return layout;
+}
 
 type DropZone = "above" | "below";
 
@@ -176,14 +200,26 @@ const DesktopShellView: React.FC<
   // VS Code-style translucent overlay while hovering an edge band (only in a
   // single-row layout): drop splits the layout into two rows.
   const [dropZone, setDropZone] = useState<DropZone | null>(null);
-  const [activeSeparator, setActiveSeparator] = useState<{
-    row: number;
-    index: number;
-  } | null>(null);
-  const [rowSeparatorActive, setRowSeparatorActive] = useState(false);
   const rowsContainerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const paneNodes = useRef(new Map<string, HTMLDivElement>());
+  const rowGroupRefs = useRef<(GroupImperativeHandle | null)[]>([]);
+  const rowStackRef = useRef<GroupImperativeHandle | null>(null);
+  const [panesMeasured, setPanesMeasured] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = rowsContainerRef.current;
+    if (!el) return;
+    const check = () => {
+      const rect = el.getBoundingClientRect();
+      setPanesMeasured(rect.width > 0 && rect.height > 0);
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shellView, panes.length]);
   // Insertion boundary (row + gap index) tracked while a pane/session drags.
   const dropBoundary = useRef<{ row: number; index: number } | null>(null);
 
@@ -594,114 +630,6 @@ const DesktopShellView: React.FC<
     return () => document.removeEventListener("dragend", clearDragFeedback);
   }, [clearDragFeedback]);
 
-  const handleSeparatorPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>, row: number, separatorIndex: number) => {
-      const rowPanes = panes.filter((p) => (p.row === 1 ? 1 : 0) === row);
-      const startX = e.clientX;
-      const widths = rowPanes.map(
-        (pane) =>
-          paneNodes.current.get(pane.paneId)?.getBoundingClientRect().width ??
-          0,
-      );
-      const pairTotal = widths[separatorIndex] + widths[separatorIndex + 1];
-      // Both panes of the pair keep at least the minimum width; a pair that
-      // can't satisfy that is frozen in place.
-      const minLeft = minPaneWidth(separatorIndex === 0, sidebarWidth);
-      const minRight = MIN_PANE_WIDTH;
-      const widthsFor = (left: number) => {
-        const next = [...widths];
-        next[separatorIndex] = left;
-        next[separatorIndex + 1] = pairTotal - left;
-        return next;
-      };
-      // Live drag writes the pane flex directly; the layout state gets one
-      // update, through the host, when the pointer is released.
-      const paint = (basis: (index: number) => string) => {
-        rowPanes.forEach((pane, index) => {
-          const el = paneNodes.current.get(pane.paneId);
-          if (el) el.style.flex = basis(index);
-        });
-      };
-      setActiveSeparator({ row, index: separatorIndex });
-      beginSplitDrag(e, {
-        startValue: widths[separatorIndex],
-        value: (ev) => {
-          if (pairTotal < minLeft + minRight) return widths[separatorIndex];
-          return Math.max(
-            minLeft,
-            Math.min(
-              pairTotal - minRight,
-              widths[separatorIndex] + ev.clientX - startX,
-            ),
-          );
-        },
-        preview: (left) => {
-          const next = widthsFor(left);
-          paint((index) => `0 0 ${next[index]}px`);
-        },
-        commit: (left) => {
-          const next = widthsFor(left);
-          const sum = next.reduce((total, width) => total + width, 0);
-          if (sum <= 0) return;
-          const ratios = next.map((width) => width / sum);
-          // Leave the panes on the committed ratio (the render's own basis)
-          // so a later window resize still scales them.
-          paint((index) => `0 1 ${ratios[index] * 100}%`);
-          vscode.postMessage({
-            command: "desktopResizePanes",
-            row,
-            widths: ratios,
-          });
-        },
-        onDone: () => setActiveSeparator(null),
-      });
-    },
-    [panes, vscode, sidebarWidth],
-  );
-
-  // Drag the horizontal separator between the two rows: live pixel preview,
-  // final heights reported on release.
-  const handleRowSeparatorPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const container = rowsContainerRef.current;
-      const heights = host.rowHeights;
-      if (!container || !heights) return;
-      const total = container.getBoundingClientRect().height;
-      const startY = e.clientY;
-      const startTop = heights[0] * total;
-      const topFor = (ev: PointerEvent) =>
-        Math.max(
-          MIN_ROW_HEIGHT,
-          Math.min(total - MIN_ROW_HEIGHT, startTop + ev.clientY - startY),
-        );
-      const paint = (top: number, px: boolean) => {
-        const next = [top, total - top];
-        rowRefs.current.forEach((el, index) => {
-          if (!el || index > 1) return;
-          el.style.flex = px
-            ? `0 0 ${next[index]}px`
-            : `0 0 ${(next[index] / total) * 100}%`;
-        });
-      };
-      setRowSeparatorActive(true);
-      beginSplitDrag(e, {
-        startValue: startTop,
-        axis: "y",
-        value: topFor,
-        preview: (top) => paint(top, true),
-        commit: (top) => {
-          paint(top, false);
-          vscode.postMessage({
-            command: "desktopResizePaneRows",
-            heights: [top, total - top],
-          });
-        },
-        onDone: () => setRowSeparatorActive(false),
-      });
-    },
-    [host.rowHeights, vscode],
-  );
-
   const focusedSessionId = panes.find(
     (p) => p.paneId === focusedPaneId,
   )?.sessionId;
@@ -717,12 +645,93 @@ const DesktopShellView: React.FC<
     shellView === "skills" ||
     shellView === "settings";
 
-  const rowStyle = (row: number): React.CSSProperties | undefined => {
-    if (!hasTwoRows) return undefined;
+  const paneLayoutKey = paneRows
+    .map((rowPanes) =>
+      rowPanes.map((pane) => `${pane.paneId}:${pane.width ?? ""}`).join(","),
+    )
+    .join("|");
+  const rowHeightsKey = hasTwoRows
+    ? `${host.rowHeights?.[0] ?? ""}:${host.rowHeights?.[1] ?? ""}`
+    : "single";
+
+  // The host owns pane order and ratios; mirror its ratios into each row's
+  // Group after a push. Skipped mid-drag so a host echo cannot snap the panes
+  // back under the pointer.
+  useEffect(() => {
+    if (isPanelDragging()) return;
+    // Let the Group register its new Panel(s) before writing a layout; adding
+    // a pane makes the group update its item list in the same commit.
+    queueMicrotask(() => {
+      paneRows.forEach((rowPanes, rowIdx) => {
+        const group = rowGroupRefs.current[rowIdx];
+        if (!group) return;
+        group.setLayout(paneLayoutPercentages(rowPanes));
+      });
+    });
+  }, [paneLayoutKey]);
+
+  useEffect(() => {
+    if (isPanelDragging() || !hasTwoRows) return;
     const heights = host.rowHeights;
-    if (!heights) return undefined;
-    return { flex: `0 0 ${heights[row] * 100}%` };
-  };
+    const top = heights && heights.length === 2 ? heights[0] : 0.5;
+    const clamped = Math.max(0, Math.min(1, top));
+    queueMicrotask(() => {
+      const group = rowStackRef.current;
+      if (!group) return;
+      group.setLayout({
+        "row-0": clamped * 100,
+        "row-1": (1 - clamped) * 100,
+      });
+    });
+  }, [rowHeightsKey, hasTwoRows]);
+
+  const handleColumnResizeLayoutChange = useCallback(() => {
+    beginPanelDrag("x");
+  }, []);
+
+  const handleRowResizeLayoutChange = useCallback(() => {
+    beginPanelDrag("y");
+  }, []);
+
+  const handleRowStackLayoutChanged = useCallback(
+    (
+      layout: Record<string, number>,
+      meta: { isUserInteraction?: boolean },
+    ) => {
+      endPanelDrag();
+      if (!meta.isUserInteraction || !hasTwoRows) return;
+      const total =
+        rowsContainerRef.current?.getBoundingClientRect().height ?? 0;
+      if (!(total > 0)) return;
+      const top = ((layout["row-0"] ?? 50) / 100) * total;
+      vscode.postMessage({
+        command: "desktopResizePaneRows",
+        heights: [top, total - top],
+      });
+    },
+    [hasTwoRows, vscode],
+  );
+
+  const handleRowPanesLayoutChanged = useCallback(
+    (
+      row: number,
+      layout: Record<string, number>,
+      meta: { isUserInteraction?: boolean },
+    ) => {
+      endPanelDrag();
+      if (!meta.isUserInteraction) return;
+      const rowPanes = panes.filter((p) => (p.row === 1 ? 1 : 0) === row);
+      const raw = rowPanes.map((p) => layout[p.paneId] ?? 0);
+      const sum = raw.reduce((total, value) => total + value, 0);
+      if (!(sum > 0)) return;
+      vscode.postMessage({
+        command: "desktopResizePanes",
+        row,
+        widths: raw.map((value) => value / sum),
+      });
+    },
+    [panes, vscode],
+  );
 
   return (
     <ShellSurfaceProvider value={shellView}>
@@ -898,103 +907,133 @@ const DesktopShellView: React.FC<
         ref={rowsContainerRef}
         data-testid="desktop-pane-rows"
       >
-        {paneRows.map((rowPanes, rowIdx) => (
-          <React.Fragment key={rowIdx}>
-            {rowIdx > 0 && (
-              <div
-                className={`desktop-row-separator${rowSeparatorActive ? " desktop-row-separator--active" : ""}`}
-                onPointerDown={handleRowSeparatorPointerDown}
-                data-testid="desktop-row-separator"
-              />
-            )}
-            <div
-              ref={(el) => {
-                rowRefs.current[rowIdx] = el;
-              }}
-              className="desktop-pane-row"
-              style={rowStyle(rowIdx)}
-              data-testid={
-                rowIdx === 0 ? "desktop-pane-row" : `desktop-pane-row-${rowIdx}`
-              }
-              onDragOver={(e) => handleSessionDragOver(e, rowIdx)}
-              onDrop={(e) => handleSessionDrop(e, rowIdx)}
-              onDragLeave={(e) => handleRowDragLeave(e, rowIdx)}
-            >
-              {rowPanes.map((pane, index) => {
-                const paneStyle: React.CSSProperties = {
-                  minWidth: minPaneWidth(index === 0, contentInset),
-                };
-                if (pane.width != null) {
-                  // flex-shrink:1 lets panes absorb the few px of overflow that
-                  // otherwise accumulates from each pane's border-right (content-
-                  // box, not counted in the % basis) plus the separators' net
-                  // width — and triggers an overflow-x scrollbar by ~5px even
-                  // when every pane is far above MIN_PANE_WIDTH. Grow stays 0
-                  // (sizes are authoritative ratios); shrink bottoms out at the
-                  // min-width above.
-                  paneStyle.flex = `0 1 ${pane.width * 100}%`;
-                }
-                return (
-                  <React.Fragment key={pane.paneId}>
-                    {index > 0 && (
-                      <div
-                        className={`desktop-pane-separator${activeSeparator?.row === rowIdx && activeSeparator.index === index - 1 ? " desktop-pane-separator--active" : ""}`}
-                        onPointerDown={(e) =>
-                          handleSeparatorPointerDown(e, rowIdx, index - 1)
-                        }
-                        onDragOver={(e) =>
-                          handleSeparatorDragOver(e, rowIdx, index)
-                        }
-                        onDrop={(e) => handlePaneDrop(e, rowIdx)}
-                        data-testid={
-                          rowIdx === 0
-                            ? `desktop-pane-separator-${index - 1}`
-                            : `desktop-pane-separator-${rowIdx}-${index - 1}`
-                        }
-                      />
-                    )}
-                    <div
-                      ref={(el) => {
-                        if (el) paneNodes.current.set(pane.paneId, el);
-                        else paneNodes.current.delete(pane.paneId);
-                      }}
-                      className={`desktop-pane${pane.paneId === focusedPaneId ? " desktop-pane--focused" : ""}${panes.length > 1 ? " desktop-pane--closable" : ""}`}
-                      style={paneStyle}
-                      onMouseDown={() => handleFocusPane(pane.paneId)}
-                      onDragOver={(e) => handlePaneDragOver(e, rowIdx, index)}
-                      onDrop={(e) => handlePaneDrop(e, rowIdx)}
-                      data-testid={`desktop-pane-${pane.paneId}`}
-                    >
-                      {panes.length > 1 && (
-                        <button
-                          className="desktop-pane-close"
-                          title="关闭分屏"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={() => handleClosePane(pane.paneId)}
-                          data-testid={`desktop-pane-close-${pane.paneId}`}
+        <Group
+          orientation="vertical"
+          className="desktop-pane-rows-group"
+          groupRef={rowStackRef}
+          disabled={!hasTwoRows || !panesMeasured}
+          onLayoutChange={handleRowResizeLayoutChange}
+          onLayoutChanged={handleRowStackLayoutChanged}
+        >
+          {paneRows.map((rowPanes, rowIdx) => {
+            const rowHeight = Math.max(
+              0,
+              Math.min(
+                1,
+                rowIdx === 0
+                  ? (host.rowHeights?.[0] ?? 0.5)
+                  : (host.rowHeights?.[1] ?? 0.5),
+              ),
+            );
+            const layout = paneLayoutPercentages(rowPanes);
+            return (
+              <React.Fragment key={rowIdx}>
+                {rowIdx > 0 && (
+                  <Separator
+                    className="desktop-row-separator"
+                    data-testid="desktop-row-separator"
+                    aria-label="调整上下分屏高度"
+                  />
+                )}
+                <Panel
+                  id={`row-${rowIdx}`}
+                  defaultSize={hasTwoRows ? `${rowHeight * 100}%` : "100%"}
+                  minSize={hasTwoRows ? MIN_ROW_HEIGHT : undefined}
+                  groupResizeBehavior="preserve-relative-size"
+                  className={`desktop-pane-row${rowIdx === 0 ? " desktop-pane-row--first" : ""}`}
+                  data-testid={
+                    rowIdx === 0 ? "desktop-pane-row" : `desktop-pane-row-${rowIdx}`
+                  }
+                  elementRef={(el) => {
+                    rowRefs.current[rowIdx] =
+                      el?.querySelector<HTMLDivElement>(".desktop-pane-row") ??
+                      el;
+                  }}
+                  style={{ overflow: "auto" }}
+                  onDragOver={(e) => handleSessionDragOver(e, rowIdx)}
+                  onDrop={(e) => handleSessionDrop(e, rowIdx)}
+                  onDragLeave={(e) => handleRowDragLeave(e, rowIdx)}
+                >
+                  <Group
+                    orientation="horizontal"
+                    className="desktop-pane-row-group"
+                    groupRef={(group) => {
+                      rowGroupRefs.current[rowIdx] = group;
+                    }}
+                    disabled={!panesMeasured}
+                    onLayoutChange={handleColumnResizeLayoutChange}
+                    onLayoutChanged={(rowLayout, meta) =>
+                      handleRowPanesLayoutChanged(rowIdx, rowLayout, meta)
+                    }
+                    style={{ overflow: "visible" }}
+                  >
+                    {rowPanes.map((pane, index) => (
+                      <React.Fragment key={pane.paneId}>
+                        {index > 0 && (
+                          <Separator
+                            className="desktop-pane-separator"
+                            onDragOver={(e) =>
+                              handleSeparatorDragOver(e, rowIdx, index)
+                            }
+                            onDrop={(e) => handlePaneDrop(e, rowIdx)}
+                            data-testid={
+                              rowIdx === 0
+                                ? `desktop-pane-separator-${index - 1}`
+                                : `desktop-pane-separator-${rowIdx}-${index - 1}`
+                            }
+                            aria-label="调整分屏宽度"
+                          />
+                        )}
+                        <Panel
+                          id={pane.paneId}
+                          defaultSize={`${layout[pane.paneId] ?? 0}%`}
+                          minSize={minPaneWidth(index === 0, contentInset)}
+                          groupResizeBehavior="preserve-relative-size"
+                          className={`desktop-pane${index === 0 ? " desktop-pane--first" : ""}${index === rowPanes.length - 1 ? " desktop-pane--last" : ""}${pane.paneId === focusedPaneId ? " desktop-pane--focused" : ""}${panes.length > 1 ? " desktop-pane--closable" : ""}`}
+                          elementRef={(el) => {
+                            if (el) paneNodes.current.set(pane.paneId, el);
+                            else paneNodes.current.delete(pane.paneId);
+                          }}
+                          style={{ overflow: "visible" }}
+                          onMouseDown={() => handleFocusPane(pane.paneId)}
+                          onDragOver={(e) =>
+                            handlePaneDragOver(e, rowIdx, index)
+                          }
+                          onDrop={(e) => handlePaneDrop(e, rowIdx)}
+                          data-testid={`desktop-pane-${pane.paneId}`}
                         >
-                          <span className="codicon codicon-close"></span>
-                        </button>
-                      )}
-                      <ChatApp
-                        vscode={vscode}
-                        host={host}
-                        paneId={pane.paneId}
-                      />
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-              {dropIndicator && dropIndicator.row === rowIdx && (
-                <div
-                  className="desktop-pane-drop-indicator"
-                  style={{ left: dropIndicator.x }}
-                  data-testid="desktop-pane-drop-indicator"
-                />
-              )}
-            </div>
-          </React.Fragment>
-        ))}
+                          {panes.length > 1 && (
+                            <button
+                              className="desktop-pane-close"
+                              title="关闭分屏"
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={() => handleClosePane(pane.paneId)}
+                              data-testid={`desktop-pane-close-${pane.paneId}`}
+                            >
+                              <span className="codicon codicon-close"></span>
+                            </button>
+                          )}
+                          <ChatApp
+                            vscode={vscode}
+                            host={host}
+                            paneId={pane.paneId}
+                          />
+                        </Panel>
+                      </React.Fragment>
+                    ))}
+                  </Group>
+                  {dropIndicator && dropIndicator.row === rowIdx && (
+                    <div
+                      className="desktop-pane-drop-indicator"
+                      style={{ left: dropIndicator.x }}
+                      data-testid="desktop-pane-drop-indicator"
+                    />
+                  )}
+                </Panel>
+              </React.Fragment>
+            );
+          })}
+        </Group>
         {dropZone && (
           <div
             className={`desktop-pane-dropzone desktop-pane-dropzone--${dropZone}`}

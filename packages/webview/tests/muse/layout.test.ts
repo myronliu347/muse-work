@@ -9,7 +9,6 @@ import {
   chatMainMinWidth,
   clampDockWidth,
   clampSidebarWidth,
-  dockFlexGridColumns,
   minPaneWidth,
   paneHasSidebarInset,
 } from "../../src/muse/layout";
@@ -61,17 +60,6 @@ describe("clampDockWidth", () => {
   it("returns 0 when leftover is not positive", () => {
     expect(clampDockWidth(420, 0)).toBe(0);
     expect(clampDockWidth(420, -40)).toBe(0);
-  });
-});
-
-describe("dockFlexGridColumns", () => {
-  it("keeps the chat at its pinned width and gives the leftover to the dock", () => {
-    expect(dockFlexGridColumns(800, 572)).toBe(
-      "minmax(572px, 800px) minmax(320px, 1fr)",
-    );
-    expect(dockFlexGridColumns(480, 572, PANEL_MIN_WIDTH)).toBe(
-      "minmax(480px, 480px) minmax(320px, 1fr)",
-    );
   });
 });
 

@@ -492,13 +492,15 @@ html:has(.desktop-layout) {
 }
 
 .desktop-session-list-resize {
-  position: absolute;
-  top: 0;
-  right: 0;
+  position: relative;
   z-index: 8;
   width: 6px;
-  height: 100%;
-  cursor: col-resize;
+  margin: 0 -3px;
+}
+
+.desktop-session-list-resize:hover,
+.desktop-session-list-resize[data-separator="active"] {
+  background: var(--accent-decorative);
 }
 
 .desktop-layout[data-sidebar-collapsed="true"] .desktop-session-list {
@@ -1188,78 +1190,67 @@ html:has(.desktop-layout) {
     > .chat-container
     .chat-header,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .chat-header,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .issue-session-header,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .issue-session-header,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .messages-container,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .messages-container,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .issue-tab-messages,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .issue-tab-messages,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .input-area-container,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .input-area-container,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .new-session-page,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .new-session-page,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .welcome-view-shell,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .welcome-view-shell,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .popo-detail-header,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .popo-detail-header,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .queue-edit-warning-banner,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .queue-edit-warning-banner,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .loading-logo-container,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .loading-logo-container,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
     > .chat-container
     .chat-restoring-overlay,
   .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-    .desktop-pane-row
-    > .desktop-pane:first-child
+    .desktop-pane--first
     .chat-restoring-overlay {
     transition: none;
   }
@@ -1814,21 +1805,6 @@ html:has(.desktop-layout) {
   border-left: none;
 }
 
-.preview-pane-drag-handle {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
-  z-index: 10;
-}
-
-/* Visible affordance on hover, matching the pane separator style. */
-.preview-pane-drag-handle:hover {
-  background: var(--accent-decorative);
-}
-
 /* While dragging a panel handle, lock the cursor globally so it doesn't
    flicker as the pointer crosses the 6px handle onto adjacent elements. The
    gesture also owns text selection, and the dock's guest <webview>/xterm must
@@ -1947,25 +1923,24 @@ body.is-panel-resizing-row * {
 
 .preview-pane-links {
   position: relative;
-  flex: none;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   border-left: var(--hairline) solid var(--border-subtle);
   background: var(--surface-canvas);
 }
 
 .preview-pane-links-resize {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
+  position: relative;
   z-index: 2;
+  width: 6px;
+  margin: 0 -3px;
 }
 
-.preview-pane-links-resize:hover {
+.preview-pane-links-resize:hover,
+.preview-pane-links-resize[data-separator="active"] {
   background: var(--accent-decorative);
 }
 
@@ -2479,29 +2454,53 @@ body.is-panel-resizing-row * {
   overflow: hidden;
 }
 
-/* Row of chat panes; each pane flex-shares the width, floored at its inline
-   min-width (360px) — the row scrolls horizontally rather than squeezing. */
+.desktop-pane-rows-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Row of chat panes. react-resizable-panels sizes the Panels; the min-width
+   rules below keep the row scrollable if the window is narrower than the
+   sum of the pane minimums. */
 .desktop-pane-row {
   position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+}
+
+.desktop-pane-row-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Keep the row's horizontal-scroll fallback when the window is narrower
+   than the sum of the panes' minimums. Panel minSize constrains dragging;
+   this constrains the CSS flex layout the same way. */
+.desktop-pane-row-group > [data-panel] {
+  min-width: var(--min-pane-width) !important;
+}
+
+.desktop-pane-row-group > [data-panel]:has(> .desktop-pane--first) {
+  min-width: calc(var(--min-pane-width) + var(--desktop-sidebar-width)) !important;
 }
 
 /* Resize handle between the two pane rows; overlays the row border. */
 .desktop-row-separator {
   position: relative;
   z-index: 6;
-  flex: 0 0 5px;
-  margin: -var(--space-1) 0;
+  height: 5px;
+  margin: -2.5px 0;
   cursor: row-resize;
 }
 
 .desktop-row-separator:hover,
-.desktop-row-separator--active {
+.desktop-row-separator[data-separator="active"] {
   background: var(--accent-decorative);
 }
 
@@ -2530,13 +2529,13 @@ body.is-panel-resizing-row * {
 .desktop-pane-separator {
   position: relative;
   z-index: 6;
-  flex: 0 0 5px;
-  margin: 0 -var(--space-1);
+  width: 5px;
+  margin: 0 -2.5px;
   cursor: col-resize;
 }
 
 .desktop-pane-separator:hover,
-.desktop-pane-separator--active {
+.desktop-pane-separator[data-separator="active"] {
   background: var(--accent-decorative);
 }
 
@@ -2553,22 +2552,19 @@ body.is-panel-resizing-row * {
 
 .desktop-pane {
   position: relative;
-  flex: 1 1 0;
-  min-width: var(--min-pane-width);
   --chat-main-min-width: var(--chat-content-min-width);
   display: flex;
   flex-direction: column;
   border-right: var(--hairline) solid var(--border-subtle);
 }
 
-.desktop-pane-row > .desktop-pane:first-child {
-  min-width: calc(var(--min-pane-width) + var(--desktop-sidebar-width));
+.desktop-pane--first {
   --chat-main-min-width: calc(
     var(--chat-content-min-width) + var(--desktop-sidebar-width)
   );
 }
 
-.desktop-pane:last-child {
+.desktop-pane--last {
   border-right: none;
 }
 
@@ -2608,6 +2604,11 @@ body.is-panel-resizing-row * {
   padding-right: var(--space-6);
 }
 
+.desktop-pane--closable .bot-frame-bar {
+  box-sizing: border-box;
+  padding-right: var(--space-6);
+}
+
 .desktop-pane-close {
   position: absolute;
   top: 6px;
@@ -2643,12 +2644,18 @@ body.is-panel-resizing-row * {
   overflow: hidden;
 }
 
-/* Pinned session dock: chat keeps its pixel track and the dock fills the rest
-   of the row, so window resizes move the dock instead of the conversation. */
-.desktop-chat-body--dock-flex > .desktop-panel-dock {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
+/* The splitter between chat and dock; sits on the dock's border without
+   taking flex space, so the panes keep the full row width. */
+.desktop-chat-separator {
+  position: relative;
+  z-index: 20;
+  width: 6px;
+  margin: 0 -3px;
+}
+
+.desktop-chat-separator:hover,
+.desktop-chat-separator[data-separator="active"] {
+  background: var(--accent-decorative);
 }
 
 .desktop-chat-main {
@@ -2683,7 +2690,7 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .issue-tab-transcript > .welcome-view-shell,
-.desktop-pane-row > .desktop-pane:first-child .issue-tab-transcript > .welcome-view-shell {
+.desktop-pane--first .issue-tab-transcript > .welcome-view-shell {
   padding-top: var(--space-5);
 }
 
@@ -2801,9 +2808,20 @@ body.is-panel-resizing-row * {
   -webkit-app-region: drag;
 }
 
-/* Dock fullscreen covers the conversation column and the session sidebar. */
-.desktop-chat-body:has(.desktop-panel-dock--fullscreen) .desktop-chat-main {
+/* Dock fullscreen covers the conversation column and the session sidebar.
+   The chat Panel (not just its content) has to leave the flex row, and the
+   dock Panel fills the row. */
+.desktop-chat-body:has(.desktop-panel-dock--fullscreen) > [data-panel]:first-child {
   display: none;
+}
+
+.desktop-chat-body:has(.desktop-panel-dock--fullscreen) > [data-separator] {
+  display: none;
+}
+
+.desktop-chat-body:has(.desktop-panel-dock--fullscreen) > [data-panel]:last-child {
+  flex: 1 1 100% !important;
+  max-width: none !important;
 }
 
 .desktop-layout:has(.desktop-panel-dock--fullscreen) {
@@ -2826,7 +2844,7 @@ body.is-panel-resizing-row * {
 
 /* 聊天铺满窗口供侧栏透出；标题/列表/输入只把内容让出侧栏宽度，不额外改居中公式。 */
 .desktop-layout > .chat-container .chat-header,
-.desktop-pane-row:first-child .chat-header {
+.desktop-pane-row--first .chat-header {
   height: var(--desktop-shell-titlebar-height);
   /* Drag only on descendants. A full-bar drag region swallows the overlay
      sidebar toggle (siblings cannot punch -webkit-app-region: no-drag). */
@@ -2849,7 +2867,7 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .chat-header,
-.desktop-pane-row > .desktop-pane:first-child .chat-header,
+.desktop-pane--first .chat-header,
 .desktop-layout .assistant-page .assistant-header {
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-3));
 }
@@ -2866,18 +2884,21 @@ body.is-panel-resizing-row * {
    shares that row. Cards overlay the top-right of the chat so the message
    scrollbar stays on the far right of this pane. */
 .assistant-frame.chat-container {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: var(--desktop-shell-titlebar-height) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 
-.assistant-frame > .bot-frame-bar {
-  grid-column: 1;
-  grid-row: 1;
+.assistant-frame-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.assistant-frame .bot-frame-bar {
   position: relative;
   z-index: 5;
   height: var(--desktop-shell-titlebar-height);
+  flex: none;
   border-bottom: none;
   background: var(--surface-header);
 }
@@ -2885,33 +2906,36 @@ body.is-panel-resizing-row * {
 /* Traffic lights sit in the top-left of the window, past the icon rail.
    The inset lives on the bar, not the scrolling tabs, so a sideways scroll
    cannot slide "Muse Bot" back under the lights. */
-.desktop-layout > .assistant-frame.chat-container > .bot-frame-bar,
-.desktop-pane-rows > .desktop-pane-row:first-child > .desktop-pane:first-child > .assistant-frame > .bot-frame-bar {
+.desktop-layout > .assistant-frame.chat-container .bot-frame-bar,
+.desktop-pane-rows .desktop-pane-row--first .desktop-pane--first .assistant-frame .bot-frame-bar {
   padding-left: max(
     var(--desktop-shell-chrome-left),
     calc(var(--desktop-sidebar-width) + 10px)
   );
 }
 
-.desktop-layout > .assistant-frame.chat-container > .bot-frame-bar > .bot-tabs,
-.desktop-pane-rows > .desktop-pane-row:first-child > .desktop-pane:first-child > .assistant-frame > .bot-frame-bar > .bot-tabs {
+.desktop-layout > .assistant-frame.chat-container .bot-frame-bar > .bot-tabs,
+.desktop-pane-rows .desktop-pane-row--first .desktop-pane--first .assistant-frame .bot-frame-bar > .bot-tabs {
   padding-left: 0;
 }
 
-.assistant-frame > .desktop-chat-body {
-  display: contents;
-}
-
-.assistant-frame .desktop-chat-main {
-  grid-column: 1;
-  grid-row: 2;
-  position: relative;
-  align-self: stretch;
+.assistant-frame .assistant-chat-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   height: 100%;
+}
+
+.assistant-frame .desktop-chat-main {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
   max-height: 100%;
   overflow: hidden;
 }
@@ -2970,32 +2994,19 @@ body.is-panel-resizing-row * {
 }
 
 .assistant-frame .desktop-panel-dock {
-  grid-column: 2;
-  grid-row: 1 / span 2;
   align-self: stretch;
   justify-self: stretch;
-  /* The shared dock max-width is `100% - chat min`. Inside this grid, 100%
-     is the dock column itself, so that formula collapses the panel to 0
-     while the column stays wide and looks empty. Size comes from --dock-width. */
-  width: var(--dock-width, 360px);
+  width: 100%;
   max-width: none;
   min-width: 0;
   height: 100%;
   min-height: 0;
 }
 
-/* The chat column is a fixed track. The dock fills whatever the window
-   adds or removes, down to the dock's own minimum. */
-.assistant-frame.assistant-frame--dock-flex .desktop-panel-dock {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-}
-
 /* 规划/执行 sits in the tab bar. The pane inset that clears the rail must not
    push this control. */
 .assistant-frame .bot-frame-bar .issue-session-header--corner,
-.desktop-pane-row > .desktop-pane:first-child .bot-frame-bar .issue-session-header--corner {
+.desktop-pane--first .bot-frame-bar .issue-session-header--corner {
   padding: 0;
 }
 
@@ -3003,26 +3014,17 @@ body.is-panel-resizing-row * {
   padding: 0 28px 128px var(--space-4);
 }
 
-.assistant-frame .desktop-panel-dock > .preview-pane-drag-handle {
-  z-index: 20;
-  left: 0;
-  width: 8px;
-}
-
-.assistant-frame:has(.desktop-panel-dock--fullscreen) {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.assistant-frame:has(.desktop-panel-dock--fullscreen) > .bot-frame-bar {
+.assistant-frame:has(.desktop-panel-dock--fullscreen) .assistant-frame-body > [data-panel]:first-child {
   display: none;
 }
 
-.assistant-frame:has(.desktop-panel-dock--fullscreen) .desktop-panel-dock {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  width: 100% !important;
+.assistant-frame:has(.desktop-panel-dock--fullscreen) .assistant-frame-body > [data-separator] {
+  display: none;
+}
+
+.assistant-frame:has(.desktop-panel-dock--fullscreen) .assistant-frame-body > [data-panel]:last-child {
+  flex: 1 1 100% !important;
   max-width: none !important;
-  min-width: 0;
 }
 
 .bot-tabs {
@@ -3106,7 +3108,7 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .bot-tabs,
-.desktop-pane-row > .desktop-pane:first-child .bot-tabs {
+.desktop-pane--first .bot-tabs {
   padding-left: calc(var(--desktop-sidebar-width) + 10px);
 }
 
@@ -3370,28 +3372,23 @@ body.is-panel-resizing-row * {
 
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .chat-header,
 .desktop-layout[data-sidebar-collapsed="true"]
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .chat-header,
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .messages-container,
 .desktop-layout[data-sidebar-collapsed="true"]
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .messages-container,
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .input-area-container,
 .desktop-layout[data-sidebar-collapsed="true"]
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .input-area-container,
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .issue-session-header:not(.issue-session-header--corner),
 .desktop-layout[data-sidebar-collapsed="true"]
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .issue-session-header:not(.issue-session-header--corner),
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .issue-tab-messages,
 .desktop-layout[data-sidebar-collapsed="true"]
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .issue-tab-messages {
   padding-left: calc(var(--desktop-shell-chrome-left) + 28px + var(--space-3));
 }
@@ -3400,13 +3397,13 @@ body.is-panel-resizing-row * {
    The issue transcript sits below it; keep the body against the rail. */
 .desktop-layout[data-sidebar-collapsed="true"] > .assistant-frame .issue-tab-transcript .issue-tab-messages,
 .desktop-layout[data-sidebar-collapsed="true"] > .assistant-frame .issue-tab-transcript .input-area-container,
-.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane:first-child .assistant-frame .issue-tab-transcript .issue-tab-messages,
-.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane:first-child .assistant-frame .issue-tab-transcript .input-area-container,
-.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane-row > .desktop-pane:first-child .messages-container,
+.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane--first .assistant-frame .issue-tab-transcript .issue-tab-messages,
+.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane--first .assistant-frame .issue-tab-transcript .input-area-container,
+.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane--first .messages-container,
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .messages-container,
-.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane-row > .desktop-pane:first-child .messages-shell > .sticky-user-wrapper,
+.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane--first .messages-shell > .sticky-user-wrapper,
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .messages-shell > .sticky-user-wrapper,
-.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane-row > .desktop-pane:first-child .input-area-container,
+.desktop-layout[data-sidebar-collapsed="true"] .desktop-pane--first .input-area-container,
 .desktop-layout[data-sidebar-collapsed="true"] > .chat-container .input-area-container {
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-4));
 }
@@ -3419,11 +3416,11 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .messages-container,
-.desktop-pane-row > .desktop-pane:first-child .messages-container,
+.desktop-pane--first .messages-container,
 .desktop-layout > .chat-container .messages-shell > .sticky-user-wrapper,
-.desktop-pane-row > .desktop-pane:first-child .messages-shell > .sticky-user-wrapper,
+.desktop-pane--first .messages-shell > .sticky-user-wrapper,
 .desktop-layout > .chat-container .issue-tab-messages,
-.desktop-pane-row > .desktop-pane:first-child .issue-tab-messages {
+.desktop-pane--first .issue-tab-messages {
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-4));
 }
 
@@ -3433,14 +3430,14 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .input-area-container,
-.desktop-pane-row > .desktop-pane:first-child .input-area-container {
+.desktop-pane--first .input-area-container {
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-4));
 }
 
 .desktop-layout > .chat-container .new-session-page,
-.desktop-pane-row > .desktop-pane:first-child .new-session-page,
+.desktop-pane--first .new-session-page,
 .desktop-layout > .chat-container .welcome-view-shell,
-.desktop-pane-row > .desktop-pane:first-child .welcome-view-shell {
+.desktop-pane--first .welcome-view-shell {
   box-sizing: border-box;
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-4));
   padding-right: var(--space-4);
@@ -3449,14 +3446,14 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .popo-detail-header,
-.desktop-pane-row > .desktop-pane:first-child .popo-detail-header {
+.desktop-pane--first .popo-detail-header {
   box-sizing: border-box;
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-3));
   padding-right: var(--space-4);
 }
 
 .desktop-layout > .chat-container .issue-session-header:not(.issue-session-header--corner),
-.desktop-pane-row > .desktop-pane:first-child .issue-session-header:not(.issue-session-header--corner) {
+.desktop-pane--first .issue-session-header:not(.issue-session-header--corner) {
   box-sizing: border-box;
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-3));
 }
@@ -3471,15 +3468,13 @@ body.is-panel-resizing-row * {
   > .chat-container
   .chat-header,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .chat-header,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .issue-session-header,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .issue-session-header,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   .assistant-page
@@ -3500,64 +3495,55 @@ body.is-panel-resizing-row * {
   > .chat-container
   .messages-container,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .messages-container,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .issue-tab-messages,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .issue-tab-messages,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .input-area-container,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .input-area-container,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .new-session-page,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .new-session-page,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .welcome-view-shell,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .welcome-view-shell,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .popo-detail-header,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .popo-detail-header,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .queue-edit-warning-banner,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .queue-edit-warning-banner,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .loading-logo-container,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .loading-logo-container,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
   > .chat-container
   .chat-restoring-overlay,
 .desktop-layout:not(:has(.desktop-sidebar-resize--active))
-  .desktop-pane-row
-  > .desktop-pane:first-child
+  .desktop-pane--first
   .chat-restoring-overlay {
   transition: padding-left 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -3575,14 +3561,14 @@ body.is-panel-resizing-row * {
 }
 
 .desktop-layout > .chat-container .queue-edit-warning-banner,
-.desktop-pane-row > .desktop-pane:first-child .queue-edit-warning-banner {
+.desktop-pane--first .queue-edit-warning-banner {
   padding-left: calc(var(--desktop-sidebar-width) + var(--space-3));
 }
 
 .desktop-layout > .chat-container .loading-logo-container,
-.desktop-pane-row > .desktop-pane:first-child .loading-logo-container,
+.desktop-pane--first .loading-logo-container,
 .desktop-layout > .chat-container .chat-restoring-overlay,
-.desktop-pane-row > .desktop-pane:first-child .chat-restoring-overlay {
+.desktop-pane--first .chat-restoring-overlay {
   padding-left: var(--desktop-sidebar-width);
 }
 

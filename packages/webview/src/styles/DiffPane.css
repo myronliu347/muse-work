@@ -622,7 +622,9 @@
 
 .diff-pane-tree-nav {
   position: relative;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -663,17 +665,15 @@
   }
 }
 
-.diff-pane-tree-drag-handle {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
+.diff-pane-tree-resize {
+  position: relative;
   z-index: 2;
+  width: 6px;
+  margin: 0 -3px;
 }
 
-.diff-pane-tree-drag-handle:hover {
+.diff-pane-tree-resize:hover,
+.diff-pane-tree-resize[data-separator="active"] {
   background: var(--accent-decorative);
 }
 

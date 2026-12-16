@@ -114,27 +114,6 @@ function stubClientWidth(width: number): () => void {
   };
 }
 
-function stubMutableClientWidth(initial: number) {
-  const proto = HTMLElement.prototype;
-  const previous = Object.getOwnPropertyDescriptor(proto, "clientWidth");
-  let width = initial;
-  Object.defineProperty(proto, "clientWidth", {
-    configurable: true,
-    get() {
-      return width;
-    },
-  });
-  return {
-    set: (next: number) => {
-      width = next;
-    },
-    restore: () => {
-      if (previous) Object.defineProperty(proto, "clientWidth", previous);
-      else delete (proto as { clientWidth?: number }).clientWidth;
-    },
-  };
-}
-
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
@@ -2976,45 +2955,4 @@ describe("session dock detail", () => {
     expect(within(chat).queryByTestId("desktop-panel-tab-diff")).toBeNull();
   });
 
-  it("pins the session chat column while the dock absorbs window growth", async () => {
-    resetWebviewStores();
-    stubAssistant([]);
-    stubWideViewport();
-    const width = stubMutableClientWidth(1400);
-    try {
-      usePanelGroupStore.getState().patchGroup("/mock/workdir", {
-        checked: ["terminal"],
-        mounted: ["terminal"],
-        active: "terminal",
-      });
-      const user = userEvent.setup();
-      render(
-        <MuseTheme>
-          <ChatApp vscode={createMockVscode()} host={createMockDesktopHost()} />
-        </MuseTheme>,
-      );
-      establishSession();
-      await user.click(await screen.findByTestId("desktop-sessions-menu"));
-
-      const chat = await screen.findByTestId("chat-container");
-      const body = chat.querySelector<HTMLElement>(".desktop-chat-body");
-      expect(body).not.toBeNull();
-      await waitFor(() =>
-        expect(body).toHaveStyle({ display: "grid" }),
-      );
-      // 1400 container - 420 dock = 980 pinned chat track.
-      const pinned = body!.style.gridTemplateColumns;
-      expect(pinned).toContain("980px");
-
-      await act(async () => {
-        width.set(1600);
-        window.dispatchEvent(new Event("resize"));
-      });
-      await waitFor(() =>
-        expect(body!.style.gridTemplateColumns).toBe(pinned),
-      );
-    } finally {
-      width.restore();
-    }
-  });
 });

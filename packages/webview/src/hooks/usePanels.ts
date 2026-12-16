@@ -18,8 +18,7 @@ import {
   matchDockFullscreenShortcut,
   matchDockToggleShortcut,
 } from "../muse/panelShortcuts";
-import { planPanelWidthsForOpen, firstOpenDockWidths } from "../muse/panelFit";
-import { PANEL_MIN_WIDTH, clampDockWidth } from "../muse/layout";
+import { defaultConversationWidth } from "../muse/panelFit";
 import { defaultDockKind, PANEL_TAB_ORDER } from "../muse/panelTabs";
 import { collapseDockState, expandDockState } from "../muse/dockActions";
 import { isPanelAvailable, unsupportedPanelKinds } from "../muse/hostCapabilities";
@@ -28,7 +27,6 @@ import {
   emptyPanelGroup,
   nextActivePanelAfterClose,
   releasePanelContent,
-  PANEL_DEFAULT_WIDTH,
   type RemoteForwardRef,
 } from "../stores";
 import type { MainView } from "../components/ChatApp";
@@ -51,7 +49,6 @@ export interface PanelHandlers {
   ) => void;
   handleToggleFullscreen: () => void;
   handleSelectPanel: (kind: DesktopPanelKind) => void;
-  handleDockWidthChange: (width: number) => void;
   showPanelHint: (text: string) => void;
   acquireForward: (host: string, url: string) => void;
   panelDisabled: DesktopPanelKind[];
@@ -60,8 +57,6 @@ export interface PanelHandlers {
 interface UsePanelsParams {
   postToHost: ChatAppCore["postToHost"];
   updatePanelGroup: ChatAppCore["updatePanelGroup"];
-  /** Dock column width. Muse Bot and 会话 share one width, separate from the directory group. */
-  updateWidthGroup?: ChatAppCore["updatePanelGroup"];
   groupKey?: string;
   /** Where the browser forward record and its preview URL are stored. */
   forwardGroupKeyRef?: MutableRefObject<string | undefined>;
@@ -77,10 +72,6 @@ interface UsePanelsParams {
   setView: Dispatch<SetStateAction<MainView>>;
   setQuickOpenOpen: Dispatch<SetStateAction<boolean>>;
   checkedPanels: DesktopPanelKind[];
-  mountedPanels: DesktopPanelKind[];
-  activePanel: DesktopPanelKind | null;
-  panelWidths: Record<DesktopPanelKind, number>;
-  dockMaxWidth: number;
   /** Conversation min width for this pane (includes overlay-sidebar padding when inset). */
   chatMinWidth: number;
   /** Assistant dock keeps 文件 / 终端 / 浏览器 and drops 变更. */
@@ -108,7 +99,6 @@ interface UsePanelsParams {
 export function usePanels({
   postToHost,
   updatePanelGroup,
-  updateWidthGroup,
   groupKey,
   forwardGroupKeyRef,
   panelWorkdir,
@@ -122,10 +112,6 @@ export function usePanels({
   setView,
   setQuickOpenOpen,
   checkedPanels,
-  mountedPanels,
-  activePanel,
-  panelWidths,
-  dockMaxWidth,
   chatMinWidth,
   hideDiff = false,
   previewWithoutWorkdir = false,
@@ -139,24 +125,12 @@ export function usePanels({
   // Mirrors so the stable message listener / shortcut handler can reach the
   // panel toggle logic without re-subscribing.
   const checkedPanelsRef = useRef(checkedPanels);
-  const mountedPanelsRef = useRef(mountedPanels);
-  const panelWidthsRef = useRef(panelWidths);
   const panelDisabledRef = useRef<DesktopPanelKind[]>([]);
   const forwardSeqRef = useRef(0);
 
   useEffect(() => {
     checkedPanelsRef.current = checkedPanels;
   }, [checkedPanels]);
-
-  useEffect(() => {
-    mountedPanelsRef.current = mountedPanels;
-  }, [mountedPanels]);
-
-  useEffect(() => {
-    panelWidthsRef.current = panelWidths;
-  }, [panelWidths]);
-
-  const writeWidths = updateWidthGroup ?? updatePanelGroup;
 
   const showPanelHint = useCallback(
     (text: string) => {
@@ -222,43 +196,12 @@ export function usePanels({
         const containerW =
           chatContainerRef.current?.clientWidth ||
           chatContainerRef.current?.getBoundingClientRect().width;
-        if (containerW) {
-          // First open of this session's dock: ~50% of the chat column (not
-          // the full window — sidebar already ate space). Later reopen after
-          // close keeps the last dragged width.
-          const leftover = containerW - chatMinWidth;
-          const panelMin =
-            leftover > 0 ? Math.min(PANEL_MIN_WIDTH, leftover) : PANEL_MIN_WIDTH;
-          // 详情 isn't a kind. If it already sized the column (or the user
-          // dragged it), keep that width. Only a still-untouched dock takes
-          // the first-open default here.
-          const untouched =
-            mountedPanelsRef.current.length === 0 &&
-            PANEL_ORDER.every(
-              (k) => panelWidthsRef.current[k] === PANEL_DEFAULT_WIDTH,
-            );
-          const seeded = untouched
-            ? firstOpenDockWidths(containerW, chatMinWidth)
-            : null;
-          const baseWidths = seeded ?? panelWidthsRef.current;
-          const planned = planPanelWidthsForOpen(
-            containerW,
-            [],
-            baseWidths,
-            kind,
-            { panelMin, chatMin: chatMinWidth },
-          );
-          if (!planned.ok) {
-            showPanelHint("空间不足，无法开启面板");
-            return false;
-          }
-          const changed = PANEL_ORDER.some(
-            (k) => planned.widths[k] !== panelWidthsRef.current[k],
-          );
-          if (changed) {
-            panelWidthsRef.current = planned.widths;
-            writeWidths({ widths: planned.widths });
-          }
+        if (
+          containerW &&
+          defaultConversationWidth(containerW, chatMinWidth) === null
+        ) {
+          showPanelHint("空间不足，无法开启面板");
+          return false;
         }
       }
       placeKindRef?.current?.(kind, options?.placeAtEnd);
@@ -273,7 +216,7 @@ export function usePanels({
       }));
       return true;
     },
-    [showPanelHint, updatePanelGroup, writeWidths, chatMinWidth],
+    [showPanelHint, updatePanelGroup, chatMinWidth],
   );
 
   const handleTogglePanel = useCallback(
@@ -476,28 +419,6 @@ export function usePanels({
     onNewFilePanel,
   ]);
 
-  // Authoritative clamp at drag time: keep the panel within [320, container -
-  // other checked panels - conversation minimum].
-  const handleDockWidthChange = useCallback((width: number) => {
-    let clamped = width;
-    const containerW =
-      chatContainerRef.current?.clientWidth ||
-      chatContainerRef.current?.getBoundingClientRect().width;
-    if (containerW) {
-      clamped = clampDockWidth(width, containerW - chatMinWidth);
-    } else {
-      clamped = clampDockWidth(width, dockMaxWidth);
-    }
-    const next = {
-      preview: clamped,
-      diff: clamped,
-      terminal: clamped,
-      file: clamped,
-    };
-    panelWidthsRef.current = next;
-    writeWidths({ widths: next });
-  }, [writeWidths, chatMinWidth, dockMaxWidth]);
-
   // No workdir: all panels disabled. With a workdir (incl. draft + host
   // folder): all panel kinds available; state is shared per workdir.
   // The assistant dock always hides 变更, and can open the browser before
@@ -524,29 +445,6 @@ export function usePanels({
     postToHost({ command: "desktopPanelState", checked: checkedPanels });
   }, [checkedPanels, postToHost]);
 
-  // Persist a clamp when the pane shrinks (window resize / split) so the next
-  // drag/open starts from a width that still fits beside the conversation.
-  useEffect(() => {
-    if (checkedPanels.length === 0) return;
-    if (!(dockMaxWidth > 0)) return;
-    const current = panelWidthsRef.current[activePanel ?? "preview"];
-    if (!(current > dockMaxWidth)) return;
-    const clamped = clampDockWidth(current, dockMaxWidth);
-    const next = {
-      preview: clamped,
-      diff: clamped,
-      terminal: clamped,
-      file: clamped,
-    };
-    panelWidthsRef.current = next;
-    writeWidths({ widths: next });
-  }, [
-    checkedPanels.length,
-    activePanel,
-    dockMaxWidth,
-    writeWidths,
-  ]);
-
   return {
     tryOpenPanel,
     handleTogglePanel,
@@ -554,7 +452,6 @@ export function usePanels({
     handleAddPanel,
     handleToggleFullscreen,
     handleSelectPanel,
-    handleDockWidthChange,
     showPanelHint,
     acquireForward,
     panelDisabled,

@@ -16,11 +16,6 @@ import { previewViewportScale } from "../../src/components/panels/previewViewpor
 import { createMockVscode, sendCommand } from "./test-utils";
 import { MockDataGenerator } from "../fixtures/mockData";
 
-/** Split drags paint on the next frame; the width commits on release. */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 vi.mock("../../src/styles/DesktopApp.css", () => ({}));
 
 type MockWebview = Omit<
@@ -59,7 +54,6 @@ function renderPane(options?: {
   onLocationChange?: (url: string) => void;
   onTitleChange?: (title: string) => void;
   visible?: boolean;
-  width?: number;
 }) {
   const vscode = createMockVscode();
   const url = options?.url === undefined ? "http://localhost:5173/app" : options.url;
@@ -71,35 +65,21 @@ function renderPane(options?: {
   const originalUrl = options?.originalUrl;
   const onRetry = options?.onRetry;
   const visible = options?.visible ?? true;
-  const initialWidth = options?.width ?? 420;
-  // Controlled-width harness: PreviewPane no longer owns its width state.
-  const Harness = ({
-    url: u,
-    visible: shown,
-  }: {
-    url: string | null | undefined;
-    visible: boolean;
-  }) => {
-    const [width, setWidth] = React.useState(initialWidth);
-    return (
-      <PreviewPane
-        url={u}
-        vscode={vscode}
-        onClose={onClose}
-        width={width}
-        onWidthChange={setWidth}
-        maxWidth={716}
-        onAddComment={onAddComment}
-        originalUrl={originalUrl}
-        onRetry={onRetry}
-        onNavigate={onNavigate}
-        onLocationChange={onLocationChange}
-        onTitleChange={onTitleChange}
-        visible={shown}
-      />
-    );
-  };
-  const result = render(<Harness url={url} visible={visible} />);
+  const element = (u: string | null | undefined, shown: boolean) => (
+    <PreviewPane
+      url={u}
+      vscode={vscode}
+      onClose={onClose}
+      onAddComment={onAddComment}
+      originalUrl={originalUrl}
+      onRetry={onRetry}
+      onNavigate={onNavigate}
+      onLocationChange={onLocationChange}
+      onTitleChange={onTitleChange}
+      visible={shown}
+    />
+  );
+  const result = render(element(url, visible));
   const wv = result.container.querySelector(
     "webview",
   ) as unknown as MockWebview;
@@ -115,11 +95,11 @@ function renderPane(options?: {
   wv.stop = vi.fn();
   wv.openDevTools = vi.fn();
   const rerenderWithUrl = (u: string | null | undefined) =>
-    result.rerender(<Harness url={u} visible={visible} />);
+    result.rerender(element(u, visible));
   const rerenderVisible = (shown: boolean) =>
-    result.rerender(<Harness url={url} visible={shown} />);
+    result.rerender(element(url, shown));
   const rerenderPane = (u: string | null | undefined, shown: boolean) =>
-    result.rerender(<Harness url={u} visible={shown} />);
+    result.rerender(element(u, shown));
   return {
     ...result,
     rerenderWithUrl,
@@ -450,30 +430,6 @@ describe("PreviewPane", () => {
     expect(wv.loadURL).toHaveBeenCalledWith("http://localhost:3000/other");
   });
 
-  it("drag handle resizes within min/max bounds", async () => {
-    const { container } = renderPane();
-    const pane = screen.getByTestId("preview-pane");
-    const handle = container.querySelector(
-      ".preview-pane-drag-handle",
-    ) as HTMLElement;
-    // jsdom rects are all-zero; pin the aside's right edge at 1024.
-    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue({
-      right: 1024,
-    } as DOMRect);
-
-    fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
-    fireEvent.pointerMove(window, { clientX: 624 }); // 1024 - 624 = 400
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "400px" });
-    fireEvent.pointerMove(window, { clientX: 950 }); // 74 → clamped to 320
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "320px" });
-    fireEvent.pointerMove(window, { clientX: 10 }); // 1014 → clamped to maxWidth 716
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "716px" });
-    fireEvent.pointerUp(window);
-  });
-
   it("picker submit appends a formatted comment via onAddComment and keeps the picker active", () => {
     const { vscode, wv, onAddComment } = renderPane();
     fireDomReady(wv);
@@ -583,21 +539,14 @@ describe("PreviewPane", () => {
     expect(screen.queryByTestId("preview-error")).not.toBeInTheDocument();
   });
 
-  it("shows the link sidebar by default and widens it from the left edge", async () => {
+  it("shows the link sidebar and its splitter by default", () => {
     renderPane({ url: "https://example.com/report.html" });
-    const sidebar = screen.getByTestId("preview-links");
-    expect(sidebar).toHaveStyle({ width: "240px" });
-    fireEvent.pointerDown(screen.getByTestId("preview-links-resize"), {
-      button: 0,
-      pointerId: 1,
-      clientX: 200,
-    });
-    fireEvent.pointerMove(window, { clientX: 120 });
-    await nextFrame();
-    expect(sidebar).toHaveStyle({ width: "320px" });
-    fireEvent.pointerUp(window);
-    expect(sidebar).toHaveStyle({ width: "320px" });
-    expect(document.body.classList.contains("is-panel-resizing")).toBe(false);
+    expect(screen.getByTestId("preview-links")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-links-search")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-links-resize")).toHaveAttribute(
+      "role",
+      "separator",
+    );
   });
 
   it("stars the current page and lists recent links in the sidebar", () => {
@@ -640,7 +589,10 @@ describe("PreviewPane", () => {
     expect(onNavigate).toHaveBeenCalledTimes(2);
 
     fireEvent.click(screen.getByTestId("preview-links-toggle"));
-    expect(screen.queryByTestId("preview-links")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preview-links-search")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preview-links-resize")).toHaveStyle({
+      display: "none",
+    });
   });
 
   it("follows the panel until a device viewport is chosen, then fits that device", () => {
@@ -689,9 +641,21 @@ describe("PreviewPane", () => {
     const previous = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class {
       constructor(private readonly callback: ResizeObserverCallback) {}
-      observe() {
+      observe(target: Element) {
+        // Only the preview stage needs a synthetic size here. Let the layout
+        // groups (react-resizable-panels) keep their zero-size jsdom rects.
+        if (!(target as HTMLElement).classList?.contains("preview-pane-stage")) {
+          return;
+        }
         this.callback(
-          [{ contentRect: stage } as ResizeObserverEntry],
+          [
+            {
+              target,
+              contentRect: stage,
+              borderBoxSize: [{ inlineSize: stage.width, blockSize: stage.height }],
+              contentBoxSize: [{ inlineSize: stage.width, blockSize: stage.height }],
+            } as ResizeObserverEntry,
+          ],
           this as unknown as ResizeObserver,
         );
       }

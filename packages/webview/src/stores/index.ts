@@ -15,7 +15,6 @@ export {
   isDraftGroupKey,
   nextActivePanelAfterClose,
   releasePanelContent,
-  PANEL_DEFAULT_WIDTH,
   EMPTY_DOCK_TOOLS,
   EMPTY_TAB_ORDER,
   FILE_TREE_WIDTH_MIN,
@@ -47,11 +46,13 @@ import { useDesktopStore } from "./desktopStore";
 import { usePanelGroupStore } from "./panelGroupStore";
 import { resetBotPagePersistence } from "../muse/botPageState";
 import { resetAssistantTranscriptCache } from "../muse/assistantTranscriptCache";
+import { resetConversationWidths } from "../muse/conversationWidth";
 import { usePaneUiStore } from "./paneUiStore";
 
 export function resetWebviewStores(): void {
   resetBotPagePersistence();
   resetAssistantTranscriptCache();
+  resetConversationWidths();
   useDesktopStore.getState().reset();
   usePanelGroupStore.getState().reset();
   usePaneUiStore.getState().reset();

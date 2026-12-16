@@ -14,7 +14,6 @@ import {
   EMPTY_DOCK_TOOLS,
   emptyFileTreeState,
   EMPTY_TAB_ORDER,
-  resolvePanelGroup,
   usePanelGroup,
   usePanelGroupStore,
   type PanelGroupState,
@@ -131,7 +130,6 @@ export function useDockSurface({
     checked: checkedPanels,
     mounted: mountedPanels,
     active: activePanel,
-    widths: panelWidths,
     dockFullscreen,
     previewUrl,
     fileTabs,
@@ -189,11 +187,6 @@ export function useDockSurface({
         : slotMounted,
     [residentFileOpen, slotMounted],
   );
-  // Column width belongs to Muse Bot, not the directory whose tabs are showing.
-  const assistantWidths = usePanelGroupStore(
-    (state) => resolvePanelGroup(state.groups, ASSISTANT_PANEL_GROUP_KEY).widths,
-  );
-  const shownWidths = followIssueTools ? assistantWidths : panelWidths;
   const dockPreviewUrl = usePanelGroupStore((state) =>
     followIssueTools && dockWorkdir
       ? (state.groups[dockWorkdir]?.previewUrl ?? null)
@@ -477,8 +470,6 @@ export function useDockSurface({
     chromeActive,
     slotCheckedWithFile,
     slotMountedWithFile,
-    assistantWidths,
-    shownWidths,
     shownFileTabs,
     shownActiveFilePath,
     shownFileTree,

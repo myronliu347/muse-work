@@ -8,16 +8,11 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  /* Prefer the JS width, but shrink before overflowing past the chat column.
-     min-width never exceeds leftover space, so a tight window compresses
-     the dock instead of clipping it. */
-  flex: 0 1 auto;
-  width: var(--dock-width, 420px);
-  min-width: min(
-    var(--panel-dock-min-width, 320px),
-    calc(100% - min(100%, var(--chat-main-min-width, 520px)))
-  );
-  max-width: calc(100% - min(100%, var(--chat-main-min-width, 520px)));
+  /* react-resizable-panels sizes the column; the dock fills its Panel. */
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
   height: 100%;
   border-left: var(--hairline) solid var(--border-subtle);
   background: var(--surface-canvas);
@@ -43,7 +38,7 @@
     border-left-width: 0 !important;
   }
   to {
-    width: var(--dock-width, 420px) !important;
+    width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
   }
@@ -434,10 +429,6 @@
   border-left: 0;
 }
 
-.desktop-panel-dock--fullscreen .preview-pane-drag-handle {
-  display: none;
-}
-
 .desktop-panel-dock-body {
   flex: 1;
   min-height: 0;
@@ -474,10 +465,6 @@
   flex-shrink: 1;
   /* Dock already has the 1px splitter; inner pane border would double it. */
   border-left: none;
-}
-
-.desktop-panel-dock-body .preview-pane-drag-handle {
-  display: none;
 }
 
 .desktop-pane--closable .desktop-panel-dock-header {
@@ -554,6 +541,12 @@
   position: relative;
   flex: 1;
   display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dock-detail-stage-layout {
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
 }
@@ -680,22 +673,22 @@
   overflow: auto;
 }
 
-/* Follow the cursor during a drag; the transition is only for the toggle. */
-.is-panel-resizing .dock-detail-rail {
-  transition: none;
+/* react-resizable-panels sizes the rail Panel; the aside fills it and keeps
+   the inner column at its saved width. */
+.dock-detail-stage-layout .dock-detail-rail {
+  flex: 1 1 auto;
+  width: 100%;
 }
 
 .dock-detail-rail-resize {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
+  position: relative;
   z-index: 3;
   width: 6px;
-  cursor: col-resize;
+  margin: 0 -3px;
 }
 
-.dock-detail-rail-resize:hover {
+.dock-detail-rail-resize:hover,
+.dock-detail-rail-resize[data-separator="active"] {
   background: var(--border-strong);
 }
 

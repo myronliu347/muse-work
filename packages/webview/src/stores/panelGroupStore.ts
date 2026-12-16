@@ -14,8 +14,6 @@ import type {
   DiffViewState,
 } from "../types";
 
-export const PANEL_DEFAULT_WIDTH = 420;
-
 export const FILE_TREE_WIDTH_MIN = 180;
 export const FILE_TREE_WIDTH_MAX = 420;
 export const FILE_TREE_WIDTH_DEFAULT = 240;
@@ -135,7 +133,6 @@ export interface PanelGroupState {
   checked: DesktopPanelKind[];
   mounted: DesktopPanelKind[];
   active: DesktopPanelKind | null;
-  widths: Record<DesktopPanelKind, number>;
   /** Last open tabs when the dock was collapsed via toggle / last-tab close. */
   collapsedTabs: CollapsedTabs | null;
   /** Dock covers the chat column; cleared when the dock closes. */
@@ -167,12 +164,6 @@ export function emptyPanelGroup(): PanelGroupState {
     checked: [],
     mounted: [],
     active: null,
-    widths: {
-      preview: PANEL_DEFAULT_WIDTH,
-      diff: PANEL_DEFAULT_WIDTH,
-      terminal: PANEL_DEFAULT_WIDTH,
-      file: PANEL_DEFAULT_WIDTH,
-    },
     collapsedTabs: null,
     dockFullscreen: false,
     previewUrl: null,

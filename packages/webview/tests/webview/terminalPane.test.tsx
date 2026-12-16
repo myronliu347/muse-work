@@ -113,9 +113,6 @@ function renderPane(options?: {
   const result = render(
     <TerminalPane
       vscode={vscode}
-      width={420}
-      onWidthChange={vi.fn()}
-      maxWidth={716}
       onClose={onClose}
       paneId={options?.paneId}
       visible={options?.visible ?? true}
@@ -131,9 +128,6 @@ function renderPane(options?: {
     result.rerender(
       <TerminalPane
         vscode={vscode}
-        width={420}
-        onWidthChange={vi.fn()}
-        maxWidth={716}
         onClose={onClose}
         paneId={options?.paneId}
         visible={props.visible ?? true}
@@ -466,9 +460,6 @@ describe("TerminalPane", () => {
     render(
       <TerminalPane
         vscode={vscode}
-        width={420}
-        onWidthChange={vi.fn()}
-        maxWidth={716}
         onClose={vi.fn()}
         visible={true}
         workdir={DEFAULT_WD}
@@ -493,9 +484,6 @@ describe("TerminalPane", () => {
     render(
       <TerminalPane
         vscode={vscode}
-        width={420}
-        onWidthChange={vi.fn()}
-        maxWidth={716}
         onClose={vi.fn()}
         visible={true}
         workdir={DEFAULT_WD}
@@ -532,9 +520,6 @@ describe("TerminalPane", () => {
       <Theme>
         <TerminalPane
           vscode={vscode}
-          width={420}
-          onWidthChange={vi.fn()}
-          maxWidth={716}
           onClose={vi.fn()}
           visible
           workdir="/repo"

@@ -28,7 +28,6 @@ describe("bot page persistence", () => {
     const captured = captureBotPanels({
       assistant: group({
         dockColumnOpen: true,
-        widths: { preview: 500, diff: 500, terminal: 500, file: 500 },
         tabOrder: ["detail", "kind:diff", "tool:term-1"],
         activeToolId: "term-1",
         tools: [
@@ -92,7 +91,6 @@ describe("bot page persistence", () => {
       },
       assistant: {
         dockColumnOpen: true,
-        widths: { preview: 480, diff: 480, terminal: 480, file: 480 },
         tabOrder: ["detail", "kind:diff"],
         activeToolId: null,
         tools: [],
@@ -152,7 +150,6 @@ describe("bot page persistence", () => {
       workspace: null,
       assistant: {
         dockColumnOpen: true,
-        widths: { preview: 420, diff: 420, terminal: 420, file: 420 },
         tabOrder: ["detail"],
         activeToolId: null,
         tools: [],

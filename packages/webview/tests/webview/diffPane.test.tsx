@@ -9,11 +9,6 @@ HTMLElement.prototype.hasPointerCapture ??= () => false;
 HTMLElement.prototype.setPointerCapture ??= () => {};
 HTMLElement.prototype.releasePointerCapture ??= () => {};
 
-/** Split drags paint on the next frame; the width commits on release. */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 vi.mock("@pierre/diffs/react", () => ({
   PatchDiff: ({
     patch,
@@ -117,8 +112,6 @@ function renderPane(options?: {
     <DiffPane
       vscode={vscode}
       width={options?.width ?? 420}
-      onWidthChange={vi.fn()}
-      maxWidth={716}
       onClose={onClose}
       paneId={options?.paneId}
       visible={options?.visible ?? true}
@@ -161,8 +154,6 @@ function renderPane(options?: {
       <DiffPane
         vscode={vscode}
         width={props.width ?? options?.width ?? 420}
-        onWidthChange={vi.fn()}
-        maxWidth={716}
         onClose={onClose}
         paneId={options?.paneId}
         visible={props.visible ?? true}
@@ -219,8 +210,6 @@ describe("DiffPane", () => {
       <DiffPane
         vscode={vscode}
         width={420}
-        onWidthChange={vi.fn()}
-        maxWidth={716}
         onClose={vi.fn()}
         paneId={undefined}
         visible
@@ -243,8 +232,6 @@ describe("DiffPane", () => {
         <DiffPane
           vscode={vscode}
           width={420}
-          onWidthChange={vi.fn()}
-          maxWidth={716}
           onClose={vi.fn()}
           paneId={undefined}
           visible
@@ -711,52 +698,6 @@ describe("DiffPane", () => {
     });
     expect(screen.getByTestId("diff-mode-select")).toHaveTextContent("工作区改动");
     expect(lastDiffRequest(vscode).length).toBeGreaterThan(1);
-  });
-
-  it("drag handle resizes within min/max bounds", async () => {
-    const onWidthChange = vi.fn();
-    const vscode = createMockVscode();
-    render(
-      <Theme>
-      <DiffPane
-        vscode={vscode}
-        width={420}
-        onWidthChange={onWidthChange}
-        maxWidth={716}
-        onClose={vi.fn()}
-        visible={true}
-        isStreaming={false}
-      />
-      </Theme>,
-    );
-    const pane = screen.getByTestId("diff-pane");
-    const handle = pane.querySelector(
-      ".preview-pane-drag-handle",
-    ) as HTMLElement;
-    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue({
-      right: 1024,
-    } as DOMRect);
-
-    fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
-    // The handle stays lit for the whole drag instead of relying on :hover,
-    // which flickers when the pointer outruns the 6px handle.
-    expect(handle.style.background).not.toBe("");
-    expect(document.body.classList.contains("is-panel-resizing")).toBe(true);
-    fireEvent.pointerMove(window, { clientX: 624 }); // 1024 - 624 = 400
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "400px" });
-    expect(onWidthChange).not.toHaveBeenCalled();
-    expect(handle.style.background).not.toBe(""); // still lit mid-drag
-    fireEvent.pointerMove(window, { clientX: 950 }); // 74 → clamped to 320
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "320px" });
-    fireEvent.pointerMove(window, { clientX: 10 }); // 1014 → clamped to 716
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "716px" });
-    fireEvent.pointerUp(window);
-    expect(onWidthChange).toHaveBeenLastCalledWith(716);
-    expect(handle.style.background).toBe(""); // cleared on release
-    expect(document.body.classList.contains("is-panel-resizing")).toBe(false);
   });
 
   describe("line comments", () => {
@@ -1331,27 +1272,6 @@ describe("DiffPane", () => {
       expect(screen.getAllByTestId("diff-tree-file-modified")).toHaveLength(2);
     });
 
-    it("resizes the change-tree column by dragging the left edge", async () => {
-      renderPane({ initialMode: "unstaged", width: 680 });
-      sendDiffResult([makeFile()]);
-      const nav = screen.getByTestId("diff-tree-nav");
-      expect(nav).not.toHaveClass("is-opening");
-      expect(nav).toHaveStyle({ width: "200px" });
-      const handle = screen.getByTestId("diff-tree-resize");
-      fireEvent.pointerDown(handle, {
-        button: 0,
-        pointerId: 1,
-        clientX: 500,
-      });
-      expect(nav).not.toHaveClass("is-opening");
-      fireEvent.pointerMove(window, { clientX: 460 });
-      await nextFrame();
-      expect(nav).toHaveStyle({ width: "240px" });
-      fireEvent.pointerUp(window);
-      // Dragging left 40px widens a right-side column to 240.
-      expect(nav).toHaveStyle({ width: "240px" });
-    });
-
     it("collapses and expands a directory node in the tree", () => {
       renderPane({ initialMode: "unstaged", width: 680 });
       sendDiffResult([
@@ -1548,8 +1468,6 @@ describe("DiffPane", () => {
         <DiffPane
           vscode={createMockVscode()}
           width={420}
-          onWidthChange={vi.fn()}
-          maxWidth={716}
           onClose={vi.fn()}
           visible
           isStreaming={false}

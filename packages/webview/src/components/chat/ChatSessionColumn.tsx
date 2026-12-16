@@ -50,8 +50,8 @@ export function ChatSessionColumn(input: {
   composer: ReactNode;
   issueSessionHeader: ReactNode;
   showIssueChrome: boolean;
-  /** Pinned chat width while the session dock is open (null → flexible). */
-  chatPaneWidth: number | null;
+  /** Measured width of this chat container (chat + dock). */
+  chatColumnWidth: number;
   chatMinWidth: number;
 }) {
   const {
@@ -89,7 +89,7 @@ export function ChatSessionColumn(input: {
     composer,
     issueSessionHeader,
     showIssueChrome,
-    chatPaneWidth,
+    chatColumnWidth,
     chatMinWidth,
   } = input;
   return (
@@ -165,7 +165,7 @@ export function ChatSessionColumn(input: {
       composer={composer}
       issueSessionHeader={issueSessionHeader}
       hideChatTitle={showIssueChrome}
-      chatPaneWidth={chatPaneWidth}
+      chatColumnWidth={chatColumnWidth}
       chatMinWidth={chatMinWidth}
     />
   );

@@ -52,6 +52,7 @@
     "marked": "^9.1.6",
     "mermaid": "^11.12.2",
     "motion": "^13.1.0",
+    "react-resizable-panels": "^4.27.4",
     "shiki": "^4.4.3",
     "vscode-icons-js": "^11.6.1",
     "@muse-work/agent": "workspace:*",

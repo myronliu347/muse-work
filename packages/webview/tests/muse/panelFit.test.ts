@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultConversationWidth,
   defaultDockWidth,
   planPanelWidthsForOpen,
 } from "../../src/muse/panelFit";
@@ -20,6 +21,20 @@ describe("defaultDockWidth", () => {
 
   it("never goes below the panel minimum", () => {
     expect(defaultDockWidth(500, 320)).toBe(320);
+  });
+});
+
+describe("defaultConversationWidth", () => {
+  it("leaves the conversation half the column when there is room", () => {
+    expect(defaultConversationWidth(1400, 572)).toBe(700);
+  });
+
+  it("keeps the conversation minimum when half would be too narrow", () => {
+    expect(defaultConversationWidth(1000, 572)).toBe(572);
+  });
+
+  it("returns null when the dock cannot fit beside the minimum", () => {
+    expect(defaultConversationWidth(500, 572)).toBeNull();
   });
 });
 

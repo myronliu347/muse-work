@@ -1,4 +1,3 @@
-import { beginSplitDrag, widthFromRightEdge } from "../../muse/splitDrag";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DropdownMenu } from "@radix-ui/themes";
 import type { VsCodeApi } from "../../types";
@@ -23,8 +22,6 @@ declare global {
     };
   }
 }
-
-const MIN_WIDTH = 320;
 
 export interface TerminalIssueChoice {
   id: string;
@@ -173,10 +170,6 @@ export interface TerminalPaneProps {
   vscode: VsCodeApi;
   /** Absolute workdir — scopes the host PTY id and create cwd. */
   workdir?: string;
-  width: number;
-  onWidthChange: (width: number) => void;
-  onWidthPreview?: (width: number) => void;
-  maxWidth: number;
   onClose: () => void;
   /** Split-view pane identity: tags PTY create requests for cwd resolution. */
   paneId?: string;
@@ -200,10 +193,6 @@ export interface TerminalPaneProps {
 /** Embedded PTY terminal panel: xterm.js frontend + node-pty in the desktop host. */
 export const TerminalPane: React.FC<TerminalPaneProps> = ({
   vscode,
-  width,
-  onWidthChange,
-  onWidthPreview,
-  maxWidth,
   paneId,
   visible,
   workdir,
@@ -217,7 +206,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const tid = (name: string) => (testIdScope ? `${name}-${testIdScope}` : name);
   const [status, setStatus] = useState<PaneStatus>({ kind: "loading" });
   const { effective } = useMuseTheme();
-  const asideRef = useRef<HTMLElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<XtermTerminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -460,33 +448,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     }
   }, [visible, termId, workdir, killPty, createPty]);
 
-  // Drag the left edge: the right edge is the anchor, so the width is whatever
-  // the pointer leaves. The live width only touches the DOM; the width lands in
-  // state (and the panel snapshot) once, on release.
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    const right = asideRef.current?.getBoundingClientRect().right ?? 0;
-    beginSplitDrag(e, {
-      startValue: width,
-      value: (ev) =>
-        widthFromRightEdge(right, ev, (next) =>
-          Math.min(Math.max(next, MIN_WIDTH), maxWidth),
-        ),
-      preview: (next) => {
-        if (asideRef.current) asideRef.current.style.width = `${next}px`;
-        onWidthPreview?.(next);
-      },
-      commit: onWidthChange,
-    });
-  };
-
   return (
-    <aside
-      ref={asideRef}
-      className="preview-pane terminal-pane"
-      style={{ width }}
-      data-testid={tid("terminal-pane")}
-    >
-      <div className="preview-pane-drag-handle" onPointerDown={onDragStart} />
+    <aside className="preview-pane terminal-pane" data-testid={tid("terminal-pane")}>
       <div className="preview-pane-inner">
         <div className="preview-pane-toolbar">
           <span className="preview-pane-url">终端</span>

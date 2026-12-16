@@ -77,7 +77,6 @@ export function useChatDock(input: {
   workspace: BotWorkspaceContextValue;
   host: DesktopHostProps | undefined;
   panelDisabled: DesktopPanelKind[];
-  dockMaxWidth: number;
   assistantVisible: boolean;
   recentDiffFiles: DesktopPanelSlotsProps["recentFiles"];
   issueRecentDiffFiles: DesktopPanelSlotsProps["recentFiles"];
@@ -101,9 +100,6 @@ export function useChatDock(input: {
   handleToggleDock: () => void;
   toggleAssistantDock: () => void;
   handleToggleFullscreen: () => void;
-  handleDockWidthChangeAndPin: (width: number) => void;
-  /** Live dock width while the handle drags, before the commit. */
-  onWidthPreview: (width: number) => void;
   handlePreviewNavigate: (url: string) => void;
   handleRemotePreviewRetry: () => void;
   handleAddComment: (text: string) => void;
@@ -183,8 +179,6 @@ export function useChatDock(input: {
     slotMountedWithFile,
     panelDisabled,
     dockFullscreen,
-    shownWidths,
-    dockMaxWidth,
     assistantVisible,
     onSessionsSurface,
     dockIssueId,
@@ -222,8 +216,6 @@ export function useChatDock(input: {
     handleToggleDock,
     toggleAssistantDock,
     handleToggleFullscreen,
-    handleDockWidthChangeAndPin,
-    onWidthPreview,
     handlePreviewNavigate,
     handleRemotePreviewRetry,
     handleAddComment,
@@ -373,8 +365,6 @@ export function useChatDock(input: {
     mounted: slotMountedWithFile,
     disabledPanels: panelDisabled,
     fullscreen: dockFullscreen,
-    widths: shownWidths,
-    dockMaxWidth,
     onSelect: (kind) => {
       if (showIssueDetail || onSessionsSurface) workspace.selectDock(kind);
       handleSelectPanel(kind);
@@ -545,8 +535,6 @@ export function useChatDock(input: {
       if ((group?.checked.length ?? 0) > 0) handleToggleDock();
     },
     onToggleFullscreen: handleToggleFullscreen,
-    onWidthChange: handleDockWidthChangeAndPin,
-    onWidthPreview,
     vscode,
     paneId,
     isStreaming: state.isStreaming,

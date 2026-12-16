@@ -17,11 +17,6 @@ import {
   parseFileSelectionClipboard,
 } from "../../src/utils/filePanelDnD";
 
-/** Split drags paint on the next frame; the width commits on release. */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 vi.mock("../../src/components/message/MermaidRenderer", () => ({
   MermaidRenderer: ({ content }: { content: string }) => (
     <div data-testid="mermaid-diagram">{content}</div>
@@ -56,8 +51,6 @@ function makeFileView(overrides: Partial<FileViewState> = {}): FileViewState {
 function renderPane(
   options: {
     fileView?: FileViewState | null;
-    width?: number;
-    maxWidth?: number;
     workdir?: string;
     fileTree?: FileTreeState;
     onRevealInFinder?: (path: string) => void;
@@ -68,13 +61,11 @@ function renderPane(
     onFileSidebarModeChange?: (mode: "tree" | "search") => void;
     fileSidebarMode?: "tree" | "search";
     onClose?: () => void;
-    onWidthChange?: (width: number) => void;
     isStreaming?: boolean;
     visible?: boolean;
   } = {},
 ) {
   const onClose = options.onClose ?? vi.fn();
-  const onWidthChange = options.onWidthChange ?? vi.fn();
   const onOpenFile = options.onOpenFile ?? vi.fn();
   const onRefreshOpenFile = options.onRefreshOpenFile ?? vi.fn();
   const onOpenInPreview = options.onOpenInPreview ?? vi.fn();
@@ -85,9 +76,6 @@ function renderPane(
     options.fileView === undefined ? makeFileView() : options.fileView;
   const props: React.ComponentProps<typeof FilePane> = {
     fileView,
-    width: options.width ?? 420,
-    onWidthChange,
-    maxWidth: options.maxWidth ?? 716,
     onClose,
     workdir: options.workdir ?? "/work/a",
     vscode,
@@ -109,7 +97,6 @@ function renderPane(
   return {
     ...result,
     onClose,
-    onWidthChange,
     onOpenFile,
     onRefreshOpenFile,
     onOpenInPreview,
@@ -1318,33 +1305,6 @@ describe("FilePane", () => {
     });
     const img = screen.getByAltText("img/pic.png");
     expect(img.getAttribute("src")).toBe("data:image/png;base64,AAAA");
-  });
-
-  it("drag handle resizes within min/max bounds", async () => {
-    const { onWidthChange } = renderPane({ maxWidth: 716 });
-    const pane = screen.getByTestId("file-pane");
-    const handle = pane.querySelector(
-      ".preview-pane-drag-handle",
-    ) as HTMLElement;
-    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue({
-      left: 0,
-      right: 1024,
-    } as DOMRect);
-
-    fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
-    fireEvent.pointerMove(window, { clientX: 624 });
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "400px" });
-    fireEvent.pointerMove(window, { clientX: 950 });
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "320px" });
-    fireEvent.pointerMove(window, { clientX: 10 });
-    await nextFrame();
-    expect(pane).toHaveStyle({ width: "716px" });
-    // Live drag only paints; the panel width lands in state once, on release.
-    expect(onWidthChange).not.toHaveBeenCalled();
-    fireEvent.pointerUp(window);
-    expect(onWidthChange).toHaveBeenLastCalledWith(716);
   });
 
   afterEach(() => {

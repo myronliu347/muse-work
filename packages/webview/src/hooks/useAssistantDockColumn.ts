@@ -1,42 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type React from "react";
-import { clampDockWidth } from "../muse/layout";
-import { firstOpenDockWidths } from "../muse/panelFit";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ASSISTANT_PANEL_GROUP_KEY,
-  PANEL_DEFAULT_WIDTH,
   usePanelGroupStore,
-  type PanelGroupState,
 } from "../stores";
-import type { DesktopPanelKind } from "../types";
 
-/** Muse Bot dock column: open flag, first-open widths, and the pinned chat width. */
+/** Muse Bot dock column visibility. */
 export function useAssistantDockColumn({
   assistantVisible,
-  dockIssueId,
-  dockWorkdir,
   checkedPanels,
   workspaceActive,
-  assistantWidths,
-  chatColumnWidth,
-  chatContainerRef,
-  layoutChatMin,
-  dockMaxWidth,
-  dockFullscreen,
 }: {
   assistantVisible: boolean;
-  dockIssueId: string | null | undefined;
-  dockWorkdir: string | null | undefined;
   checkedPanels: readonly string[];
   workspaceActive: string;
-  assistantWidths: Record<DesktopPanelKind, number>;
-  chatColumnWidth: number;
-  chatContainerRef: React.RefObject<HTMLDivElement | null>;
-  layoutChatMin: number;
-  dockMaxWidth: number;
-  dockFullscreen: boolean;
 }) {
-  const workspace = { active: workspaceActive };
   const assistantDockToggleRef = useRef<(() => void) | null>(null);
   const restoreAssistantToolsRef = useRef(false);
   const [assistantDockOpen, setAssistantDockOpenState] = useState(
@@ -44,9 +21,6 @@ export function useAssistantDockColumn({
       usePanelGroupStore.getState().groups[ASSISTANT_PANEL_GROUP_KEY]?.dockColumnOpen ===
       true,
   );
-  // Pixel width of the chat column while the dock is open. Window resize
-  // leaves this alone so the dock absorbs the change.
-  const [chatPaneWidth, setChatPaneWidth] = useState<number | null>(null);
   const setAssistantDockOpen = useCallback((open: boolean) => {
     setAssistantDockOpenState(open);
     usePanelGroupStore.getState().patchGroup(ASSISTANT_PANEL_GROUP_KEY, {
@@ -58,86 +32,8 @@ export function useAssistantDockColumn({
     setAssistantView(mode);
   }, []);
   useEffect(() => {
-    if (workspace.active !== "bot") setAssistantView("chat");
-  }, [workspace.active]);
-  const updateMuseWidthGroup = useCallback(
-    (
-      patch:
-        | Partial<PanelGroupState>
-        | ((group: PanelGroupState) => Partial<PanelGroupState>),
-    ) => {
-      usePanelGroupStore.getState().patchGroup(ASSISTANT_PANEL_GROUP_KEY, patch);
-    },
-    [],
-  );
-  // 详情不是面板 kind，原来停在 420。文件、终端第一次打开会按栏宽重算，
-  // 右侧宽度就会跳。这里用同一套首次宽度，已经拖过或开过的宽度不动。
-  useLayoutEffect(() => {
-    if (!assistantVisible || !assistantDockOpen) return;
-    if (checkedPanels.length > 0) return;
-    if (
-      assistantWidths.preview !== PANEL_DEFAULT_WIDTH ||
-      assistantWidths.diff !== PANEL_DEFAULT_WIDTH ||
-      assistantWidths.terminal !== PANEL_DEFAULT_WIDTH ||
-      assistantWidths.file !== PANEL_DEFAULT_WIDTH
-    ) {
-      return;
-    }
-    const containerW = chatContainerRef.current?.clientWidth ?? 0;
-    // chatColumnWidth 更新说明栏已经量过，这时再读 clientWidth。
-    if (!(containerW > 0) || chatColumnWidth <= 0) return;
-    const next = firstOpenDockWidths(containerW, layoutChatMin);
-    if (!next) return;
-    if (
-      next.preview === assistantWidths.preview &&
-      next.diff === assistantWidths.diff &&
-      next.terminal === assistantWidths.terminal &&
-      next.file === assistantWidths.file
-    ) {
-      return;
-    }
-    updateMuseWidthGroup({ widths: next });
-  }, [
-    assistantVisible,
-    assistantDockOpen,
-    checkedPanels.length,
-    assistantWidths,
-    chatColumnWidth,
-    layoutChatMin,
-    updateMuseWidthGroup,
-  ]);
-  useLayoutEffect(() => {
-    if (!assistantVisible || !assistantDockOpen || dockFullscreen) {
-      setChatPaneWidth(null);
-      return;
-    }
-    // Let the first-open width land before the chat column is pinned to it.
-    const waitingForFirstWidth =
-      checkedPanels.length === 0 &&
-      assistantWidths.preview === PANEL_DEFAULT_WIDTH &&
-      assistantWidths.diff === PANEL_DEFAULT_WIDTH &&
-      assistantWidths.terminal === PANEL_DEFAULT_WIDTH &&
-      assistantWidths.file === PANEL_DEFAULT_WIDTH;
-    if (waitingForFirstWidth) return;
-    setChatPaneWidth((current) => {
-      if (current != null) return current;
-      const dockPx = clampDockWidth(
-        assistantWidths.preview,
-        Math.max(0, dockMaxWidth),
-      );
-      if (!(chatColumnWidth > 0) || !(dockPx > 0)) return null;
-      return Math.max(0, Math.round(chatColumnWidth - dockPx));
-    });
-  }, [
-    assistantVisible,
-    assistantDockOpen,
-    dockFullscreen,
-    checkedPanels.length,
-    assistantWidths,
-    chatColumnWidth,
-    dockMaxWidth,
-  ]);
-
+    if (workspaceActive !== "bot") setAssistantView("chat");
+  }, [workspaceActive]);
   const handleToggleDockRef = useRef<(() => void) | null>(null);
   const toggleAssistantDock = useCallback(() => {
     const handleToggleDock = handleToggleDockRef.current;
@@ -163,24 +59,14 @@ export function useAssistantDockColumn({
     checkedPanels.length,
     setAssistantDockOpen,
   ]);
-  const pinChatPaneAfterDrag = useCallback((width: number) => {
-    const frame = chatContainerRef.current?.clientWidth ?? 0;
-    if (!(frame > 0)) return;
-    setChatPaneWidth(Math.max(0, Math.round(frame - width)));
-  }, []);
-
   return {
     assistantDockOpen,
     setAssistantDockOpen,
-    chatPaneWidth,
-    setChatPaneWidth,
     assistantDockToggleRef,
     restoreAssistantToolsRef,
-    updateMuseWidthGroup,
     assistantView,
     onAssistantViewMode,
     toggleAssistantDock,
-    pinChatPaneAfterDrag,
     handleToggleDockRef,
   };
 }

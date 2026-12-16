@@ -9,7 +9,11 @@ import { ChatApp } from "../../src/components/ChatApp";
 import { clearSessionInputDraftsForTests } from "../../src/components/chat/MessageInput";
 import * as botWorkspace from "../../src/components/desktop/botWorkspace";
 import { MuseApiClient } from "../../src/muse/apiClient";
-import { defaultDockWidth } from "../../src/muse/panelFit";
+import { defaultConversationWidth } from "../../src/muse/panelFit";
+import {
+  getConversationWidth,
+  setConversationWidth,
+} from "../../src/muse/conversationWidth";
 import { resetAssistantNoticeForTests } from "../../src/components/assistant/museBotNotice";
 import { ASSISTANT_PANEL_GROUP_KEY, emptyFileTreeState, resetWebviewStores, usePanelGroupStore } from "../../src/stores";
 import { MuseTheme } from "../../src/ui/theme";
@@ -1517,14 +1521,14 @@ describe("issue tab", () => {
     const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(RADII) }));
     const dock = await ensureAssistantDock(frame, user);
-    const width = `${defaultDockWidth(1400)}px`;
-    expect(dock).toHaveStyle({ "--dock-width": width });
+    // 1400 column, 572 conversation minimum (520 content + 52 rail): the old
+    // half-column default leaves the conversation at 700.
+    const width = defaultConversationWidth(1400, 572);
+    expect(getConversationWidth("assistant")).toBe(width);
 
     await user.click(within(dock).getByTestId("desktop-panel-add-btn"));
     await user.click(await screen.findByTestId("panel-add-item-file"));
-    expect(within(frame).getByTestId("desktop-panel-dock")).toHaveStyle({
-      "--dock-width": width,
-    });
+    expect(getConversationWidth("assistant")).toBe(width);
   });
 
   it("keeps a resized 详情 column when another tab opens", async () => {
@@ -1551,41 +1555,33 @@ describe("issue tab", () => {
     const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(RADII) }));
     const dock = await ensureAssistantDock(frame, user);
-    const resized = { preview: 640, diff: 640, terminal: 640, file: 640 };
     act(() => {
-      usePanelGroupStore.getState().patchGroup(ASSISTANT_PANEL_GROUP_KEY, {
-        widths: resized,
-      });
+      setConversationWidth("assistant", 640);
     });
-    expect(dock).toHaveStyle({ "--dock-width": "640px" });
+    expect(getConversationWidth("assistant")).toBe(640);
 
     await user.click(within(dock).getByTestId("desktop-panel-add-btn"));
     await user.click(await screen.findByTestId("panel-add-item-file"));
-    expect(within(frame).getByTestId("desktop-panel-dock")).toHaveStyle({
-      "--dock-width": "640px",
-    });
+    expect(getConversationWidth("assistant")).toBe(640);
   });
 
   it("keeps the Muse Bot dock width when switching issues", async () => {
     resetWebviewStores();
     stubAssistant([]);
     stubWideViewport();
-    const wide = { preview: 640, diff: 640, terminal: 640, file: 640 };
+    setConversationWidth("assistant", 640);
     usePanelGroupStore.getState().patchGroup(ASSISTANT_PANEL_GROUP_KEY, {
-      widths: wide,
       dockColumnOpen: true,
     });
     usePanelGroupStore.getState().patchGroup("/work/radii", {
       checked: ["terminal"],
       mounted: ["terminal"],
       active: "terminal",
-      widths: { preview: 360, diff: 360, terminal: 360, file: 360 },
     });
     usePanelGroupStore.getState().patchGroup("/work/a11y-exec", {
       checked: ["terminal"],
       mounted: ["terminal"],
       active: "terminal",
-      widths: { preview: 500, diff: 500, terminal: 500, file: 500 },
     });
     const user = userEvent.setup();
     render(
@@ -1601,16 +1597,9 @@ describe("issue tab", () => {
 
     const frame = await screen.findByTestId("assistant-frame");
     const dock = await ensureAssistantDock(frame, user);
-    expect(dock).toHaveStyle({ "--dock-width": "640px" });
-
     const lists = await expandAssistantIssueList(frame, user);
     await user.click(within(lists).getByRole("button", { name: new RegExp(A11Y) }));
-    expect(within(frame).getByTestId("desktop-panel-dock")).toHaveStyle({
-      "--dock-width": "640px",
-    });
-    expect(usePanelGroupStore.getState().groups[ASSISTANT_PANEL_GROUP_KEY]?.widths).toEqual(
-      wide,
-    );
+    expect(getConversationWidth("assistant")).toBe(640);
   });
 
   it("stores a file-content reply on the assistant tab group", async () => {

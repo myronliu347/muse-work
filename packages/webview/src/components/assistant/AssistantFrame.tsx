@@ -17,8 +17,10 @@ import { IssueSessionHeader, type IssueViewTab } from "../issue/IssueSessionHead
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { type IssuePresence } from "../session/SessionStatusGlyph";
 import { Tooltip } from "../shared/Tooltip";
-import { dockFlexGridColumns } from "../../muse/layout";
+import { PANEL_MIN_WIDTH } from "../../muse/layout";
 import { DOCK_DETAIL_TAB } from "../../muse/panelTabs";
+import { ResizableSplit } from "../shared/ResizableSplit";
+import { useConversationColumnWidth } from "../../hooks/useConversationColumnWidth";
 import type { BotIssueBoard } from "../../hooks/useBotIssueBoard";
 import type { MuseApiClient } from "../../muse/apiClient";
 import { isSplitIssueGroup } from "../../utils/issueGroups";
@@ -55,8 +57,8 @@ export function AssistantFrame({
   setIssueTabChoice,
   assistantDockOpen,
   toggleAssistantDock,
-  chatPaneWidth,
   chatContainerRef,
+  chatColumnWidth,
   chatMinWidth,
   issueTitles,
   museApi,
@@ -103,8 +105,9 @@ export function AssistantFrame({
   setIssueTabChoice: (choice: { issueId: string; tab: IssueViewTab }) => void;
   assistantDockOpen: boolean;
   toggleAssistantDock: () => void;
-  chatPaneWidth: number | null;
-  chatContainerRef: React.Ref<HTMLDivElement>;
+  chatContainerRef: React.RefObject<HTMLDivElement>;
+  /** Measured width of the assistant container (chat + dock). */
+  chatColumnWidth: number;
   chatMinWidth: number;
   issueTitles: Record<string, string>;
   museApi: MuseApiClient;
@@ -243,25 +246,46 @@ export function AssistantFrame({
       <PanelToggleControl onToggleDock={toggleAssistantDock} />
     </div>
   );
+  const { width: conversationWidth, onWidthChange: onConversationWidthChange } =
+    useConversationColumnWidth({
+      scope: "assistant",
+      open: assistantDockOpen,
+      chatColumnWidth,
+      chatMinWidth,
+      containerRef: chatContainerRef,
+    });
   return (
     <div
-      className={`chat-container assistant-frame${chatPaneWidth != null && assistantDockOpen && !dockFullscreen ? " assistant-frame--dock-flex" : ""}`}
+      className="chat-container assistant-frame"
       ref={chatContainerRef}
       data-testid="assistant-frame"
       style={
         {
           ...(botColumnMax != null ? { "--bot-column-max": `${botColumnMax}px` } : {}),
-          ...(chatPaneWidth != null && assistantDockOpen && !dockFullscreen
-            ? {
-                gridTemplateColumns: dockFlexGridColumns(
-                  chatPaneWidth,
-                  chatMinWidth,
-                ),
-              }
-            : {}),
         } as React.CSSProperties
       }
     >
+      <ResizableSplit
+        className="assistant-frame-body"
+        style={{ height: "auto" }}
+        side="end"
+        sized={assistantDockOpen ? "content" : "side"}
+        fixed={assistantDockOpen ? "content" : "side"}
+        width={assistantDockOpen ? conversationWidth : 0}
+        minWidth={assistantDockOpen ? chatMinWidth : 0}
+        sideMinWidth={assistantDockOpen ? PANEL_MIN_WIDTH : undefined}
+        contentMinWidth={chatMinWidth}
+        onWidthChange={onConversationWidthChange}
+        visible={assistantDockOpen}
+        disabled={!assistantDockOpen || dockFullscreen}
+        contentClassName="assistant-chat-panel"
+        contentStyle={{ overflow: "hidden" }}
+        separatorClassName="desktop-chat-separator"
+        separatorTestId="desktop-panel-dock-resize"
+        separatorLabel="调整面板宽度"
+        separatorHidden={!assistantDockOpen || dockFullscreen}
+        sideContent={assistantDockOpen ? <DesktopPanelSlots {...dock} /> : null}
+      >
       <div className="bot-frame-bar">
           <BotTabs
             state={workspace}
@@ -280,7 +304,6 @@ export function AssistantFrame({
             the list tools off the edge they share with other bars. */}
         {dockToggle ? <div className="bot-frame-end">{dockToggle}</div> : null}
       </div>
-      <div className="desktop-chat-body">
         <div className="desktop-chat-main">
           {shownIssueGroup ? (
             <div className="assistant-split-passthrough">
@@ -356,8 +379,7 @@ export function AssistantFrame({
           )}
           {showCards ? botLists : null}
         </div>
-        {assistantDockOpen ? <DesktopPanelSlots {...dock} /> : null}
-      </div>
+      </ResizableSplit>
     </div>
   )
 }

@@ -1,4 +1,3 @@
-import { beginSplitDrag, widthFromRightEdge } from "../../muse/splitDrag";
 import { getHostCapabilities } from "../../muse/hostCapabilities";
 import React, { useEffect, useRef, useState } from "react";
 import type {
@@ -11,24 +10,23 @@ import {
   ensureExpandedForFile,
   emptyFileTreeState,
   emptyContentSearchState,
+  clampFileTreeWidth,
+  FILE_TREE_WIDTH_DEFAULT,
+  FILE_TREE_WIDTH_MAX,
+  FILE_TREE_WIDTH_MIN,
 } from "../../stores/panelGroupStore";
 import { FilePathBar } from "./FilePathBar";
 import { FilePreview, type FileSelectionChatTarget } from "./FilePreview";
 import { FileTree, requestDirListings } from "./FileTree";
 import { PANEL_MOTION_MS, useExitHold } from "../../hooks/useExitHold";
+import { ResizableSplit } from "../shared/ResizableSplit";
 import "../../styles/FilePane.css";
-
-const MIN_WIDTH = 320;
 
 const isMarkdownPath = (path: string) =>
   /\.(md|markdown|mdown|mkd)$/i.test(path);
 
 export interface FilePaneProps {
   fileView: FileViewState | null;
-  width: number;
-  onWidthChange: (width: number) => void;
-  onWidthPreview?: (width: number) => void;
-  maxWidth: number;
   onClose: () => void;
   workdir?: string;
   vscode: { postMessage: (msg: unknown) => void };
@@ -60,10 +58,6 @@ export interface FilePaneProps {
 
 export const FilePane: React.FC<FilePaneProps> = ({
   fileView,
-  width,
-  onWidthChange,
-  onWidthPreview,
-  maxWidth,
   workdir,
   vscode,
   fileTree = emptyFileTreeState(),
@@ -81,7 +75,6 @@ export const FilePane: React.FC<FilePaneProps> = ({
   isStreaming,
   visible,
 }) => {
-  const asideRef = useRef<HTMLElement>(null);
   const fileTreeRef = useRef(fileTree);
   fileTreeRef.current = fileTree;
   // Collapse on the empty pane is a choice. Coming back to an empty pane
@@ -131,25 +124,6 @@ export const FilePane: React.FC<FilePaneProps> = ({
     onFileTreeChange({ ...tree, collapsed: false });
   }, [fileView, onFileTreeChange]);
 
-  // Drag the left edge: the right edge is the anchor, so the width is whatever
-  // the pointer leaves. The live width only touches the DOM; the width lands in
-  // state (and the panel snapshot) once, on release.
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    const right = asideRef.current?.getBoundingClientRect().right ?? 0;
-    beginSplitDrag(e, {
-      startValue: width,
-      value: (ev) =>
-        widthFromRightEdge(right, ev, (next) =>
-          Math.min(Math.max(next, MIN_WIDTH), maxWidth),
-        ),
-      preview: (next) => {
-        if (asideRef.current) asideRef.current.style.width = `${next}px`;
-        onWidthPreview?.(next);
-      },
-      commit: onWidthChange,
-    });
-  };
-
   const isMd = !!(fileView?.content && isMarkdownPath(fileView.path));
   const isHtml =
     fileView?.host === "local" && /\.(html?|xhtml)$/i.test(fileView.path);
@@ -157,6 +131,8 @@ export const FilePane: React.FC<FilePaneProps> = ({
   // No known workdir for the open file (or none open): no tree to show.
   const showTreeToggle = Boolean(onFileTreeChange && workdir);
   const treePresence = useExitHold(showTreeToggle && !treeCollapsed);
+  const treeShown = showTreeToggle && treePresence.show;
+  const treeWidth = clampFileTreeWidth(fileTree.width || FILE_TREE_WIDTH_DEFAULT);
 
   // Find-in-file is available whenever the code/source view renders.
   const canSearch =
@@ -243,13 +219,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
   }, [isStreaming, visible]);
 
   return (
-    <aside
-      ref={asideRef}
-      className="preview-pane file-pane"
-      style={{ width }}
-      data-testid="file-pane"
-    >
-      <div className="preview-pane-drag-handle" onPointerDown={onDragStart} />
+    <aside className="preview-pane file-pane" data-testid="file-pane">
       <div className="preview-pane-inner file-pane-inner">
         <div className="preview-pane-toolbar">
           {fileView ? (
@@ -347,8 +317,51 @@ export const FilePane: React.FC<FilePaneProps> = ({
             )}
           </div>
         </div>
-        <div className="file-pane-main">
-          <div className="file-pane-left">
+        <ResizableSplit
+          className="file-pane-main"
+          style={{ height: "auto" }}
+          side="end"
+          width={treeCollapsed ? 0 : treeWidth}
+          minWidth={treeCollapsed ? 0 : FILE_TREE_WIDTH_MIN}
+          maxWidth={treeCollapsed ? undefined : FILE_TREE_WIDTH_MAX}
+          onWidthChange={(next) => {
+            if (!onFileTreeChange) return;
+            onFileTreeChange({
+              ...fileTreeRef.current,
+              width: clampFileTreeWidth(next),
+            });
+          }}
+          visible={visible !== false && treeShown && !treeCollapsed}
+          disabled={!treeShown || treeCollapsed}
+          contentClassName="file-pane-left"
+          sideStyle={{ display: "flex" }}
+          separatorClassName="file-tree-resize"
+          separatorTestId="file-tree-resize"
+          separatorLabel="调整文件树宽度"
+          separatorHidden={!treeShown || treeCollapsed}
+          sideContent={
+            treeShown ? (
+              <FileTree
+                key={workdir ?? ""}
+                workdir={workdir}
+                vscode={vscode}
+                tree={fileTree}
+                closing={treePresence.closing}
+                animateOpen={animateTreeOpen}
+                onOpenAnimationEnd={() => setAnimateTreeOpen(false)}
+                onTreeChange={onFileTreeChange!}
+                onOpenFile={(path) => onOpenFile(path)}
+                onOpenFilePinned={onOpenFilePinned}
+                onRefreshFile={refreshOpenFile}
+                sidebarMode={fileSidebarMode}
+                onSidebarModeChange={onFileSidebarModeChange}
+                contentSearch={contentSearch}
+                onContentSearchChange={onContentSearchChange}
+                onOpenMatch={(path, line) => onOpenFile(path, line)}
+              />
+            ) : null
+          }
+        >
             <div className="preview-pane-body file-pane-body">
               {!fileView && (
                 <div className="desktop-panel-placeholder">
@@ -378,28 +391,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 />
               )}
             </div>
-          </div>
-          {onFileTreeChange && workdir && treePresence.show && (
-            <FileTree
-              key={workdir ?? ""}
-              workdir={workdir}
-              vscode={vscode}
-              tree={fileTree}
-              closing={treePresence.closing}
-              animateOpen={animateTreeOpen}
-              onOpenAnimationEnd={() => setAnimateTreeOpen(false)}
-              onTreeChange={onFileTreeChange}
-              onOpenFile={(path) => onOpenFile(path)}
-              onOpenFilePinned={onOpenFilePinned}
-              onRefreshFile={refreshOpenFile}
-              sidebarMode={fileSidebarMode}
-              onSidebarModeChange={onFileSidebarModeChange}
-              contentSearch={contentSearch}
-              onContentSearchChange={onContentSearchChange}
-              onOpenMatch={(path, line) => onOpenFile(path, line)}
-            />
-          )}
-        </div>
+        </ResizableSplit>
       </div>
     </aside>
   );

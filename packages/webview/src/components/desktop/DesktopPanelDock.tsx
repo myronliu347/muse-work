@@ -17,7 +17,6 @@ import {
 } from "../../muse/dockTabOrder";
 import { dockFullscreenShortcutLabel, stepTab } from "../../muse/panelShortcuts";
 import { dockTabsToClose, type DockTabCloseMode } from "../../muse/dockTabMenu";
-import { beginSplitDrag, widthFromRightEdge } from "../../muse/splitDrag";
 import { registerSidePanel } from "../../muse/sidePanelTabs";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { PanelPicker } from "../panels/PanelPicker";
@@ -28,7 +27,6 @@ import { IssuePresenceMark, type IssuePresence } from "../session/SessionStatusG
 import { Tooltip } from "../shared/Tooltip";
 import { bodyPortal } from "../../utils/bodyPortal";
 import "../../styles/DesktopPanelDock.css";
-import { clampDockWidth } from "../../muse/layout";
 import { PANEL_MOTION_MS } from "../../hooks/useExitHold";
 import { isPanelAvailable } from "../../muse/hostCapabilities";
 
@@ -77,15 +75,6 @@ export interface DesktopPanelDockProps {
   onCloseDock?: () => void;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
-  width: number;
-  onWidthChange: (width: number) => void;
-  /**
-   * Live width while the handle drags. Layouts that size the dock from their
-   * own grid (the assistant frame) write that grid here instead of waiting for
-   * the committed width.
-   */
-  onWidthPreview?: (width: number) => void;
-  maxWidth: number;
   /** Open file tabs — top-level tabs in the dock's tab bar (VS Code style).
    * While any files are open the "文件" kind tab yields its place to them. */
   fileTabs?: FileViewState[];
@@ -131,10 +120,6 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
   onCloseDock,
   fullscreen,
   onToggleFullscreen,
-  width,
-  onWidthChange,
-  onWidthPreview,
-  maxWidth,
   fileTabs = EMPTY_FILE_TABS,
   activeFilePath = null,
   onSelectFileTab,
@@ -351,24 +336,6 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
     scrollDockTabIntoView(container, tab);
   }, [active, activeFilePath, activeToolId, stableChecked, detailActive, fileDockIds, tabOrder, stableToolTabs]);
 
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (fullscreen) return;
-    dockRef.current?.classList.remove("desktop-panel-dock--enter");
-    setEntering(false);
-    const right = dockRef.current?.getBoundingClientRect().right ?? 0;
-    const preview = (next: number) => {
-      dockRef.current?.style.setProperty("--dock-width", `${next}px`);
-      onWidthPreview?.(next);
-    };
-    beginSplitDrag(e, {
-      startValue: clampedWidth,
-      value: (ev) =>
-        widthFromRightEdge(right, ev, (next) => clampDockWidth(next, maxWidth)),
-      preview,
-      commit: onWidthChange,
-    });
-  };
-
   // Open files live in the dock's top tab bar regardless of which panel is
   // active. Their place in the bar follows the saved order, not the kind list.
   const presentKeys = defaultDockTabKeys({
@@ -507,12 +474,6 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
   );
   const canAdd = pickerItems.length > 0;
   const detailLabel = detailTitle?.trim() || "详情";
-  // Never paint wider than the live max — persisted widths from a larger
-  // window would otherwise overflow past the pane edge.
-  const clampedWidth = clampDockWidth(
-    width,
-    Number.isFinite(maxWidth) && maxWidth > 0 ? maxWidth : width,
-  );
 
   const addButton = (
     <button
@@ -557,20 +518,8 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
         }
         setEntering(false);
       }}
-      style={
-        {
-          "--dock-width": `${clampedWidth}px`,
-        } as React.CSSProperties
-      }
       data-testid="desktop-panel-dock"
     >
-      {!fullscreen && (
-        <div
-          className="preview-pane-drag-handle"
-          onPointerDown={onDragStart}
-          data-testid="desktop-panel-dock-resize"
-        />
-      )}
       <div className="desktop-panel-dock-header">
         <OverflowScroller
           className="desktop-panel-dock-tabs"

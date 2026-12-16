@@ -1,5 +1,5 @@
 import type { PanelGroupState } from "../stores/panelGroupStore";
-import type { DesktopPanelKind, FileViewState } from "../types";
+import type { FileViewState } from "../types";
 import type { BotWorkspaceState, DockChrome, PanelSelection } from "../components/desktop/botWorkspace";
 import { initialBotWorkspace } from "../components/desktop/botWorkspace";
 
@@ -7,9 +7,6 @@ export const BOT_PAGE_STATE_KEY = "muse.botPageState";
 
 const ASSISTANT_KEY = "assistant";
 const DOCKS: DockChrome[] = ["detail", "file", "terminal", "preview", "diff"];
-const WIDTH_MIN = 320;
-const WIDTH_MAX = 8000;
-
 export interface BotPageToolSnap {
   id: string;
   kind: "terminal" | "preview";
@@ -33,7 +30,6 @@ export interface BotPageFileTabSnap {
 
 export interface BotPageAssistantSnap {
   dockColumnOpen: boolean;
-  widths: Record<DesktopPanelKind, number>;
   tabOrder: string[];
   activeToolId: string | null;
   tools: BotPageToolSnap[];
@@ -94,12 +90,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function stringList(value: unknown, limit: number): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === "string" && item.length > 0).slice(0, limit);
-}
-
-function finiteWidth(value: unknown, fallback: number): number {
-  const width = typeof value === "number" ? value : Number.NaN;
-  if (!Number.isFinite(width)) return fallback;
-  return Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, width));
 }
 
 function parsePanel(value: unknown): PanelSelection {
@@ -187,7 +177,6 @@ function parseFileTabSnaps(value: unknown): BotPageFileTabSnap[] {
 
 function parseAssistant(value: unknown): BotPageAssistantSnap | null {
   if (!isRecord(value)) return null;
-  const widths = isRecord(value.widths) ? value.widths : {};
   const tools = parseTools(value.tools);
   const activeToolId =
     typeof value.activeToolId === "string" && tools.some((tool) => tool.id === value.activeToolId)
@@ -200,12 +189,6 @@ function parseAssistant(value: unknown): BotPageAssistantSnap | null {
       : (fileTabs[0]?.path ?? null);
   return {
     dockColumnOpen: value.dockColumnOpen === true,
-    widths: {
-      preview: finiteWidth(widths.preview, 420),
-      diff: finiteWidth(widths.diff, 420),
-      terminal: finiteWidth(widths.terminal, 420),
-      file: finiteWidth(widths.file, 420),
-    },
     tabOrder: stringList(value.tabOrder, 80),
     activeToolId,
     tools,
@@ -320,15 +303,8 @@ function serializeAssistant(group: PanelGroupState | undefined): BotPageAssistan
       host: tab.host || "local",
       ...(tab.pinned ? { pinned: true } : {}),
     }));
-  const widths = group.widths;
   return {
     dockColumnOpen: group.dockColumnOpen === true,
-    widths: {
-      preview: finiteWidth(widths?.preview, 420),
-      diff: finiteWidth(widths?.diff, 420),
-      terminal: finiteWidth(widths?.terminal, 420),
-      file: finiteWidth(widths?.file, 420),
-    },
     tabOrder: (group.tabOrder ?? []).slice(0, 80),
     activeToolId:
       group.activeToolId && tools.some((tool) => tool.id === group.activeToolId)
@@ -403,7 +379,6 @@ export function panelPatchesFromSnapshot(
     const assistant = snapshot.assistant;
     groups[ASSISTANT_KEY] = {
       dockColumnOpen: assistant.dockColumnOpen,
-      widths: assistant.widths,
       tabOrder: assistant.tabOrder,
       activeToolId: assistant.activeToolId,
       tools: assistant.tools.map((tool) => ({

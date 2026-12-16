@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import DOMPurify from "dompurify";
@@ -21,8 +20,8 @@ import { MarkdownView } from "../message/MarkdownView";
 import { Tooltip } from "../shared/Tooltip";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import { issueTabSessionId } from "./botWorkspace";
-import { beginSplitDrag, widthFromLeftEdge } from "../../muse/splitDrag";
 import { markIssueSeen } from "../../muse/issueSeen";
+import { ResizableSplit } from "../shared/ResizableSplit";
 
 /** Issue column. Docked to the right of the detail pane, like the other panel rails. */
 export const DOCK_DETAIL_RAIL_WIDTH = 232;
@@ -609,7 +608,6 @@ function IssueRail({
   onSelectClosed,
   onOpenPlanning,
   onEditIssue,
-  onResizeStart,
   onLoadMore,
   loadingMore = false,
   hasMore = false,
@@ -624,7 +622,6 @@ function IssueRail({
   onSelectClosed: (issueId: string) => void;
   onOpenPlanning?: (issueId: string) => void;
   onEditIssue?: (issueId: string) => void;
-  onResizeStart?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
   hasMore?: boolean;
@@ -812,16 +809,6 @@ function IssueRail({
           ) : null}
         </div>
       </div>
-      {mode === "column" ? (
-        <div
-          className="dock-detail-rail-resize"
-          data-testid="dock-detail-rail-resize"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="调整事项列表宽度"
-          onPointerDown={onResizeStart}
-        />
-      ) : null}
     </aside>
   );
 }
@@ -1212,30 +1199,6 @@ export function DockDetail({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [emptyPage, showPeek]);
 
-  const beginRailResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const startX = event.clientX;
-    const startWidth = effectiveRailWidth;
-    const paneWidth = width;
-    beginSplitDrag(event, {
-      startValue: startWidth,
-      value: (moveEvent) =>
-        widthFromLeftEdge(startX, startWidth, moveEvent, (next) =>
-          clampDockDetailRailWidth(next, paneWidth),
-        ),
-      preview: (next) => {
-        stageRef.current?.style.setProperty(
-          "--dock-detail-rail-width",
-          `${next}px`,
-        );
-      },
-      commit: (next) => {
-        const clamped = clampDockDetailRailWidth(next, paneWidth);
-        setRailWidth(clamped);
-        saveDockDetailRailWidth(clamped);
-      },
-    });
-  };
-
   const renderRail = (mode: "column" | "peek", railW: number, isOpen: boolean) => (
     <IssueRail
       issues={issues}
@@ -1251,38 +1214,83 @@ export function DockDetail({
       onSelectClosed={selectClosedIssue}
       onOpenPlanning={onOpenPlanning}
       onEditIssue={onEditIssue}
-      onResizeStart={beginRailResize}
       onLoadMore={() => void loadMoreClosedIssues()}
       loadingMore={closedMoreLoading}
       hasMore={closedHasMore}
     />
   );
 
+  const railMaxWidth =
+    width > 0
+      ? Math.min(
+          DOCK_DETAIL_RAIL_MAX_WIDTH,
+          Math.max(
+            DOCK_DETAIL_RAIL_MIN_WIDTH,
+            width - DOCK_DETAIL_RAIL_MIN_CONTENT,
+          ),
+        )
+      : DOCK_DETAIL_RAIL_MAX_WIDTH;
+
+  const renderStage = (content: ReactNode) => (
+    <div
+      className="dock-detail-stage"
+      ref={stageRef}
+      style={
+        {
+          "--dock-detail-rail-width": `${effectiveRailWidth}px`,
+        } as CSSProperties
+      }
+    >
+      <ResizableSplit
+        className="dock-detail-stage-layout"
+        side="end"
+        width={showColumn ? effectiveRailWidth : 0}
+        minWidth={showColumn ? DOCK_DETAIL_RAIL_MIN_WIDTH : 0}
+        maxWidth={showColumn ? railMaxWidth : undefined}
+        onWidthChange={(next) => {
+          const clamped = clampDockDetailRailWidth(next, width);
+          setRailWidth(clamped);
+          saveDockDetailRailWidth(clamped);
+        }}
+        onWidthPreview={(next) => {
+          stageRef.current?.style.setProperty(
+            "--dock-detail-rail-width",
+            `${clampDockDetailRailWidth(next, width)}px`,
+          );
+        }}
+        visible={visible && showColumn}
+        disabled={!showColumn}
+        contentStyle={{ display: "flex", overflow: "hidden" }}
+        sideStyle={{ display: "flex" }}
+        separatorClassName="dock-detail-rail-resize"
+        separatorTestId="dock-detail-rail-resize"
+        separatorLabel="调整事项列表宽度"
+        separatorHidden={!showColumn}
+        sideContent={
+          columnVisible
+            ? renderRail("column", effectiveRailWidth, showColumn)
+            : null
+        }
+      >
+        {content}
+      </ResizableSplit>
+      {showPeek ? (
+        <div ref={railRef}>{renderRail("peek", railWidth, true)}</div>
+      ) : null}
+    </div>
+  );
+
   if (selection.kind === "none") {
     return (
       <div className="dock-detail" data-testid="dock-detail" ref={rootRef}>
-        <div
-          className="dock-detail-stage"
-          ref={stageRef}
-          style={
-            {
-              "--dock-detail-rail-width": `${effectiveRailWidth}px`,
-            } as CSSProperties
-          }
-        >
+        {renderStage(
           <div className="dock-detail-scroll dock-detail-scroll--empty">
             <div className="dock-detail-empty" data-testid="dock-detail-empty">
               <i className="codicon codicon-note" aria-hidden />
               <p>选择一个事项查看详情</p>
             </div>
-          </div>
-          {showColumn ? renderRail("column", effectiveRailWidth, true) : null}
-          {showPeek ? (
-            <div ref={railRef}>
-              {renderRail("peek", railWidth, true)}
-            </div>
-          ) : null}
-        </div>
+          </div>,
+        )}
       </div>
     );
   }
@@ -1713,15 +1721,7 @@ export function DockDetail({
           ) : null}
         </div>
       </div>
-      <div
-        className="dock-detail-stage"
-        ref={stageRef}
-        style={
-          {
-            "--dock-detail-rail-width": `${effectiveRailWidth}px`,
-          } as CSSProperties
-        }
-      >
+      {renderStage(
         <div className="dock-detail-scroll">
           <div className="dock-detail-content">
             {primaryUpdate ? (
@@ -2061,14 +2061,8 @@ export function DockDetail({
               ) : null}
             </dl>
           </div>
-        </div>
-        {columnVisible ? renderRail("column", effectiveRailWidth, showColumn) : null}
-        {showPeek ? (
-          <div ref={railRef}>
-            {renderRail("peek", railWidth, true)}
-          </div>
-        ) : null}
-      </div>
+        </div>,
+      )}
 
       {deleteOpen ? (
         <ConfirmDialog

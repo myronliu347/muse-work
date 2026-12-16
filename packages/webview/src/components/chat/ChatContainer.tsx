@@ -9,7 +9,9 @@ import type {
   VsCodeApi,
 } from "../../types";
 import type { ChatAppCore } from "../../hooks/useChatAppCore";
-import { dockFlexGridColumns } from "../../muse/layout";
+import { PANEL_MIN_WIDTH } from "../../muse/layout";
+import { ResizableSplit } from "../shared/ResizableSplit";
+import { useConversationColumnWidth } from "../../hooks/useConversationColumnWidth";
 
 export interface ChatContainerProps extends ChatChromeProps {
   /** The chat column element; measured for dock width planning + focus routing. */
@@ -24,8 +26,8 @@ export interface ChatContainerProps extends ChatChromeProps {
   effectiveWorkdir?: string;
   dock: DesktopPanelSlotsProps;
   vscode: VsCodeApi;
-  /** Pinned chat width while the session dock is open (null → flexible). */
-  chatPaneWidth: number | null;
+  /** Measured width of the chat container (chat + dock). */
+  chatColumnWidth: number;
   chatMinWidth: number;
 }
 
@@ -45,18 +47,26 @@ export const ChatContainer: FC<ChatContainerProps> = ({
   effectiveWorkdir,
   dock,
   vscode,
-  chatPaneWidth,
+  chatColumnWidth,
   chatMinWidth,
   ...chromeProps
 }) => {
   const isDraftSession =
     !currentSession?.id || currentSession.id === "__draft__";
   const showNewSessionPage = isDraftSession && initialized;
-  const dockOpen =
+  const dockOpen = Boolean(
     view === "chat" &&
-    !isDraftSession &&
-    (dock.detailActive || (dock.checked.length > 0 && dock.active));
-  const pinDock = dockOpen && chatPaneWidth != null && !dock.fullscreen;
+      !isDraftSession &&
+      (dock.detailActive || (dock.checked.length > 0 && dock.active)),
+  );
+  const { width: conversationWidth, onWidthChange: onConversationWidthChange } =
+    useConversationColumnWidth({
+      scope: "session",
+      open: dockOpen,
+      chatColumnWidth,
+      chatMinWidth,
+      containerRef: chatContainerRef,
+    });
 
   return (
     <div
@@ -80,44 +90,48 @@ export const ChatContainer: FC<ChatContainerProps> = ({
           </button>
         </div>
       )}
-      <div
-        className={`desktop-chat-body${pinDock ? " desktop-chat-body--dock-flex" : ""}`}
-        style={
-          pinDock
-            ? {
-                display: "grid",
-                gridTemplateColumns: dockFlexGridColumns(
-                  chatPaneWidth,
-                  chatMinWidth,
-                ),
-              }
-            : undefined
-        }
+      <ResizableSplit
+        className="desktop-chat-body"
+        style={{ height: "auto" }}
+        side="end"
+        sized={dockOpen ? "content" : "side"}
+        fixed={dockOpen ? "content" : "side"}
+        width={dockOpen ? conversationWidth : 0}
+        minWidth={dockOpen ? chatMinWidth : 0}
+        sideMinWidth={dockOpen ? PANEL_MIN_WIDTH : undefined}
+        contentMinWidth={chatMinWidth}
+        onWidthChange={onConversationWidthChange}
+        visible={dockOpen}
+        disabled={!dockOpen || dock.fullscreen}
+        contentClassName="desktop-chat-main"
+        contentStyle={{ overflow: "visible" }}
+        separatorClassName="desktop-chat-separator"
+        separatorTestId="desktop-panel-dock-resize"
+        separatorLabel="调整面板宽度"
+        separatorHidden={!dockOpen || dock.fullscreen}
+        sideContent={dockOpen ? <DesktopPanelSlots {...dock} /> : null}
       >
-        <div className="desktop-chat-main">
-          {isDraftSession && !initialized ? (
-            <LoadingLogo />
-          ) : view === "newChat" || showNewSessionPage ? (
-            <ChatBody
-              {...chromeProps}
-              currentSession={currentSession}
-              initialized={initialized}
-              vscode={vscode}
-              newSessionPage
-            />
-          ) : (
-            <ChatChrome
-              {...chromeProps}
-              currentSession={currentSession}
-              postToHost={postToHost}
-              initialized={initialized}
-              effectiveWorkdir={effectiveWorkdir}
-              vscode={vscode}
-            />
-          )}
-        </div>
-        {dockOpen && <DesktopPanelSlots {...dock} />}
-      </div>
+        {isDraftSession && !initialized ? (
+          <LoadingLogo />
+        ) : view === "newChat" || showNewSessionPage ? (
+          <ChatBody
+            {...chromeProps}
+            currentSession={currentSession}
+            initialized={initialized}
+            vscode={vscode}
+            newSessionPage
+          />
+        ) : (
+          <ChatChrome
+            {...chromeProps}
+            currentSession={currentSession}
+            postToHost={postToHost}
+            initialized={initialized}
+            effectiveWorkdir={effectiveWorkdir}
+            vscode={vscode}
+          />
+        )}
+      </ResizableSplit>
     </div>
   );
 };

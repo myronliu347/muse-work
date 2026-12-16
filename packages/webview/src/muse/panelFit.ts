@@ -44,6 +44,20 @@ export function firstOpenDockWidths(
 }
 
 /**
+ * Conversation-column width for a first open. This is the old dock-width
+ * default translated to the side we now persist: the conversation keeps its
+ * pixel width when the dock is open and the dock absorbs window resizes.
+ */
+export function defaultConversationWidth(
+  containerW: number,
+  chatMin: number,
+): number | null {
+  const widths = firstOpenDockWidths(containerW, chatMin);
+  if (!widths) return null;
+  return Math.max(chatMin, Math.round(containerW - widths.preview));
+}
+
+/**
  * Plan widths so `kind` can open beside `checked` panels without squeezing
  * the conversation below `chatMin`. Shrinks existing panels toward `panelMin`
  * when the default widths would overflow; returns refuse when even all-min

@@ -1,10 +1,17 @@
-import { beginSplitDrag } from "../../muse/splitDrag";
-import React from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import {
   SessionTree,
   resolveSidebarSessions,
 } from "../session/SessionTree";
-import { DESKTOP_SIDEBAR_WIDTH, clampSidebarWidth } from "../../muse/layout";
+import {
+  DESKTOP_SIDEBAR_MAX_WIDTH,
+  DESKTOP_SIDEBAR_MIN_WIDTH,
+  DESKTOP_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+} from "../../muse/layout";
+import { beginPanelDrag, endPanelDrag } from "../../muse/panelDrag";
+import { useDesktopSidebarCollapsed } from "../../hooks/useDesktopSidebarCollapsed";
 import { NewSessionIcon } from "../shared/HeaderIcons";
 import type {
   DesktopSessionEntry,
@@ -60,40 +67,98 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
   width = DESKTOP_SESSION_LIST_WIDTH,
   onWidthChange,
 }) => {
-  const onResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!onWidthChange) return;
-    const startX = event.clientX;
-    const startWidth = width;
-    const aside = event.currentTarget.parentElement;
-    // The list overlays the conversation; the chat is inset by the same width
-    // (--desktop-sidebar-width), so the drag has to move both or the list would
-    // paint over the text until the release.
-    const layout = event.currentTarget.closest<HTMLElement>(".desktop-layout");
-    beginSplitDrag(event, {
-      startValue: startWidth,
-      value: (ev) => clampSidebarWidth(startWidth + ev.clientX - startX),
-      preview: (next) => {
-        if (aside) aside.style.width = `${next}px`;
-        layout?.style.setProperty(
-          "--desktop-sidebar-width",
-          `${DESKTOP_SIDEBAR_WIDTH + next}px`,
-        );
-        // Persist during the drag as well as on release: the assistant
-        // surface can unmount mid-gesture when switching views.
-        onWidthChange?.(next);
-      },
-      commit: onWidthChange,
-    });
+  const panelRef = usePanelRef();
+  const groupRef = useRef<HTMLDivElement | null>(null);
+  const baseId = useId();
+  const clampedWidth = clampSidebarWidth(width);
+  const { collapsed } = useDesktopSidebarCollapsed();
+  const resizable = Boolean(onWidthChange) && !collapsed;
+  const [measured, setMeasured] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = groupRef.current;
+    if (!el) return;
+    const check = () => {
+      const rect = el.getBoundingClientRect();
+      setMeasured(rect.width > 0 && rect.height > 0);
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const handle = panelRef.current;
+    if (!handle) return;
+    if (Math.abs(handle.getSize().inPixels - clampedWidth) > 0.5) {
+      handle.resize(clampedWidth);
+    }
+  }, [panelRef, clampedWidth]);
+
+  // The list overlays the conversation; the chat is inset by the same width
+  // (--desktop-sidebar-width), so a drag has to move both or the list would
+  // paint over the text until the release.
+  const setLayoutInset = (panelWidth: number) => {
+    if (collapsed) return;
+    const layout = groupRef.current?.closest<HTMLElement>(".desktop-layout");
+    layout?.style.setProperty(
+      "--desktop-sidebar-width",
+      `${DESKTOP_SIDEBAR_WIDTH + panelWidth}px`,
+    );
   };
+
+  const handleLayoutChange = () => {
+    beginPanelDrag();
+    const current = panelRef.current?.getSize().inPixels ?? 0;
+    if (current > 0) setLayoutInset(Math.round(current));
+  };
+
+  const handleLayoutChanged = (
+    _layout: unknown,
+    meta: { isUserInteraction?: boolean },
+  ) => {
+    endPanelDrag();
+    if (!meta.isUserInteraction || !onWidthChange) return;
+    const current = panelRef.current?.getSize().inPixels ?? 0;
+    if (!(current > 0)) return;
+    const next = clampSidebarWidth(Math.round(current));
+    setLayoutInset(next);
+    onWidthChange(next);
+  };
+
   return (
-    <aside
-      className="desktop-session-list"
-      data-testid="desktop-session-list"
+    <Group
+      className="desktop-session-list-shell"
+      orientation="horizontal"
+      elementRef={groupRef}
       style={{
-        width,
-        marginLeft: DESKTOP_SIDEBAR_WIDTH,
+        position: "absolute",
+        left: DESKTOP_SIDEBAR_WIDTH,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: "auto",
+        height: "100%",
+        pointerEvents: "none",
+        zIndex: 5,
       }}
+      disabled={!resizable || !measured}
+      onLayoutChange={handleLayoutChange}
+      onLayoutChanged={handleLayoutChanged}
     >
+      <Panel
+        id={`${baseId}-list`}
+        panelRef={panelRef}
+        defaultSize={clampedWidth}
+        minSize={DESKTOP_SIDEBAR_MIN_WIDTH}
+        maxSize={DESKTOP_SIDEBAR_MAX_WIDTH}
+        groupResizeBehavior="preserve-pixel-size"
+        className="desktop-session-list"
+        data-testid="desktop-session-list"
+        style={{ overflow: "hidden", pointerEvents: "auto" }}
+      >
       <button
         type="button"
         className="app-menu"
@@ -104,13 +169,6 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
         <NewSessionIcon className="app-menu-icon" />
         新对话
       </button>
-      {onWidthChange ? (
-        <div
-          className="desktop-session-list-resize"
-          data-testid="desktop-session-list-resize"
-          onPointerDown={onResizeStart}
-        />
-      ) : null}
       <SessionTree
         {...resolveSidebarSessions({
           sessionTree,
@@ -130,6 +188,21 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
         onOpenInTerminal={onOpenInTerminal}
         onRevealInFinder={onRevealInFinder}
       />
-    </aside>
+      </Panel>
+      <Separator
+        className="desktop-session-list-resize"
+        data-testid="desktop-session-list-resize"
+        aria-label="调整会话列表宽度"
+        style={{
+          pointerEvents: "auto",
+          ...(resizable ? {} : { display: "none" }),
+        }}
+      />
+      <Panel
+        id={`${baseId}-filler`}
+        className="desktop-session-list-spacer"
+        style={{ overflow: "hidden" }}
+      />
+    </Group>
   );
 };

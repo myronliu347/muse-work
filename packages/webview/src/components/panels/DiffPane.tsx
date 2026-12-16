@@ -1,4 +1,3 @@
-import { beginSplitDrag, widthFromRightEdge } from "../../muse/splitDrag";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DropdownMenu, Select } from "@radix-ui/themes";
 import { PatchDiff } from "@pierre/diffs/react";
@@ -14,7 +13,11 @@ import {
   displayHomePath,
 } from "../../utils/filePathDisplay";
 import { buildPathTree, pathSegments } from "../../utils/pathTree";
-import { clampFileTreeWidth } from "../../stores/panelGroupStore";
+import {
+  clampFileTreeWidth,
+  FILE_TREE_WIDTH_MAX,
+  FILE_TREE_WIDTH_MIN,
+} from "../../stores/panelGroupStore";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import { Tooltip } from "../shared/Tooltip";
 import { PathTree } from "./PathTree";
@@ -24,22 +27,19 @@ import { localizeDiffHost } from "../../utils/diffSeparatorLabel";
 import "../../styles/DiffViewer.css";
 import "../../styles/DiffPane.css";
 import { PANEL_MOTION_MS, useExitHold } from "../../hooks/useExitHold";
+import { ResizableSplit } from "../shared/ResizableSplit";
 
 type PendingRevert = { scope: "all" } | { scope: "file"; path: string };
 
 function DiffTreeNav({
   closing,
   animate,
-  width,
-  onDragStart,
   onAnimationDone,
   children,
 }: {
   closing: boolean;
   /** Only a click on the view toggle animates the column; data changes do not. */
   animate: boolean;
-  width: number;
-  onDragStart: (event: React.PointerEvent<HTMLDivElement>) => void;
   onAnimationDone: () => void;
   children: React.ReactNode;
 }) {
@@ -55,22 +55,12 @@ function DiffTreeNav({
     <nav
       className={`diff-pane-tree-nav${motion}`}
       data-testid="diff-tree-nav"
-      style={{ width }}
       onAnimationEnd={(event) => {
         if (event.target !== event.currentTarget) return;
         setOpening(false);
         onAnimationDone();
       }}
     >
-      <div
-        className="diff-pane-tree-drag-handle"
-        data-testid="diff-tree-resize"
-        onPointerDown={(event) => {
-          event.currentTarget.parentElement?.classList.remove("is-opening");
-          setOpening(false);
-          onDragStart(event);
-        }}
-      />
       {children}
     </nav>
   );
@@ -220,8 +210,6 @@ export function formatDiffComment(msg: DiffComment): string {
   return lines.join("\n");
 }
 
-const MIN_WIDTH = 320;
-
 function fileBaseName(path: string): string {
   const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return cut >= 0 ? path.slice(cut + 1) : path;
@@ -331,10 +319,8 @@ const EMPTY_DIFF_FILES: WorkspaceDiffFile[] = [];
 
 export interface DiffPaneProps {
   vscode: VsCodeApi;
-  width: number;
-  onWidthChange: (width: number) => void;
-  onWidthPreview?: (width: number) => void;
-  maxWidth: number;
+  /** Test/legacy fallback until the pane is measured. */
+  width?: number;
   onClose: () => void;
   /** Split-view pane this diff panel belongs to; filters host responses. */
   paneId?: string;
@@ -380,9 +366,6 @@ interface CommentTarget {
 export const DiffPane: React.FC<DiffPaneProps> = ({
   vscode,
   width,
-  onWidthChange,
-  onWidthPreview,
-  maxWidth,
   paneId,
   visible,
   isStreaming,
@@ -432,7 +415,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   // when files arrive; those must paint at the final width without replaying
   // the 280ms slide.
   const [animateTreeToggle, setAnimateTreeToggle] = useState(false);
-  const layoutWidth = measuredWidth ?? width;
+  const layoutWidth = measuredWidth ?? width ?? 0;
   const treeFits = layoutWidth >= DIFF_TREE_OPEN_MIN;
   const splitAvailable = layoutWidth >= DIFF_SPLIT_MIN;
   const splitActive = splitView && splitAvailable;
@@ -1093,40 +1076,6 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     });
   };
 
-  const onTreeNavDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    const startX = e.clientX;
-    const startWidth = treeNavWidth;
-    const nav = e.currentTarget.parentElement;
-    // Nav is on the right; dragging left increases width (same as FileTree).
-    beginSplitDrag(e, {
-      startValue: startWidth,
-      value: (ev) => clampFileTreeWidth(startWidth + (startX - ev.clientX)),
-      preview: (next) => {
-        if (nav) nav.style.width = `${next}px`;
-      },
-      commit: setTreeNavWidth,
-    });
-  };
-
-  // Drag the left edge: the right edge is the anchor, so the width is whatever
-  // the pointer leaves. The live width only touches the DOM; the width lands in
-  // state (and the panel snapshot) once, on release.
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    const right = asideRef.current?.getBoundingClientRect().right ?? 0;
-    beginSplitDrag(e, {
-      startValue: width,
-      value: (ev) =>
-        widthFromRightEdge(right, ev, (next) =>
-          Math.min(Math.max(next, MIN_WIDTH), maxWidth),
-        ),
-      preview: (next) => {
-        if (asideRef.current) asideRef.current.style.width = `${next}px`;
-        onWidthPreview?.(next);
-      },
-      commit: onWidthChange,
-    });
-  };
-
   const renderCommentBox = (file: WorkspaceDiffFile) => (
     <div className="diff-comment-box" data-testid="diff-comment-box">
       <textarea
@@ -1379,17 +1328,25 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   );
 
   const renderTreeView = (closing: boolean) => (
-    <div className="diff-pane-tree-view" data-testid="diff-tree-view">
-      <div className="diff-pane-tree-content">
-        {activeFile ? renderFileDetail(activeFile) : null}
-      </div>
-      <DiffTreeNav
-        closing={closing}
-        animate={animateTreeToggle}
-        width={treeNavWidth}
-        onDragStart={onTreeNavDragStart}
-        onAnimationDone={() => setAnimateTreeToggle(false)}
-      >
+    <ResizableSplit
+      className="diff-pane-tree-view"
+      side="end"
+      width={treeNavWidth}
+      minWidth={FILE_TREE_WIDTH_MIN}
+      maxWidth={FILE_TREE_WIDTH_MAX}
+      onWidthChange={(next) => setTreeNavWidth(clampFileTreeWidth(next))}
+      visible={visible && showTree}
+      contentClassName="diff-pane-tree-content"
+      sideStyle={{ display: "flex" }}
+      separatorClassName="diff-pane-tree-resize"
+      separatorTestId="diff-tree-resize"
+      separatorLabel="调整变更树宽度"
+      sideContent={
+        <DiffTreeNav
+          closing={closing}
+          animate={animateTreeToggle}
+          onAnimationDone={() => setAnimateTreeToggle(false)}
+        >
         <div className="diff-pane-tree-header" data-testid="diff-tree-header">
           <span>
             {searchTerm
@@ -1445,8 +1402,11 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
             }}
           />
         </div>
-      </DiffTreeNav>
-    </div>
+        </DiffTreeNav>
+      }
+    >
+      {activeFile ? renderFileDetail(activeFile) : null}
+    </ResizableSplit>
   );
 
   const toolbarActionsDisabled =
@@ -1477,10 +1437,8 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     <aside
       ref={asideRef}
       className="preview-pane diff-pane"
-      style={{ width }}
       data-testid="diff-pane"
     >
-      <div className="preview-pane-drag-handle" onPointerDown={onDragStart} />
       <div className="preview-pane-inner">
         <div className="preview-pane-toolbar">
         {issues && issues.length > 0 ? (

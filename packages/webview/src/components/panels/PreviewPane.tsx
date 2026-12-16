@@ -1,10 +1,8 @@
-import { beginSplitDrag, widthFromRightEdge } from "../../muse/splitDrag";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { VsCodeApi } from "../../types";
 import { pathToFileUrl } from "../../utils/pathToFileUrl";
 import { normalizePageTitle } from "../../muse/dockTools";
 import {
-  clampPreviewLinksWidth,
   filterPreviewLinks,
   isPreviewBookmarked,
   previewRecentGroups,
@@ -20,10 +18,13 @@ import {
   updatePreviewLinkTitle,
   writePreviewLinksOpen,
   writePreviewLinksWidth,
+  PREVIEW_LINKS_WIDTH_MAX,
+  PREVIEW_LINKS_WIDTH_MIN,
   type PreviewLibrary,
   type PreviewLink,
 } from "./previewLinks";
 import { PREVIEW_DEVICES, previewViewportScale } from "./previewViewport";
+import { ResizableSplit } from "../shared/ResizableSplit";
 
 /**
  * Desktop-only preview pane: renders a localhost dev server in a
@@ -129,8 +130,6 @@ export function normalizePreviewAddress(raw: string): string | null {
   }
 }
 
-const MIN_WIDTH = 320;
-
 /** Guest session, separate from the Muse window. Matches the main-process lock. */
 export const PREVIEW_PARTITION = "persist:muse-preview";
 
@@ -162,12 +161,6 @@ export interface PreviewPaneProps {
   url?: string | null;
   vscode: VsCodeApi;
   onClose: () => void;
-  /** Controlled width (px); the parent enforces the conversation-area minimum. */
-  width: number;
-  onWidthChange: (width: number) => void;
-  onWidthPreview?: (width: number) => void;
-  /** Upper bound so the conversation area keeps its minimum width. */
-  maxWidth: number;
   /** Receives a formatted picker comment; appended to this pane's chat input. */
   onAddComment?: (text: string) => void;
   /** Remote sessions: the original (pre-forward) URL the pane is showing; picker
@@ -193,10 +186,6 @@ export interface PreviewPaneProps {
 export const PreviewPane: React.FC<PreviewPaneProps> = ({
   url,
   vscode,
-  width,
-  onWidthChange,
-  onWidthPreview,
-  maxWidth,
   onAddComment,
   originalUrl,
   onRetry,
@@ -576,21 +565,6 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
   const bookmarks = filterPreviewLinks(library.bookmarks, linkQuery);
   const recentGroups = previewRecentGroups(filterPreviewLinks(library.recents, linkQuery));
 
-  const onLinksResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
-    const startX = event.clientX;
-    const startWidth = linksWidth;
-    const sidebar = event.currentTarget.parentElement;
-    // Sidebar sits on the right; dragging left increases its width.
-    beginSplitDrag(event, {
-      startValue: startWidth,
-      value: (ev) => clampPreviewLinksWidth(startWidth + (startX - ev.clientX)),
-      preview: (next) => {
-        if (sidebar) sidebar.style.width = `${next}px`;
-      },
-      commit: writePreviewLinksWidth,
-    });
-  };
-
   const renderPreviewLink = (link: PreviewLink, kind: "bookmark" | "recent") => (
     <div key={link.url} className="preview-pane-link">
       <button
@@ -674,35 +648,8 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
     if (hasPage) webviewRef.current?.reloadIgnoringCache();
   };
 
-  // Dragging the left edge resizes this panel: the panels to the right keep
-  // their widths, so the aside's right edge is fixed for the drag.
-  // Drag the left edge: the right edge is the anchor, so the width is whatever
-  // the pointer leaves. The live width only touches the DOM; the width lands in
-  // state (and the panel snapshot) once, on release.
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    const right = asideRef.current?.getBoundingClientRect().right ?? 0;
-    beginSplitDrag(e, {
-      startValue: width,
-      value: (ev) =>
-        widthFromRightEdge(right, ev, (next) =>
-          Math.min(Math.max(next, MIN_WIDTH), maxWidth),
-        ),
-      preview: (next) => {
-        if (asideRef.current) asideRef.current.style.width = `${next}px`;
-        onWidthPreview?.(next);
-      },
-      commit: onWidthChange,
-    });
-  };
-
   return (
-    <aside
-      ref={asideRef}
-      className="preview-pane"
-      style={{ width }}
-      data-testid={tid("preview-pane")}
-    >
-      <div className="preview-pane-drag-handle" onPointerDown={onDragStart} />
+    <aside ref={asideRef} className="preview-pane" data-testid={tid("preview-pane")}>
       <div className="preview-pane-inner">
         <div className="preview-pane-toolbar">
           <button
@@ -914,7 +861,65 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
             </button>
           </div>
         )}
-        <div className="preview-pane-body">
+        <ResizableSplit
+          className="preview-pane-body"
+          style={{ height: "auto" }}
+          side="end"
+          width={linksOpen ? linksWidth : 0}
+          minWidth={linksOpen ? PREVIEW_LINKS_WIDTH_MIN : 0}
+          maxWidth={linksOpen ? PREVIEW_LINKS_WIDTH_MAX : undefined}
+          onWidthChange={writePreviewLinksWidth}
+          visible={visible && linksOpen}
+          disabled={!linksOpen}
+          sideClassName="preview-pane-links"
+          sideTestId={tid("preview-links")}
+          sideAriaLabel="收藏和最近打开"
+          separatorClassName="preview-pane-links-resize"
+          separatorTestId={tid("preview-links-resize")}
+          separatorLabel="调整浏览记录宽度"
+          separatorHidden={!linksOpen}
+          contentStyle={{ overflow: "hidden", display: "flex" }}
+          sideContent={
+            linksOpen ? (
+              <>
+                <label className="preview-pane-links-search">
+                  <i className="codicon codicon-search" />
+                  <input
+                    type="text"
+                    value={linkQuery}
+                    placeholder="搜索"
+                    spellCheck={false}
+                    data-testid={tid("preview-links-search")}
+                    onChange={(event) => setLinkQuery(event.target.value)}
+                  />
+                </label>
+                <div className="preview-pane-links-scroll">
+                  <section className="preview-pane-links-group">
+                    <h3>收藏</h3>
+                    {bookmarks.length > 0 ? (
+                      bookmarks.map((link) => renderPreviewLink(link, "bookmark"))
+                    ) : (
+                      <p>{linkQuery.trim() ? "没有匹配的收藏" : "还没有收藏"}</p>
+                    )}
+                  </section>
+                  <section className="preview-pane-links-group">
+                    <h3>最近打开</h3>
+                    {recentGroups.length > 0 ? (
+                      recentGroups.map((group) => (
+                        <div key={group.label}>
+                          <h4>{group.label}</h4>
+                          {group.items.map((link) => renderPreviewLink(link, "recent"))}
+                        </div>
+                      ))
+                    ) : (
+                      <p>{linkQuery.trim() ? "没有匹配的链接" : "还没有最近打开的链接"}</p>
+                    )}
+                  </section>
+                </div>
+              </>
+            ) : null
+          }
+        >
           <div className="preview-pane-stage" ref={stageRef}>
           <div
             className="preview-pane-viewport"
@@ -981,55 +986,7 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
           </div>
           </div>
           </div>
-          {linksOpen && (
-            <aside
-              className="preview-pane-links"
-              style={{ width: linksWidth }}
-              data-testid={tid("preview-links")}
-              aria-label="收藏和最近打开"
-            >
-              <div
-                className="preview-pane-links-resize"
-                data-testid={tid("preview-links-resize")}
-                onPointerDown={onLinksResizeStart}
-              />
-              <label className="preview-pane-links-search">
-                <i className="codicon codicon-search" />
-                <input
-                  type="text"
-                  value={linkQuery}
-                  placeholder="搜索"
-                  spellCheck={false}
-                  data-testid={tid("preview-links-search")}
-                  onChange={(event) => setLinkQuery(event.target.value)}
-                />
-              </label>
-              <div className="preview-pane-links-scroll">
-                <section className="preview-pane-links-group">
-                  <h3>收藏</h3>
-                  {bookmarks.length > 0 ? (
-                    bookmarks.map((link) => renderPreviewLink(link, "bookmark"))
-                  ) : (
-                    <p>{linkQuery.trim() ? "没有匹配的收藏" : "还没有收藏"}</p>
-                  )}
-                </section>
-                <section className="preview-pane-links-group">
-                  <h3>最近打开</h3>
-                  {recentGroups.length > 0 ? (
-                    recentGroups.map((group) => (
-                      <div key={group.label}>
-                        <h4>{group.label}</h4>
-                        {group.items.map((link) => renderPreviewLink(link, "recent"))}
-                      </div>
-                    ))
-                  ) : (
-                    <p>{linkQuery.trim() ? "没有匹配的链接" : "还没有最近打开的链接"}</p>
-                  )}
-                </section>
-              </div>
-            </aside>
-          )}
-        </div>
+        </ResizableSplit>
       </div>
     </aside>
   );
