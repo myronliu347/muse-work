@@ -40,8 +40,6 @@ export interface ResizableSplitProps {
   sideMinWidth?: number;
   /** Called once when a user drag or keyboard resize finishes. */
   onWidthChange: (width: number) => void;
-  /** Called on every layout change while dragging (CSS-only live preview). */
-  onWidthPreview?: (width: number) => void;
   /** Re-seed when a hidden tab/slot becomes visible. */
   visible?: boolean;
 
@@ -90,7 +88,6 @@ export function ResizableSplit({
   contentMinWidth,
   sideMinWidth,
   onWidthChange,
-  onWidthPreview,
   visible,
   className,
   style,
@@ -161,9 +158,6 @@ export function ResizableSplit({
 
   const handleLayoutChange = () => {
     beginPanelDrag();
-    if (!onWidthPreview) return;
-    const current = sizedPanelRef.current?.getSize().inPixels ?? 0;
-    if (current > 0) onWidthPreview(Math.round(current));
   };
 
   const handleLayoutChanged = (

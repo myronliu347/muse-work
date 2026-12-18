@@ -859,7 +859,6 @@ export function DockDetail({
   visible = true,
 }: DockDetailProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLDivElement>(null);
   // A closed issue is previewed locally: it must not replace the current issue
@@ -1232,15 +1231,7 @@ export function DockDetail({
       : DOCK_DETAIL_RAIL_MAX_WIDTH;
 
   const renderStage = (content: ReactNode) => (
-    <div
-      className="dock-detail-stage"
-      ref={stageRef}
-      style={
-        {
-          "--dock-detail-rail-width": `${effectiveRailWidth}px`,
-        } as CSSProperties
-      }
-    >
+    <div className="dock-detail-stage">
       <ResizableSplit
         className="dock-detail-stage-layout"
         side="end"
@@ -1251,12 +1242,6 @@ export function DockDetail({
           const clamped = clampDockDetailRailWidth(next, width);
           setRailWidth(clamped);
           saveDockDetailRailWidth(clamped);
-        }}
-        onWidthPreview={(next) => {
-          stageRef.current?.style.setProperty(
-            "--dock-detail-rail-width",
-            `${clampDockDetailRailWidth(next, width)}px`,
-          );
         }}
         visible={visible && showColumn}
         disabled={!showColumn}

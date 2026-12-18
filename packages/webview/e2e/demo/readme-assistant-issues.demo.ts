@@ -269,6 +269,15 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
   await expect(rail).toHaveAttribute("data-mode", "column");
   await expect(rail).toHaveAttribute("data-open", "true");
   await expect(webviewPage.getByTestId("dock-detail-checklist")).toBeVisible();
+  // The rail is sized by its panel, so its inner column must never be wider
+  // than the panel (that clips the issue rows until the width is dragged).
+  const railBox = await rail.boundingBox();
+  const railInnerBox = await rail
+    .locator(".dock-detail-rail-inner")
+    .boundingBox();
+  expect(railInnerBox?.width ?? 0).toBeLessThanOrEqual(
+    (railBox?.width ?? 0) + 1,
+  );
 
   // Show the feed from the top (the load auto-scrolls to the tail).
   await webviewPage.evaluate(() => {
