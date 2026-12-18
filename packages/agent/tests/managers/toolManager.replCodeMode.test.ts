@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ToolManager } from "../../src/managers/toolManager.js";
 import { Container } from "../../src/utils/container.js";
-import type { ToolPlugin } from "../../src/tools/types.js";
+import type { ToolContext, ToolPlugin } from "../../src/tools/types.js";
 
 vi.mock("../../src/utils/globalLogger.js", () => ({
   logger: {
@@ -24,6 +24,7 @@ function tool(name: string): ToolPlugin {
       },
     },
     prompt: () => `${name} description`,
+    execute: async () => ({ success: true, content: `${name} ran` }),
   } as unknown as ToolPlugin;
 }
 
@@ -35,6 +36,7 @@ function harness(options: {
   const container = new Container();
   container.register("PermissionManager", {
     isToolDenied: (name: string) => options.denied?.includes(name) ?? false,
+    getCurrentEffectiveMode: (mode: string | undefined) => mode ?? "default",
   });
   const mcpPlugins = (options.mcpTools ?? []).map((name) => tool(name));
   container.register("McpManager", {
@@ -131,5 +133,52 @@ describe("ToolManager Code Mode", () => {
       "mcp__srv__search",
     ]);
     expect(manager.getReplPool()).toEqual([]);
+  });
+
+  it("rejects a flat call to a pooled tool the request never declared", async () => {
+    const manager = harness({ repl: true });
+
+    const result = await manager.execute("Bash", { command: "pwd" }, {
+      workdir: "/repo",
+      // A Code Mode request declares Repl (plus its flat tools), not Bash.
+      declaredToolNames: new Set(["Repl", "WebFetch"]),
+    } as unknown as ToolContext);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("No such tool available: Bash");
+    expect(result.error).toContain("Repl pool");
+  });
+
+  it("rejects an unregistered name even when the declared set is present", async () => {
+    const manager = harness({ repl: true });
+
+    const result = await manager.execute("NoSuchTool", {}, {
+      workdir: "/repo",
+      declaredToolNames: new Set(["Repl", "WebFetch"]),
+    } as unknown as ToolContext);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("No such tool available: NoSuchTool");
+    expect(result.error).not.toContain("Repl pool");
+  });
+
+  it("runs a declared tool and a nested call without a declared set", async () => {
+    const manager = harness({ repl: true });
+
+    const declared = await manager.execute(
+      "WebFetch",
+      { url: "https://example.com" },
+      {
+        workdir: "/repo",
+        declaredToolNames: new Set(["Repl", "WebFetch"]),
+      } as unknown as ToolContext,
+    );
+    // Repl's nested hop drops the set, so the pooled tool stays reachable.
+    const nested = await manager.execute("Bash", { command: "pwd" }, {
+      workdir: "/repo",
+    } as unknown as ToolContext);
+
+    expect(declared.success).toBe(true);
+    expect(nested.success).toBe(true);
   });
 })

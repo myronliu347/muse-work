@@ -128,4 +128,44 @@ describe("Agent + Repl (phase 1)", () => {
       await coreAgent.destroy();
     }
   });
+
+  it("rejects a flat core-tool call under Code Mode and points to Repl", async () => {
+    const calls: Array<{
+      messages: Array<{ role: string; content?: unknown }>;
+    }> = [];
+    vi.mocked(aiService.callAgent).mockImplementation(async (options) => {
+      calls.push(options as never);
+      const toolMessage = options.messages.find(
+        (message) => message.role === "tool",
+      );
+      if (!toolMessage) {
+        return {
+          content: "",
+          finish_reason: "tool_calls",
+          tool_calls: [
+            {
+              id: "flat-read-1",
+              type: "function" as const,
+              function: {
+                name: "Read",
+                arguments: JSON.stringify({ file_path: filePath }),
+              },
+            },
+          ],
+        };
+      }
+      return { content: "noted", finish_reason: "stop" };
+    });
+
+    await agent.sendMessage("read the file");
+
+    const toolMessage = calls[1].messages.find(
+      (message) => message.role === "tool",
+    );
+    expect(String(toolMessage?.content)).toContain(
+      "No such tool available: Read",
+    );
+    expect(String(toolMessage?.content)).toContain("Repl pool");
+    expect(String(toolMessage?.content)).not.toContain("hello repl");
+  });
 })

@@ -244,6 +244,10 @@ export async function runReplScript(
   if (!toolManager) {
     return { ok: false, output: "", error: "tool manager unavailable", calls: [] };
   }
+  // A nested call reaches the pool, not `tools[]`: drop the request's declared
+  // set so the tool manager's Code Mode gate does not reject it.
+  const nestedContext = { ...context };
+  delete nestedContext.declaredToolNames;
 
   const timeout = Math.min(
     REPL_MAX_TIMEOUT_MS,
@@ -368,7 +372,7 @@ export async function runReplScript(
         description: "Repl $ command",
         ...(options.timeoutMs ? { timeout: options.timeoutMs } : {}),
       },
-      context,
+      nestedContext,
     );
     const output = result.content ?? "";
     const exitCode =
@@ -421,7 +425,7 @@ export async function runReplScript(
         throw new Error("Repl script aborted");
       }
       calls.push(name);
-      const result = await toolManager.execute(name, args ?? {}, context);
+      const result = await toolManager.execute(name, args ?? {}, nestedContext);
       if (!result.success) {
         throw new Error(result.error || result.content || `Tool ${name} failed`);
       }

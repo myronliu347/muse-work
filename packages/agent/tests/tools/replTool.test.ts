@@ -61,6 +61,37 @@ describe("Repl tool (phase 1 prototype)", () => {
     });
   });
 
+  it("drops the request's declared set for nested tool calls", async () => {
+    const execute = vi.fn(
+      async (
+        _name: string,
+        _args: Record<string, unknown>,
+        _context?: ToolContext,
+      ) => ({ success: true, content: "ok" }),
+    );
+    const context = {
+      workdir: "/repo",
+      declaredToolNames: new Set(["Repl"]),
+      toolManager: {
+        list: () => [{ name: "Read" }],
+        execute,
+      },
+    } as unknown as ToolContext;
+    // The model called Repl, so that is all the request declared. A nested
+    // Read must not be rejected by the Code Mode declaration gate.
+
+    const result = await run("return await tools.Read({});", context);
+
+    expect(result.success).toBe(true);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0][2]).toMatchObject({
+      workdir: "/repo",
+    });
+    expect(
+      (execute.mock.calls[0][2] as ToolContext).declaredToolNames,
+    ).toBeUndefined();
+  });
+
   it("surfaces a denied nested call as a failed script", async () => {
     const context = makeContext({
       execute: async () => ({

@@ -296,6 +296,42 @@ class ToolManager {
   }
 
   /**
+   * The result for a call that names a tool this request never declared, or
+   * `undefined` when the call is fine (including "not a model call at all").
+   *
+   * `tools[]` is not the registry. Code Mode takes a pooled tool out of the
+   * flat declaration but leaves it registered so the Repl sandbox can reach
+   * it; without this gate a model that ignores the catalog and calls `Bash`
+   * flat would really run it, which turns the announcement into a suggestion.
+   * Repl scripts drop `declaredToolNames`, so their nested calls still pass.
+   */
+  private undeclaredToolResult(
+    name: string,
+    context: ToolContext,
+  ): ToolResult | undefined {
+    const declared = context.declaredToolNames;
+    if (!declared || declared.has(name)) return undefined;
+
+    const pooled =
+      this.isReplCoreToolsEnabled() &&
+      this.getReplPool().some((entry) => entry.name === name);
+    const expression = /^[A-Za-z_$][\w$]*$/.test(name)
+      ? name
+      : JSON.stringify(name);
+    const message = pooled
+      ? `No such tool available: ${name}. It is not declared as a flat tool — it lives in the ` +
+        `${REPL_TOOL_NAME} pool, so call it from a script instead: await tools.${expression}({...}) ` +
+        `(tools.list() / describeTool("${name}") has the details).`
+      : `No such tool available: ${name}. It is not among the tools available in this request — ` +
+        `continue with the tools you have.`;
+    logger?.debug("Tool call rejected: name not declared in this request", {
+      toolName: name,
+      pooled,
+    });
+    return { success: false, content: message, error: message };
+  }
+
+  /**
    * Execute a tool by name with the provided arguments and context
    *
    * Enhances the context with permission-related fields before execution:
@@ -313,6 +349,11 @@ class ToolManager {
     args: Record<string, unknown>,
     context: ToolContext,
   ): Promise<ToolResult> {
+    // First gate, ahead of permissions and hooks: the call must name a tool
+    // this request declared (the Repl's nested calls have no declared set).
+    const undeclared = this.undeclaredToolResult(name, context);
+    if (undeclared) return undeclared;
+
     const permissionManager =
       this.container.get<PermissionManager>("PermissionManager");
     const permissionMode = this.container.has("PermissionMode")

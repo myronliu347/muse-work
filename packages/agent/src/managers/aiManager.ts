@@ -1985,6 +1985,7 @@ ${question}`;
                   batch.calls[0],
                   abortController,
                   toolAbortController,
+                  toolNames,
                   result.finish_reason,
                 );
               } else {
@@ -1994,6 +1995,7 @@ ${question}`;
                       call,
                       abortController,
                       toolAbortController,
+                      toolNames,
                       result.finish_reason,
                     ),
                   ),
@@ -2514,6 +2516,7 @@ ${question}`;
     functionToolCall: ChatCompletionMessageFunctionToolCall,
     abortController: AbortController,
     toolAbortController: AbortController,
+    declaredToolNames: ReadonlySet<string>,
     finishReason?: string | null,
   ): Promise<void> {
     const toolId = functionToolCall.id || "";
@@ -2610,6 +2613,7 @@ ${question}`;
         originalWorkdir: this.originalWorkdir,
         messageId: this.messageManager.getMessages().slice(-1)[0]?.id,
         sessionId: this.messageManager.getSessionId(),
+        declaredToolNames,
         toolCallId: toolId,
         taskManager: this.taskManager,
         readFileState: this.readFileState,

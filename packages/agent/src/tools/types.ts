@@ -181,4 +181,11 @@ export interface ToolContext {
    * it unset is what keeps that note off when the feature is disabled.
    */
   autoMemoryDir?: string;
+  /**
+   * Names declared in the model request that produced this tool call. Undefined
+   * for calls that did not come from a model's `tool_use` — notably the nested
+   * calls a Repl script makes, which reach the pool rather than `tools[]` (the
+   * Repl runtime drops this field when it builds the script's context).
+   */
+  declaredToolNames?: ReadonlySet<string>;
 }
