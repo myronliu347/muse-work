@@ -222,6 +222,17 @@ describe("BotLists", () => {
     ).toBe(true);
     expect(readBotQueue([{ type: "chat", title: "等待中" }])[0].active).toBeUndefined();
   });
+
+  it("keeps a queue row's id when another item is inserted at the front", () => {
+    const before = readBotQueue(QUEUE);
+    const after = readBotQueue([
+      { type: "permission", title: "先处理这个" },
+      ...QUEUE,
+    ]);
+    expect(after.find((item) => item.title === "回复 Ty")?.id).toBe(
+      before.find((item) => item.title === "回复 Ty")?.id,
+    );
+  });
   afterEach(() => {
     cleanup();
   });
@@ -371,10 +382,9 @@ describe("ChatApp pending and issue lists", () => {
     await user.click(within(frame).getByTestId("assistant-lists-queue-toggle"));
     await user.click(within(panel).getByRole("button", { name: /回复 Ty/ }));
     expect(onSelectSession).not.toHaveBeenCalled();
-    expect(within(panel).getByRole("button", { name: /回复 Ty/ })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    expect(
+      within(panel).getByRole("button", { name: /回复 Ty/ }),
+    ).not.toHaveAttribute("aria-current", "true");
     expect(frame.querySelectorAll(".bot-tab")).toHaveLength(1);
 
     media.setWidth(1100);
@@ -508,45 +518,6 @@ describe("ChatApp pending and issue lists", () => {
 
     expect(within(frame).getByTestId("assistant-lists-panel")).toBeInTheDocument();
     expect(frame.querySelector(".bot-lists-tools")).toBeNull();
-  });
-
-  it("keeps the selected pending row when a different item is inserted at the front", async () => {
-    resetWebviewStores();
-    stubAssistant(QUEUE);
-    const media = installMatchMedia();
-    media.setWidth(1400);
-    const user = userEvent.setup();
-    render(
-      <MuseTheme>
-        <ChatApp vscode={createMockVscode()} host={listsHost().host} />
-      </MuseTheme>,
-    );
-
-    const frame = await screen.findByTestId("assistant-frame");
-    await user.click(
-      await within(frame).findByTestId("assistant-lists-queue-toggle"),
-    );
-    const pending = await within(frame).findByTestId("assistant-lists-panel");
-    const first = within(pending).getByRole("button", { name: /回复 Ty/ });
-    await user.click(first);
-    expect(first).toHaveAttribute("aria-current", "true");
-
-    fireEvent(
-      window,
-      new MessageEvent("message", {
-        data: {
-          command: "assistant:queue",
-          items: [{ type: "permission", title: "先处理这个" }, ...QUEUE],
-        },
-      }),
-    );
-
-    const inserted = await within(pending).findByRole("button", { name: /先处理这个/ });
-    expect(inserted).not.toHaveAttribute("aria-current", "true");
-    expect(within(pending).getByRole("button", { name: /回复 Ty/ })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
   });
 
   it("hides the composer panel while the assistant dock is fullscreen", async () => {

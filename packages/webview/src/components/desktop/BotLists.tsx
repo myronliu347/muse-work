@@ -240,11 +240,9 @@ function TodoIcon() {
 export function QueueRows({
   queue,
   selected,
-  onSelect,
 }: {
   queue: BotListQueueItem[];
   selected: PanelSelection;
-  onSelect: BotListsProps["onSelect"];
 }) {
   return (
     <ul className="bot-list-rows">
@@ -256,7 +254,6 @@ export function QueueRows({
               type="button"
               className="bot-list-row"
               aria-current={current ? "true" : undefined}
-              onClick={() => onSelect({ kind: "queue", id: item.id })}
             >
               <span className="bot-list-kind">{item.kind}</span>
               <span className="bot-list-title">{item.title}</span>
@@ -375,7 +372,7 @@ function QueueCard(props: {
         待处理
         <span>{props.queue.length}</span>
       </h2>
-      <QueueRows queue={props.queue} selected={props.selected} onSelect={props.onSelect} />
+      <QueueRows queue={props.queue} selected={props.selected} />
     </section>
   );
 }
@@ -489,7 +486,7 @@ export function BotLists({
           {openMenu === "queue" ? (
             <>
               <h2 className="bot-list-card-title">待处理</h2>
-              <QueueRows queue={queue} selected={selected} onSelect={onSelect} />
+              <QueueRows queue={queue} selected={selected} />
             </>
           ) : (
             <>

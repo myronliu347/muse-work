@@ -175,7 +175,7 @@ export function AssistantListsPanel({
           data-testid="assistant-lists-queue-body"
         >
           <div className="assistant-panels-scroll">
-            <QueueRows queue={queue} selected={selected} onSelect={onSelect} />
+            <QueueRows queue={queue} selected={selected} />
           </div>
         </div>
       ) : null}

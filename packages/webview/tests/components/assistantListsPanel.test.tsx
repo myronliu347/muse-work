@@ -102,6 +102,25 @@ describe("AssistantListsPanel", () => {
     expect(onSelect).toHaveBeenCalledWith({ kind: "issue", issueId: "a11y" });
   });
 
+  it("keeps queue rows non-selectable regardless of processing state", () => {
+    const { onSelect } = renderPanel({
+      queue: [
+        { id: "ty", kind: "聊天", title: "回复 Ty", active: true },
+        { id: "log", kind: "自动化", title: "工作日巡检" },
+      ],
+    });
+    const panel = screen.getByTestId("assistant-lists-panel");
+
+    fireEvent.click(within(panel).getByTestId("assistant-lists-queue-toggle"));
+    const active = within(panel).getByRole("button", { name: /回复 Ty/ });
+    fireEvent.click(active);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    const waiting = within(panel).getByRole("button", { name: /工作日巡检/ });
+    fireEvent.click(waiting);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("closes the progress popover when the progress clears", () => {
     const first = render(
       <AssistantListsPanel
