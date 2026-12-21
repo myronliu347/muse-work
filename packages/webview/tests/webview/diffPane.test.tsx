@@ -4,6 +4,8 @@ import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Theme } from "@radix-ui/themes";
 import React from "react";
+import fs from "node:fs";
+import path from "node:path";
 
 HTMLElement.prototype.hasPointerCapture ??= () => false;
 HTMLElement.prototype.setPointerCapture ??= () => {};
@@ -1270,6 +1272,24 @@ describe("DiffPane", () => {
       expect(screen.getByText("new1")).toBeInTheDocument();
       // Both files appear as leaf nodes in the tree.
       expect(screen.getAllByTestId("diff-tree-file-modified")).toHaveLength(2);
+    });
+
+    it("gives the left diff content its own vertical scroll container", () => {
+      renderPane({ initialMode: "unstaged", width: 680 });
+      sendDiffResult([makeFile()]);
+      const scroll = screen.getByTestId("diff-tree-file-scroll");
+      expect(scroll).toHaveClass("diff-pane-tree-file");
+      expect(scroll.querySelector(".diff-file")).toBeInTheDocument();
+      // The ResizableSplit Panel clips at overflow:hidden, so the scroll
+      // container is what keeps a long file diff reachable in tree view.
+      const css = fs.readFileSync(
+        path.join(__dirname, "../../src/styles/DiffPane.css"),
+        "utf8",
+      );
+      const rule = css.match(/\.diff-pane-tree-file\s*\{[^}]*\}/s)?.[0];
+      expect(rule).toBeTruthy();
+      expect(rule).toMatch(/overflow:\s*auto/);
+      expect(rule).toMatch(/min-height:\s*0/);
     });
 
     it("collapses and expands a directory node in the tree", () => {

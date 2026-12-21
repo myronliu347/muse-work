@@ -1405,7 +1405,9 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
         </DiffTreeNav>
       }
     >
-      {activeFile ? renderFileDetail(activeFile) : null}
+      <div className="diff-pane-tree-file" data-testid="diff-tree-file-scroll">
+        {activeFile ? renderFileDetail(activeFile) : null}
+      </div>
     </ResizableSplit>
   );
 
