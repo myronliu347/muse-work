@@ -72,6 +72,8 @@ interface UsePreviewParams {
   effectiveHost: string;
   currentForward: RemoteForwardRef | null;
   previewForwardError: string | null;
+  /** Bring the shared dock chrome to the preview tab after it opens/focuses. */
+  onPreviewOpened?: () => void;
 }
 
 export function usePreview({
@@ -81,6 +83,7 @@ export function usePreview({
   effectiveHost,
   currentForward,
   previewForwardError,
+  onPreviewOpened,
 }: UsePreviewParams): PreviewHandlers {
   // Mirrors of the forward state, refreshed on every render. Message is a
   // React.memo component whose DOM click handler captures props.onOpenPreview
@@ -107,8 +110,9 @@ export function usePreview({
       if (openWithoutPreview(url)) return;
       if (!tryOpenPanel("preview")) return;
       updatePanelGroup({ previewUrl: url });
+      onPreviewOpened?.();
     },
-    [tryOpenPanel, updatePanelGroup],
+    [tryOpenPanel, updatePanelGroup, onPreviewOpened],
   );
 
   // Remote localhost link handler: open the preview panel (creating it when
@@ -121,6 +125,7 @@ export function usePreview({
     (url: string) => {
       if (openWithoutPreview(url)) return;
       if (!tryOpenPanel("preview")) return;
+      onPreviewOpened?.();
       // Read the refs, not the state values: this callback is captured by the
       // memoized Message component at mount, so closing over state would freeze
       // the first render's values and break the same-link dedup below.
@@ -134,7 +139,7 @@ export function usePreview({
       updatePanelGroup({ forwardError: null, previewUrl: null });
       acquireForward(effectiveHostRef.current, url);
     },
-    [tryOpenPanel, acquireForward, updatePanelGroup],
+    [tryOpenPanel, acquireForward, updatePanelGroup, onPreviewOpened],
   );
 
   // Retry after a failed forward (scenario 16): re-request the same tunnel.

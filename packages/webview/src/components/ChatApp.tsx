@@ -586,6 +586,15 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   handleAddPanelRef.current = handleAddPanel;
   tryOpenPanelRef.current = tryOpenPanel;
   assistantDockToggleRef.current = assistantVisible ? toggleAssistantDock : null;
+  // Opening a preview from a file button/link updates the panel group, but on
+  // the shared dock chrome the visible tab follows the workspace dock. Bring
+  // 浏览器 forward too so the active tab actually changes.
+  const onPreviewOpened = useCallback(() => {
+    if (assistantVisibleRef.current) setAssistantDockOpen(true);
+    if (assistantVisibleRef.current || onSessionsSurface) {
+      selectDockRef.current("preview");
+    }
+  }, [onSessionsSurface, setAssistantDockOpen]);
   const preview = usePreview({
     updatePanelGroup: updatePreviewGroup,
     tryOpenPanel: tryOpenForPreview,
@@ -593,6 +602,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     effectiveHost,
     currentForward: shownForward,
     previewForwardError: shownForwardError,
+    onPreviewOpened,
   });
   const {
     handleOpenPreview,
