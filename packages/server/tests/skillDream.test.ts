@@ -280,6 +280,28 @@ describe("skillDream candidates", () => {
     expect(prompt).toContain("先从长期记忆归纳规则");
   });
 
+  it("defines the assistant as a coordinator that does not execute tasks itself", () => {
+    const prompt = buildSkillExtractorPrompt({
+      transcriptPaths: ["/tmp/transcript.jsonl"],
+      existingSkills: [],
+      existingRules: [],
+      agentsMd: "",
+      memoryIndex: "",
+      memoryDir: "/tmp/assistant-chat/memory",
+      observations: "",
+      workdir: "/tmp/assistant-chat",
+      skillRoot: "/tmp/assistant-chat/.muse-work/skills",
+      maxCandidates: 5,
+      ignored: [],
+    });
+    expect(prompt).toContain("助手不自己执行任务");
+    expect(prompt).not.toContain("助手不亲自改代码");
+    expect(prompt).toContain("围绕 Issue 事项做多轮闭环");
+    expect(prompt).not.toContain("再派人修");
+    expect(prompt).toContain("occurrenceDays（不同日期数）≥ 2");
+    expect(prompt).toContain("所有候选的 JSON 总长度 ≤18000 字符");
+  });
+
   it("forces create to update when the live skill exists, and downgrades a missing update", () => {
     const draftDir = tempDir("muse-skill-action-");
     const existing = [
