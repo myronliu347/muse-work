@@ -727,7 +727,7 @@ export class Agent {
   public async renameSession(title: string): Promise<void> {
     const applied = await setSessionCustomTitle(
       this.sessionId,
-      this.workdir,
+      this.messageManager.getTranscriptWorkdir(),
       title,
     );
     // Keep the in-memory value in step: it is what gets written back at the

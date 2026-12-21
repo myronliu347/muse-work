@@ -91,4 +91,41 @@ describe("MessageManager.setWorkdir", () => {
 
     expect(manager.getTranscriptPath()).toBe(before);
   });
+
+  it("keeps appending to the original transcript directory after a restore", async () => {
+    const manager = createManager(otherWorkdir);
+    const originalWorkdir = "/test/original-repo";
+    const sessionId = "11111111-2222-4333-8444-555555555555";
+
+    manager.initializeFromSession({
+      id: sessionId,
+      messages: [],
+      transcriptWorkdir: originalWorkdir,
+      metadata: {
+        workdir: otherWorkdir,
+        lastActiveAt: new Date().toISOString(),
+        latestTotalTokens: 0,
+      },
+    });
+
+    expect(manager.getWorkdir()).toBe(otherWorkdir);
+    expect(manager.getTranscriptWorkdir()).toBe(originalWorkdir);
+    expect(manager.getTranscriptPath()).toBe(
+      join(
+        manager.getSessionDir(),
+        pathEncoder.encodeSync(originalWorkdir),
+        `${sessionId}.jsonl`,
+      ),
+    );
+
+    manager.addUserMessage({ content: "hello" });
+    await manager.saveSession();
+
+    expect(sessionService.appendMessages).toHaveBeenCalledWith(
+      sessionId,
+      expect.any(Array),
+      originalWorkdir,
+      "main",
+    );
+  });
 });

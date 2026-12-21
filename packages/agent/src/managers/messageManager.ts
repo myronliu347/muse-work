@@ -121,6 +121,14 @@ export class MessageManager {
   private messages: Message[];
   private latestTotalTokens: number;
   private workdir: string;
+  /**
+   * Working directory that owns the transcript's project folder. Usually the
+   * same as `workdir`, but a session whose working directory later changes
+   * (e.g. it is moved onto a git worktree) keeps writing to the directory that
+   * already holds its transcript. Otherwise the history would split across two
+   * project folders, or the next append would fail to find the file.
+   */
+  private transcriptWorkdir: string;
   private encodedWorkdir: string; // Cached encoded workdir
   private callbacks: MessageManagerCallbacks;
   private transcriptPath: string; // Cached transcript path
@@ -160,7 +168,8 @@ export class MessageManager {
     this.messages = [];
     this.latestTotalTokens = 0;
     this.workdir = options.workdir;
-    this.encodedWorkdir = pathEncoder.encodeSync(this.workdir); // Cache encoded workdir
+    this.transcriptWorkdir = options.workdir;
+    this.encodedWorkdir = pathEncoder.encodeSync(this.transcriptWorkdir); // Cache encoded workdir
     this.callbacks = options.callbacks;
     this.savedMessageCount = 0; // Initialize saved message count tracker
     this.sessionType = options.sessionType || "main";
@@ -216,12 +225,21 @@ export class MessageManager {
       return;
     }
     this.workdir = workdir;
-    this.encodedWorkdir = pathEncoder.encodeSync(workdir);
+    this.transcriptWorkdir = workdir;
+    this.encodedWorkdir = pathEncoder.encodeSync(this.transcriptWorkdir);
     this.transcriptPath = this.computeTranscriptPath();
   }
 
   public getWorkdir(): string {
     return this.workdir;
+  }
+
+  /**
+   * The directory that owns this session's on-disk transcript. Used by hosts
+   * that need to append metadata/title entries to the same file.
+   */
+  public getTranscriptWorkdir(): string {
+    return this.transcriptWorkdir;
   }
 
   /**
@@ -331,7 +349,11 @@ export class MessageManager {
    */
   private async createSessionIfNeeded(): Promise<void> {
     try {
-      await createSession(this.sessionId, this.workdir, this.sessionType);
+      await createSession(
+        this.sessionId,
+        this.transcriptWorkdir,
+        this.sessionType,
+      );
     } catch (error) {
       logger?.error("Failed to create session:", error);
     }
@@ -453,7 +475,7 @@ export class MessageManager {
       const writtenBytes = await appendMessages(
         this.sessionId,
         unsavedMessages,
-        this.workdir,
+        this.transcriptWorkdir,
         this.sessionType,
       );
 
@@ -508,7 +530,7 @@ export class MessageManager {
     try {
       await reAppendSessionMetadataToFile(
         this.sessionId,
-        this.workdir,
+        this.transcriptWorkdir,
         this.customTitle,
         this.sessionType,
       );
@@ -541,6 +563,11 @@ export class MessageManager {
 
   // Initialize state from session data
   public initializeFromSession(sessionData: SessionData): void {
+    if (sessionData.transcriptWorkdir) {
+      this.transcriptWorkdir = sessionData.transcriptWorkdir;
+      this.encodedWorkdir = pathEncoder.encodeSync(this.transcriptWorkdir);
+      this.transcriptPath = this.computeTranscriptPath();
+    }
     this.setSessionId(sessionData.id);
     // The session file keeps the full transcript. Only the folded context
     // stays in memory; hosts page the file when the UI scrolls upward.
@@ -822,7 +849,7 @@ export class MessageManager {
     await appendMessages(
       this.sessionId,
       [compactMessage],
-      this.workdir,
+      this.transcriptWorkdir,
       this.sessionType,
     );
 
@@ -1143,7 +1170,7 @@ export class MessageManager {
     sessionIds: string[];
   }> {
     const { loadFullMessageThread } = await import("../services/session.js");
-    return loadFullMessageThread(this.sessionId, this.workdir);
+    return loadFullMessageThread(this.sessionId, this.transcriptWorkdir);
   }
 
   /**
@@ -1201,7 +1228,7 @@ export class MessageManager {
       await truncateSession(
         this.sessionId,
         keepMessageCount,
-        this.workdir,
+        this.transcriptWorkdir,
         this.sessionType,
       );
     } catch (error) {

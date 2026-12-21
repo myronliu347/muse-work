@@ -36,6 +36,16 @@ const execFileAsync = promisify(execFile);
 export interface SessionData {
   id: string;
   messages: Message[];
+  /**
+   * Directory whose encoded project folder holds this transcript on disk.
+   *
+   * Normally this is the working directory the session was created in. It can
+   * differ from the caller's current workdir when the transcript was found via
+   * the cross-project fallback — e.g. a session that was moved into a git
+   * worktree after it already had messages. Hosts use this to keep appending
+   * to the existing transcript instead of relocating it to the new workdir.
+   */
+  transcriptWorkdir?: string;
   metadata: {
     workdir: string;
     lastActiveAt: string;
@@ -461,7 +471,7 @@ async function resolveSessionFilePath(
   sessionId: string,
   workdir: string,
   sessionType: "main" | "subagent",
-): Promise<string | null> {
+): Promise<{ filePath: string; isFallback: boolean } | null> {
   const filePath = await generateSessionFilePath(
     sessionId,
     workdir,
@@ -469,10 +479,14 @@ async function resolveSessionFilePath(
   );
   try {
     await fs.access(filePath);
-    return filePath;
+    return { filePath, isFallback: false };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return (await findSessionFileAcrossProjects(sessionId, sessionType)) ?? null;
+    const fallback = await findSessionFileAcrossProjects(
+      sessionId,
+      sessionType,
+    );
+    return fallback ? { filePath: fallback, isFallback: true } : null;
   }
 }
 
@@ -494,7 +508,10 @@ export async function loadRecentSessionMessages(
       sessionType,
     );
     if (!resolvedPath) return null;
-    return await new JsonlHandler().readTailMessages(resolvedPath, maxMessages);
+    return await new JsonlHandler().readTailMessages(
+      resolvedPath.filePath,
+      maxMessages,
+    );
   } catch {
     return null;
   }
@@ -515,7 +532,32 @@ export async function loadSessionFromJsonl(
     if (!resolvedPath) return null;
 
     const { messages: allMessages, customTitle } =
-      await jsonlHandler.readMessagesAndCustomTitle(resolvedPath);
+      await jsonlHandler.readMessagesAndCustomTitle(resolvedPath.filePath);
+
+    // A session that already had a transcript when its workdir changed (for
+    // example when it was moved onto a git worktree) is still found above via
+    // the cross-project fallback. Anchor it to the directory that actually
+    // holds the file, so the next append does not look in the new workdir and
+    // either fail or create a second copy of the same conversation.
+    let transcriptWorkdir = workdir;
+    if (resolvedPath.isFallback) {
+      const readMetadata = (
+        jsonlHandler as {
+          readMetadata?: (filePath: string) => Promise<{
+            workdir?: string;
+          } | null>;
+        }
+      ).readMetadata;
+      if (readMetadata) {
+        const header = await readMetadata.call(
+          jsonlHandler,
+          resolvedPath.filePath,
+        );
+        if (header?.workdir) {
+          transcriptWorkdir = header.workdir;
+        }
+      }
+    }
 
     // Transcripts written by older CLI versions re-appended the preserved
     // rounds at each compaction point, so a message id can appear twice.
@@ -537,6 +579,7 @@ export async function loadSessionFromJsonl(
     const sessionData: SessionData = {
       id: sessionId,
       messages,
+      transcriptWorkdir,
       metadata: {
         workdir,
         lastActiveAt: lastMessage

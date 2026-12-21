@@ -520,6 +520,40 @@ describe("Session resume: cross-directory listing & restore", () => {
       expect(session).toBeNull();
       expect(mockJsonlHandler.read).not.toHaveBeenCalled();
     });
+
+    it("resolves the transcript workdir from the file header on fallback", async () => {
+      const fs = await import("fs");
+      const sessionId = randomUUID();
+      const originalWorkdir = "/repo/main-checkout";
+      const worktreeWorkdir = "/repo/worktrees/gentle-pike";
+      const fallbackPath = join(
+        SESSION_DIR,
+        "original-project",
+        `${sessionId}.jsonl`,
+      );
+
+      vi.mocked(fs.promises.access)
+        .mockRejectedValueOnce(enoent())
+        .mockResolvedValueOnce(undefined);
+      vi.mocked(fs.promises.readdir).mockResolvedValueOnce([
+        "original-project",
+      ] as unknown as Awaited<ReturnType<typeof fs.promises.readdir>>);
+      mockJsonlHandler.read.mockResolvedValue([
+        makeMessage(new Date().toISOString()),
+      ]);
+      mockJsonlHandler.readMetadata.mockResolvedValue({
+        workdir: originalWorkdir,
+      });
+
+      const session = await loadSessionFromJsonl(
+        sessionId,
+        worktreeWorkdir,
+      );
+
+      expect(session?.transcriptWorkdir).toBe(originalWorkdir);
+      expect(session?.metadata.workdir).toBe(worktreeWorkdir);
+      expect(mockJsonlHandler.read).toHaveBeenCalledWith(fallbackPath);
+    });
   });
 
   describe("latest token metadata after usage-less trailing messages", () => {
