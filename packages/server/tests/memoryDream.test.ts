@@ -12,7 +12,10 @@ import {
   evaluateDreamGate,
   listChangedMemoryFiles,
 } from "../src/services/memoryDreamGate.js";
-import { lintMemoryDir } from "../src/services/memoryDreamLint.js";
+import {
+  hasCriticalMemoryLint,
+  lintMemoryDir,
+} from "../src/services/memoryDreamLint.js";
 import { rebuildFlatIndex } from "../src/services/memoryDreamIndex.js";
 import {
   applyDream,
@@ -20,13 +23,18 @@ import {
   rollbackMemoryDir,
 } from "../src/services/memoryDreamApplier.js";
 import { planDreams } from "../src/services/memoryDreamSchedule.js";
-import { createMemoryDreamEngine, type DreamEngine } from "../src/services/memoryDreamEngine.js";
+import {
+  applyMemoryDeletions,
+  createMemoryDreamEngine,
+  type DreamEngine,
+} from "../src/services/memoryDreamEngine.js";
 import { dreamDraftDir } from "../src/services/memoryDreams.js";
 import { skillRootForWorkdir } from "../src/services/skillDream.js";
 import { ruleRootForWorkdir } from "../src/services/ruleDream.js";
 import {
   buildAnalyzerSystemPrompt,
   buildOrganizerSystemPrompt,
+  buildRepairSystemPrompt,
 } from "../src/prompts/memoryDream.js";
 import { createMemoryDreamScheduler } from "../src/services/memoryDreamScheduler.js";
 import {
@@ -92,6 +100,35 @@ describe("memoryDream prompts", () => {
     expect(organizer).toContain("缺 type 的不要默认补 feedback");
     expect(organizer).toContain("feedback_/project_/reference_/user_");
     expect(organizer).toContain("类型判断属于整理，不属于新增事实");
+  });
+
+  it("asks the organizer to use deletion manifests and type archive pages", () => {
+    const organizer = buildOrganizerSystemPrompt({
+      memoryDir: "/tmp/memory",
+      deletionsPath: "/tmp/draft/memory-deletions.json",
+    });
+    expect(organizer).toContain("/tmp/draft/memory-deletions.json");
+    expect(organizer).toContain("JSON 字符串数组");
+    expect(organizer).toContain("archive_<type>_<n>.md");
+    expect(organizer).not.toContain("合并后废弃的文件直接删");
+
+    const repair = buildRepairSystemPrompt({
+      memoryDir: "/tmp/memory",
+      deletionsPath: "/tmp/draft/memory-deletions.json",
+      orphans: 1,
+      overCap: 0,
+      indexChars: 10,
+      indexLines: 2,
+      files: 2,
+      packedLines: ["MEMORY.md:2"],
+      archiveOverCap: ["archive_feedback_1.md"],
+      sampleOrphans: ["a.md"],
+      badFrontmatter: [],
+      badType: [],
+    });
+    expect(repair).toContain("不要为了让索引装得下而减少文件数");
+    expect(repair).toContain("archive_<type>_<n>.md");
+    expect(repair).not.toContain("需要把文件数减少");
   });
 });
 
@@ -446,6 +483,60 @@ describe("memoryDreamLint", () => {
     writeMemory(dir, "a.md", "a");
     expect(lintMemoryDir(dir).ok).toBe(false);
     expect(lintMemoryDir(dir).indexMissing).toBe(true);
+  });
+
+  it("flags packed index lines and oversized archive pages", () => {
+    const dir = makeMemoryDir([{ name: "a.md" }, { name: "b.md" }]);
+    fs.writeFileSync(
+      path.join(dir, "MEMORY.md"),
+      "# Memory\n\n## Feedback\n- [a](a.md) — a；[b](b.md) — b\n- [归档](archive_feedback_1.md) — 旧记录\n",
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "archive_feedback_1.md"),
+      `---\nname: 归档\ndescription: 旧记录\ntype: reference\narchive: true\n---\n\n${"x".repeat(20_001)}\n`,
+      "utf-8",
+    );
+    const lint = lintMemoryDir(dir);
+    expect(lint.packedLines).toContain("MEMORY.md:4");
+    expect(lint.archiveOverCap).toContain("archive_feedback_1.md");
+    expect(hasCriticalMemoryLint(lint)).toBe(true);
+    expect(lint.ok).toBe(false);
+  });
+});
+
+describe("memoryDream deletions", () => {
+  it("deletes only manifest paths that stay inside the draft memory directory", () => {
+    const home = tempHome();
+    const draftDir = path.join(home, "draft");
+    const memoryDir = path.join(draftDir, "memory");
+    fs.mkdirSync(memoryDir, { recursive: true });
+    fs.writeFileSync(path.join(memoryDir, "MEMORY.md"), "# Memory\n", "utf-8");
+    fs.writeFileSync(path.join(memoryDir, "delete-me.md"), "x", "utf-8");
+    fs.writeFileSync(path.join(memoryDir, "archive_feedback_1.md"), "---\nname: a\ndescription: a\ntype: reference\n---\n", "utf-8");
+    fs.writeFileSync(path.join(draftDir, "outside.md"), "keep", "utf-8");
+    fs.writeFileSync(
+      path.join(draftDir, "memory-deletions.json"),
+      JSON.stringify([
+        "delete-me.md",
+        "MEMORY.md",
+        "../outside.md",
+        "/tmp/outside.md",
+        "index_x.md",
+        "archive_feedback_1.md",
+      ]),
+      "utf-8",
+    );
+
+    const outcome = applyMemoryDeletions(draftDir, memoryDir);
+    expect(outcome.deleted.sort()).toEqual(
+      ["archive_feedback_1.md", "delete-me.md"].sort(),
+    );
+    expect(fs.existsSync(path.join(memoryDir, "delete-me.md"))).toBe(false);
+    expect(fs.existsSync(path.join(memoryDir, "archive_feedback_1.md"))).toBe(false);
+    expect(fs.existsSync(path.join(memoryDir, "MEMORY.md"))).toBe(true);
+    expect(fs.existsSync(path.join(draftDir, "outside.md"))).toBe(true);
+    expect(fs.existsSync(path.join(draftDir, "memory-deletions.json"))).toBe(false);
   });
 });
 
@@ -1441,7 +1532,81 @@ describe("memoryDreamIndex", () => {
     expect(lint.indexChars).toBeLessThanOrEqual(22_000);
     expect(lint.ok).toBe(true);
     const index = fs.readFileSync(path.join(dir, "MEMORY.md"), "utf-8");
-    if (rebuilt.archived > 0) expect(index).toContain("archive.md");
+    if (rebuilt.archived > 0) expect(index).toContain("archive_feedback_1.md");
+  });
+
+  it("splits packed lines into one entry per file", () => {
+    const dir = makeMemoryDir([
+      { name: "a.md", description: "about a" },
+      { name: "b.md", description: "about b" },
+      { name: "c.md", description: "about c" },
+    ]);
+    fs.writeFileSync(
+      path.join(dir, "MEMORY.md"),
+      "# Memory\n\n## Feedback\n- [A](a.md)；[B](b.md)；[C](c.md)\n",
+      "utf-8",
+    );
+    const rebuilt = rebuildFlatIndex(dir);
+    const index = fs.readFileSync(path.join(dir, "MEMORY.md"), "utf-8");
+    expect(rebuilt.direct).toBe(3);
+    expect(index).toContain("- [A](a.md)");
+    expect(index).toContain("- [B](b.md)");
+    expect(index).toContain("- [C](c.md)");
+    expect(lintMemoryDir(dir).packedLines).toEqual([]);
+  });
+
+  it("paginates archive entries by type into bounded pages", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-index-pages-"));
+    for (let i = 0; i < 600; i += 1) {
+      writeMemory(dir, `feedback_${String(i).padStart(3, "0")}.md`, `rule ${i}`);
+    }
+    fs.writeFileSync(path.join(dir, "MEMORY.md"), "# Memory\n");
+    const rebuilt = rebuildFlatIndex(dir);
+    const lint = lintMemoryDir(dir);
+    expect(rebuilt.direct + rebuilt.archived).toBe(600);
+    expect(rebuilt.archived).toBeGreaterThan(0);
+    expect(lint.orphans).toBe(0);
+    expect(lint.packedLines).toEqual([]);
+    expect(lint.archiveOverCap).toEqual([]);
+    const archivePages = fs
+      .readdirSync(dir)
+      .filter((file) => /^archive_feedback_\d+\.md$/.test(file));
+    expect(archivePages.length).toBeGreaterThan(1);
+    expect(fs.existsSync(path.join(dir, "archive.md"))).toBe(false);
+    const index = fs.readFileSync(path.join(dir, "MEMORY.md"), "utf-8");
+    for (const page of archivePages) {
+      expect(index).toContain(page);
+      const content = fs.readFileSync(path.join(dir, page), "utf-8").trim();
+      expect(content.length).toBeLessThanOrEqual(20_000);
+      expect(content.split("\n").length).toBeLessThanOrEqual(195);
+    }
+    expect(lint.ok).toBe(true);
+  });
+
+  it("migrates a legacy single archive page into the current layout", () => {
+    const dir = makeMemoryDir([
+      { name: "a.md" },
+      { name: "b.md" },
+      { name: "c.md" },
+    ]);
+    fs.writeFileSync(
+      path.join(dir, "MEMORY.md"),
+      "# Memory\n\n## Feedback\n- [a](a.md) — about a.md\n",
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "archive.md"),
+      "---\nname: 归档\ndescription: 旧记录\ntype: reference\narchive: true\n---\n\n- [b](b.md) — about b.md\n- [c](c.md) — about c.md\n",
+      "utf-8",
+    );
+
+    const rebuilt = rebuildFlatIndex(dir);
+    const index = fs.readFileSync(path.join(dir, "MEMORY.md"), "utf-8");
+    expect(rebuilt.direct + rebuilt.archived).toBe(3);
+    expect(fs.existsSync(path.join(dir, "archive.md"))).toBe(false);
+    expect(index).toContain("b.md");
+    expect(index).toContain("c.md");
+    expect(lintMemoryDir(dir).orphans).toBe(0);
   });
 });
 
@@ -1555,6 +1720,41 @@ describe("memoryDreamEngine index ownership", () => {
     expect(result.lint?.orphans).toBe(0);
   });
 
+  it("deletes files the organizer lists in the deletion manifest", async () => {
+    const ctx = setup(
+      (mem) => {
+        writeMemory(mem, "old.md", "old");
+        fs.appendFileSync(
+          path.join(mem, "MEMORY.md"),
+          "- [old](old.md) — old\n",
+          "utf-8",
+        );
+      },
+      {
+        onOrganizer: (dir) => {
+          const manifest = path.join(
+            path.dirname(dir),
+            "memory-deletions.json",
+          );
+          fs.writeFileSync(manifest, JSON.stringify(["old.md"]), "utf-8");
+          const indexPath = path.join(dir, "MEMORY.md");
+          const lines = fs
+            .readFileSync(indexPath, "utf-8")
+            .split("\n")
+            .filter((line) => !line.includes("old.md"));
+          fs.writeFileSync(indexPath, lines.join("\n"), "utf-8");
+        },
+      },
+    );
+    const result = await ctx.run();
+    expect(result.ok).toBe(true);
+    expect(result.fallbackIndex).toBe(false);
+    expect(fs.existsSync(path.join(ctx.draftMemory, "old.md"))).toBe(false);
+    expect(result.summaries.some((summary) => summary.includes("删除清单"))).toBe(
+      true,
+    );
+  });
+
   it("rebuilds mechanically when the AI leaves orphans, and says so", async () => {
     const ctx = setup((mem) => {
       writeMemory(mem, "o1.md", "orphan one");
@@ -1589,12 +1789,13 @@ describe("memoryDreamEngine index ownership", () => {
     expect(result.fallbackArchived).toBeGreaterThan(0);
     expect(result.lint?.orphans).toBe(0);
     expect(result.lint?.indexChars ?? Infinity).toBeLessThanOrEqual(22_000);
-    expect(fs.existsSync(path.join(ctx.draftMemory, "archive.md"))).toBe(true);
+    expect(fs.existsSync(path.join(ctx.draftMemory, "archive_reference_1.md"))).toBe(true);
+    expect(fs.existsSync(path.join(ctx.draftMemory, "archive.md"))).toBe(false);
     const index = fs.readFileSync(
       path.join(ctx.draftMemory, "MEMORY.md"),
       "utf-8",
     );
-    expect(index).toContain("archive.md");
+    expect(index).toContain("archive_reference_1.md");
   });
 
   it("still runs a repair pass when frontmatter is invalid", async () => {

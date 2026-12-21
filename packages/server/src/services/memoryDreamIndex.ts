@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  MEMORY_ARCHIVE_PAGE_MAX_CHARS,
+  MEMORY_ARCHIVE_PAGE_MAX_LINES,
   MEMORY_INDEX_NAME,
   MEMORY_TYPES,
   readMemoryFrontmatter,
@@ -13,15 +15,18 @@ import {
  *
  * - importance = type (user > feedback > project > reference), then recency;
  * - MEMORY.md keeps as many of the most important units as fit its budget;
- * - everything else goes to archive.md, one pointer line in the entrypoint.
+ * - everything else goes to type-specific archive pages (`archive_<type>_<n>.md`),
+ *   each bounded like the entrypoint, with one pointer line per page in MEMORY.md.
  *
  * A unit is an existing index line kept verbatim (full title + description,
- * including a packed line written by an earlier pass) or a generated line for a
- * file that had no pointer. Because the split is recomputed from file type and
- * mtime on every rebuild, a file that becomes important again moves back out of
- * the archive; this is not a one-way door.
+ * including a packed line written by an earlier pass, which this rebuild splits
+ * into one entry per file) or a generated line for a file that had no pointer.
+ * Because the split is recomputed from file type and mtime on every rebuild, a
+ * file that becomes important again moves back out of the archive; this is not
+ * a one-way door.
  */
 
+/** Legacy single archive page; still read during migration, never written now. */
 export const ARCHIVE_FILE = "archive.md";
 export const INDEX_BUDGET_CHARS = 20_000;
 const MAX_INDEX_LINES = 195;
@@ -50,6 +55,7 @@ const LABEL_ALIASES: Record<string, string[]> = {
 export interface RebuildIndexResult {
   direct: number;
   archived: number;
+  archivePages: number;
   indexChars: number;
   indexLines: number;
 }
@@ -74,10 +80,13 @@ interface Unit {
 function isDerived(file: string): boolean {
   return (
     file === MEMORY_INDEX_NAME ||
-    file === ARCHIVE_FILE ||
-    file.startsWith("archive_") ||
+    isArchiveFile(file) ||
     file.startsWith("index_")
   );
+}
+
+export function isArchiveFile(file: string): boolean {
+  return file === ARCHIVE_FILE || file.startsWith("archive_");
 }
 
 function readEntries(dir: string): MemoryEntry[] {
@@ -119,8 +128,8 @@ function readIfExists(filePath: string): string {
   }
 }
 
-function generatedLine(entry: MemoryEntry): string {
-  const prefix = `- [${entry.name}](${entry.file})`;
+function generatedLine(entry: MemoryEntry, title = entry.name): string {
+  const prefix = `- [${title}](${entry.file})`;
   const withDescription = entry.description
     ? `${prefix} — ${entry.description}`
     : prefix;
@@ -159,17 +168,127 @@ function sortUnits(units: Unit[]): Unit[] {
   });
 }
 
-function readArchiveUnits(
-  raw: string,
-  byFile: Map<string, MemoryEntry>,
-): Unit[] {
+/**
+ * Collect topic entries from an index/archive page.
+ *
+ * A packed line from an older pass is split into one entry per linked file
+ * using the file's frontmatter description when the line fits the per-entry
+ * budget. A line that links both a topic file and a derived archive page is
+ * rebuilt, so stale archive pointers cannot leak through.
+ */
+function unitsFromLines(input: {
+  lines: string[];
+  byFile: Map<string, MemoryEntry>;
+  seen: Set<string>;
+}): Unit[] {
   const units: Unit[] = [];
-  for (const line of raw.split("\n")) {
+  for (const line of input.lines) {
     if (!line.startsWith("- ")) continue;
-    const unit = makeUnit(line, linksIn(line), byFile);
-    if (unit) units.push(unit);
+    const links = [
+      ...line.matchAll(/\[([^\]]+)\]\(([^)]+\.md)\)/g),
+    ].map((match) => ({ title: match[1], file: match[2] }));
+    const topicLinks = links.filter((link) => input.byFile.has(link.file));
+    if (topicLinks.length === 0) continue;
+    if (topicLinks.length === 1 && links.length === 1) {
+      const file = topicLinks[0].file;
+      if (input.seen.has(file)) continue;
+      input.seen.add(file);
+      const unit = makeUnit(line, [file], input.byFile);
+      if (unit) units.push(unit);
+      continue;
+    }
+    for (const link of topicLinks) {
+      if (input.seen.has(link.file)) continue;
+      input.seen.add(link.file);
+      const entry = input.byFile.get(link.file);
+      if (!entry) continue;
+      const unit = makeUnit(
+        generatedLine(entry, link.title),
+        [link.file],
+        input.byFile,
+      );
+      if (unit) units.push(unit);
+    }
   }
   return units;
+}
+
+interface ArchivePage {
+  file: string;
+  type: string;
+  label: string;
+  units: Unit[];
+  content: string;
+}
+
+function archivePageContent(
+  label: string,
+  units: Unit[],
+  page: number,
+): string {
+  const count = units.reduce((sum, unit) => sum + unit.files.length, 0);
+  return `${[
+    "---",
+    `name: ${label} 归档 ${page}`,
+    `description: ${count} 个低优先级${label}记忆文件的清单（第 ${page} 页）；需要翻旧记录时先读这里，再打开具体文件。`,
+    "type: reference",
+    "archive: true",
+    "---",
+    "",
+    `# 归档（${label}）`,
+    "",
+    ...units.map((unit) => unit.text),
+  ]
+    .join("\n")
+    .trim()}\n`;
+}
+
+function archivePageOverBudget(content: string): boolean {
+  const trimmed = content.trim();
+  return (
+    trimmed.length > MEMORY_ARCHIVE_PAGE_MAX_CHARS ||
+    trimmed.split("\n").length > MEMORY_ARCHIVE_PAGE_MAX_LINES
+  );
+}
+
+function buildArchivePages(
+  archived: Unit[],
+  labels: Record<string, string>,
+): ArchivePage[] {
+  const pages: ArchivePage[] = [];
+  const ordered = sortUnits([...archived]);
+  for (const type of TYPE_ORDER) {
+    const units = ordered.filter((unit) => unit.type === type);
+    if (units.length === 0) continue;
+    const label = labels[type] ?? DEFAULT_LABEL[type];
+    const chunks: Array<{ page: number; units: Unit[] }> = [];
+    let current: Unit[] = [];
+    let pageNumber = 1;
+    for (const unit of units) {
+      const candidate = [...current, unit];
+      if (
+        current.length > 0 &&
+        archivePageOverBudget(archivePageContent(label, candidate, pageNumber))
+      ) {
+        chunks.push({ page: pageNumber, units: current });
+        pageNumber += 1;
+        current = [unit];
+      } else {
+        current = candidate;
+      }
+    }
+    if (current.length > 0) chunks.push({ page: pageNumber, units: current });
+    chunks.forEach((chunk) => {
+      pages.push({
+        file: `archive_${type}_${chunk.page}.md`,
+        type,
+        label,
+        units: chunk.units,
+        content: archivePageContent(label, chunk.units, chunk.page),
+      });
+    });
+  }
+  return pages;
 }
 
 export function rebuildFlatIndex(dir: string): RebuildIndexResult {
@@ -180,7 +299,11 @@ export function rebuildFlatIndex(dir: string): RebuildIndexResult {
   const entries = readEntries(dir);
   const byFile = new Map(entries.map((entry) => [entry.file, entry]));
   const existingIndex = readIfExists(path.join(dir, MEMORY_INDEX_NAME));
-  const existingArchive = readIfExists(path.join(dir, ARCHIVE_FILE));
+  const existingArchives = fs
+    .readdirSync(dir)
+    .filter(isArchiveFile)
+    .map((file) => readIfExists(path.join(dir, file)))
+    .filter(Boolean);
 
   // Keep the original preamble and the section labels it used.
   const originalLines = existingIndex.trim()
@@ -203,25 +326,15 @@ export function rebuildFlatIndex(dir: string): RebuildIndexResult {
   }
 
   const seen = new Set<string>();
-  const units: Unit[] = [];
-
-  for (const line of originalLines) {
-    if (!line.startsWith("- ")) continue;
-    if (/\]\(archive(?:_\d+)?\.md\)/.test(line)) continue;
-    // A line that points at a file the organizer deleted must not survive:
-    // preserving it would leave a dangling link the index can never satisfy.
-    if (linksIn(line).some((file) => !byFile.has(file))) continue;
-    const files = linksIn(line).filter((file) => !seen.has(file));
-    if (files.length === 0) continue;
-    files.forEach((file) => seen.add(file));
-    const unit = makeUnit(line, files, byFile);
-    if (unit) units.push(unit);
-  }
-  for (const unit of readArchiveUnits(existingArchive, byFile)) {
-    if (linksIn(unit.text).some((file) => !byFile.has(file))) continue;
-    if (unit.files.some((file) => seen.has(file))) continue;
-    unit.files.forEach((file) => seen.add(file));
-    units.push(unit);
+  const units: Unit[] = unitsFromLines({
+    lines: originalLines,
+    byFile,
+    seen,
+  });
+  for (const raw of existingArchives) {
+    units.push(
+      ...unitsFromLines({ lines: raw.split("\n"), byFile, seen }),
+    );
   }
   for (const entry of entries) {
     if (seen.has(entry.file)) continue;
@@ -249,30 +362,37 @@ export function rebuildFlatIndex(dir: string): RebuildIndexResult {
     }
   }
 
-  const archiveLinkCount = archived.reduce(
-    (sum, unit) => sum + unit.files.length,
-    0,
-  );
-
-  const render = (): { content: string; lines: number; chars: number } => {
+  const render = (): {
+    content: string;
+    lines: number;
+    chars: number;
+    pages: ArchivePage[];
+  } => {
+    const pages = buildArchivePages(archived, labels);
     const lines = [...preamble];
     for (const type of TYPE_ORDER) {
       const section = direct.filter((unit) => unit.type === type);
       if (section.length === 0) continue;
       lines.push("", `## ${labels[type] ?? DEFAULT_LABEL[type]}`, ...section.map((unit) => unit.text));
     }
-    if (archiveLinkCount > 0) {
-      lines.push(
-        "",
-        "## 归档",
-        `- [归档：${archiveLinkCount} 个低优先级文件](${ARCHIVE_FILE}) — 旧项目/参考记录，需要时再打开`,
-      );
+    if (pages.length > 0) {
+      lines.push("", "## 归档");
+      for (const page of pages) {
+        const count = page.units.reduce(
+          (sum, unit) => sum + unit.files.length,
+          0,
+        );
+        lines.push(
+          `- [归档：${page.label}（${count} 个文件）](${page.file}) — 低优先级${page.label}记忆，需要时再打开`,
+        );
+      }
     }
     const content = `${lines.join("\n").trim()}\n`;
     return {
       content,
       lines: content.trim().split("\n").length,
       chars: content.trim().length,
+      pages,
     };
   };
 
@@ -288,31 +408,24 @@ export function rebuildFlatIndex(dir: string): RebuildIndexResult {
   }
 
   rendered = render();
-  if (archiveLinkCount > 0) {
-    const archiveContent = `${[
-      "---",
-      "name: 归档索引",
-      `description: ${archiveLinkCount} 个低优先级记忆文件的清单；需要翻旧记录时先读这里，再打开具体文件。`,
-      "type: reference",
-      "archive: true",
-      "---",
-      "",
-      "# 归档（低优先级）",
-      "",
-      ...sortUnits(archived).map((unit) => unit.text),
-    ]
-      .join("\n")
-      .trim()}\n`;
-    fs.writeFileSync(path.join(dir, ARCHIVE_FILE), archiveContent, "utf-8");
-  } else {
-    fs.rmSync(path.join(dir, ARCHIVE_FILE), { force: true });
+  for (const file of fs.readdirSync(dir)) {
+    if (isArchiveFile(file)) fs.rmSync(path.join(dir, file), { force: true });
+  }
+  for (const page of rendered.pages) {
+    fs.writeFileSync(path.join(dir, page.file), page.content, "utf-8");
   }
 
   fs.writeFileSync(path.join(dir, MEMORY_INDEX_NAME), rendered.content, "utf-8");
 
+  const archivedCount = rendered.pages.reduce(
+    (sum, page) =>
+      sum + page.units.reduce((inner, unit) => inner + unit.files.length, 0),
+    0,
+  );
   return {
     direct: direct.reduce((sum, unit) => sum + unit.files.length, 0),
-    archived: archiveLinkCount,
+    archived: archivedCount,
+    archivePages: rendered.pages.length,
     indexChars: rendered.chars,
     indexLines: rendered.lines,
   };
@@ -327,7 +440,7 @@ export function memoryTypeLabel(type: string): string {
 /**
  * Completeness fallback: add pointers for files that have none, and drop
  * pointers whose file is gone. It never decides what to archive — which
- * memories stay in MEMORY.md and which move to archive.md is the model's call.
+ * memories stay in MEMORY.md and which move to the archive pages is the model's call.
  * If the added pointers no longer fit the entrypoint caps, the remaining files
  * stay unindexed and the run fails so a person can look.
  */
@@ -372,7 +485,11 @@ export function appendMissingPointers(dir: string): {
   );
   const droppedDead = lines.length - live.length;
 
-  const archiveRaw = readIfExists(path.join(dir, ARCHIVE_FILE));
+  const archiveRaw = fs
+    .readdirSync(dir)
+    .filter(isArchiveFile)
+    .map((file) => readIfExists(path.join(dir, file)))
+    .join("\n");
   const indexed = new Set(
     [...live, ...archiveRaw.split("\n")].flatMap((line) => linksIn(line)),
   );

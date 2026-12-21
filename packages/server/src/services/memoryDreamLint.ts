@@ -15,6 +15,8 @@ export const MEMORY_INDEX_NAME = "MEMORY.md";
 export const MEMORY_FILE_MAX_BYTES = 4096;
 export const MEMORY_INDEX_MAX_CHARS = 22_000;
 export const MEMORY_INDEX_MAX_LINES = 200;
+export const MEMORY_ARCHIVE_PAGE_MAX_CHARS = 20_000;
+export const MEMORY_ARCHIVE_PAGE_MAX_LINES = 195;
 export const MEMORY_TYPES = ["user", "feedback", "project", "reference"];
 
 export interface MemoryDirStats {
@@ -38,6 +40,10 @@ export interface MemoryLintResult extends MemoryDirStats {
   badFrontmatter: string[];
   /** Same description used by more than one file. */
   duplicateDescriptions: string[][];
+  /** Archive pages that exceed the archive-page read budget. */
+  archiveOverCap: string[];
+  /** Index/archive lines whose single bullet links more than one topic file. */
+  packedLines: string[];
   indexMissing: boolean;
   indexOverChars: boolean;
   indexOverLines: boolean;
@@ -96,6 +102,8 @@ export function lintMemoryDir(dir: string): MemoryLintResult {
     (file) => file === "archive.md" || file.startsWith("archive_"),
   );
   const archiveLinks = new Set<string>();
+  const isArchiveFile = (file: string) =>
+    file === "archive.md" || file.startsWith("archive_");
   for (const archive of archiveFiles) {
     try {
       const raw = fs.readFileSync(path.join(dir, archive), "utf-8");
@@ -111,6 +119,34 @@ export function lintMemoryDir(dir: string): MemoryLintResult {
     (link) => !fs.existsSync(path.join(dir, link)),
   );
   const orphanFiles = files.filter((file) => !reachable.has(file));
+
+  const archiveOverCap: string[] = [];
+  const packedLines: string[] = [];
+  for (const file of [MEMORY_INDEX_NAME, ...archiveFiles]) {
+    const filePath = path.join(dir, file);
+    if (!fs.existsSync(filePath)) continue;
+    const raw = fs.readFileSync(filePath, "utf-8");
+    if (isArchiveFile(file)) {
+      const trimmed = raw.trim();
+      const lineCount = trimmed ? trimmed.split("\n").length : 0;
+      if (
+        trimmed.length > MEMORY_ARCHIVE_PAGE_MAX_CHARS ||
+        lineCount > MEMORY_ARCHIVE_PAGE_MAX_LINES
+      ) {
+        archiveOverCap.push(file);
+      }
+    }
+    raw.split("\n").forEach((line, index) => {
+      const topicLinks = [
+        ...line.matchAll(/\]\(([^)]+\.md)\)/g),
+      ]
+        .map((match) => match[1])
+        .filter((link) => link !== MEMORY_INDEX_NAME && !isArchiveFile(link));
+      if (topicLinks.length > 1) {
+        packedLines.push(`${file}:${index + 1}`);
+      }
+    });
+  }
 
   const overCap: string[] = [];
   const badType: string[] = [];
@@ -158,6 +194,8 @@ export function lintMemoryDir(dir: string): MemoryLintResult {
     badType.length === 0 &&
     badFrontmatter.length === 0 &&
     duplicateDescriptions.length === 0 &&
+    archiveOverCap.length === 0 &&
+    packedLines.length === 0 &&
     !indexOverChars &&
     !indexOverLines;
 
@@ -173,6 +211,8 @@ export function lintMemoryDir(dir: string): MemoryLintResult {
     badType,
     badFrontmatter,
     duplicateDescriptions,
+    archiveOverCap,
+    packedLines,
     indexMissing,
     indexOverChars,
     indexOverLines,
@@ -194,6 +234,8 @@ export function hasCriticalMemoryLint(lint: MemoryLintResult): boolean {
     lint.indexOverLines ||
     lint.dangling.length > 0 ||
     lint.orphanFiles.length > 0 ||
+    lint.archiveOverCap.length > 0 ||
+    lint.packedLines.length > 0 ||
     lint.badFrontmatter.length > 0 ||
     lint.badType.length > 0
   );

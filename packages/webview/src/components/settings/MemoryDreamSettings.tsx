@@ -1319,7 +1319,7 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
                 {run.fallbackIndex ? (
                   <p className="md-run-lint">
                     这一轮 AI 没在轮次内补全索引，程序按优先级重建了索引，放不下的低优先级文件已移进
-                    archive.md；建议看一遍草稿里的 MEMORY.md 和 archive.md。
+                    分类归档页（archive_*.md）；建议看一遍草稿里的 MEMORY.md 和归档页。
                   </p>
                 ) : null}
                 {run.lint && !run.lint.ok ? (

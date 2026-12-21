@@ -12,6 +12,7 @@ import {
   hasCriticalMemoryLint,
   lintMemoryDir,
   memoryDirStats,
+  MEMORY_INDEX_NAME,
   type MemoryLintResult,
 } from "./memoryDreamLint.js";
 import { rebuildFlatIndex } from "./memoryDreamIndex.js";
@@ -89,7 +90,8 @@ const CURSOR_SNAPSHOT = "transcript-cursors.before.json";
 /** One initial pass plus this many repair passes, bounded by wall clock too. */
 const MAX_REPAIR_PASSES = 2;
 const MAX_RUN_DURATION_MS = 45 * 60 * 1000;
-const INDEX_MAX_CHARS = 22_000;
+/** The child has no delete tool; it asks the engine to remove files in this manifest. */
+const DELETIONS_FILE = "memory-deletions.json";
 
 const MEMORY_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
 const DENIED_TOOLS = ["Bash", "Workflow", "AskUserQuestion", "WebFetch", "WebSearch"];
@@ -115,7 +117,7 @@ export interface DreamRunResult {
   summaries: string[];
   /** True when the AI did not finish the index and code had to rebuild it. */
   fallbackIndex?: boolean;
-  /** Files moved to archive.md by the mechanical fallback rebuild. */
+  /** Files moved to archive pages by the mechanical fallback rebuild. */
   fallbackArchived?: number;
   stats?: ReturnType<typeof memoryDirStats>;
   lint?: MemoryLintResult;
@@ -144,6 +146,65 @@ export interface DreamEngine {
 interface PendingTurn {
   resolve: (result: { ok: boolean; error?: string }) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Apply the organizer's explicit deletion manifest inside the draft memory
+ * directory. Dream sessions only have Read/Write/Edit/Glob/Grep, so without
+ * this bridge the prompts asking them to delete merged files can never be
+ * followed.
+ */
+export function applyMemoryDeletions(
+  draftDir: string,
+  memoryDir: string,
+): { deleted: string[]; error?: string } {
+  const manifest = path.join(draftDir, DELETIONS_FILE);
+  if (!fs.existsSync(manifest)) return { deleted: [] };
+  const clear = () => fs.rmSync(manifest, { force: true });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(manifest, "utf-8"));
+  } catch {
+    clear();
+    return { deleted: [], error: "deletion manifest is not valid JSON" };
+  }
+  const items = Array.isArray(parsed)
+    ? parsed
+    : parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as { files?: unknown }).files)
+      ? (parsed as { files: unknown[] }).files
+      : undefined;
+  if (!items) {
+    clear();
+    return { deleted: [], error: "deletion manifest must be a JSON string array" };
+  }
+  const root = path.resolve(memoryDir);
+  const deleted: string[] = [];
+  for (const item of items) {
+    if (typeof item !== "string") continue;
+    const name = item.trim();
+    if (!name || path.isAbsolute(name)) continue;
+    const resolved = path.resolve(root, name);
+    if (resolved === root || !resolved.startsWith(`${root}${path.sep}`)) continue;
+    const relative = path.relative(root, resolved);
+    if (
+      !relative.endsWith(".md") ||
+      relative === MEMORY_INDEX_NAME ||
+      relative.startsWith("index_")
+    ) {
+      continue;
+    }
+    try {
+      if (!fs.statSync(resolved).isFile()) continue;
+      fs.rmSync(resolved, { force: true });
+      deleted.push(relative);
+    } catch {
+      // A missing or weird entry is ignored; lint reports whatever remains.
+    }
+  }
+  clear();
+  return { deleted };
 }
 
 export function createMemoryDreamEngine(options: {
@@ -557,6 +618,12 @@ export function createMemoryDreamEngine(options: {
       if (input.lint.overCap.length) {
         lines.push(`- 超 4KB：${input.lint.overCap.join(", ")}`);
       }
+      if (input.lint.archiveOverCap.length) {
+        lines.push(`- 归档页超限：${input.lint.archiveOverCap.join(", ")}`);
+      }
+      if (input.lint.packedLines.length) {
+        lines.push(`- 一行多链接：${input.lint.packedLines.join(", ")}`);
+      }
       if (input.lint.badType.length) {
         lines.push(`- type 非法：${input.lint.badType.join(", ")}`);
       }
@@ -583,17 +650,12 @@ export function createMemoryDreamEngine(options: {
       lint.dangling.length * 5 +
       lint.badFrontmatter.length * 2 +
       lint.badType.length * 2 +
+      lint.archiveOverCap.length * 2 +
+      lint.packedLines.length * 2 +
       (lint.indexMissing ? 100 : 0) +
       (lint.indexOverChars ? 50 : 0) +
       (lint.indexOverLines ? 50 : 0)
     );
-  }
-
-  /** How many files the index can still hold at the current entry length. */
-  function maxIndexedFiles(lint: MemoryLintResult): number {
-    const linked = Math.max(1, lint.files - lint.orphans);
-    const perEntry = lint.indexChars > 0 ? lint.indexChars / linked : 65;
-    return Math.max(1, Math.floor(INDEX_MAX_CHARS / Math.max(40, perEntry)));
   }
 
   async function run(input: {
@@ -606,11 +668,23 @@ export function createMemoryDreamEngine(options: {
     cancelRequested = false;
     const draftDir = dreamDraftDir(draftRoot, input.target.id, input.runId);
     const draftMemory = path.join(draftDir, "memory");
+    const deletionsPath = path.join(draftDir, DELETIONS_FILE);
     const result: DreamRunResult = {
       ok: false,
       draftDir,
       transcripts: 0,
       summaries: [],
+    };
+    const applyDeletions = (): void => {
+      const outcome = applyMemoryDeletions(draftDir, draftMemory);
+      if (outcome.deleted.length > 0) {
+        result.summaries.push(
+          `（已按删除清单删除 ${outcome.deleted.length} 个记忆文件）`,
+        );
+      }
+      if (outcome.error) {
+        result.summaries.push(`（删除清单无效，已忽略：${outcome.error}）`);
+      }
     };
 
     const liveMemory = options.memoryDirFor
@@ -851,10 +925,14 @@ export function createMemoryDreamEngine(options: {
       const organizer = await runChildSession({
         title: `记忆整理 · ${input.target.label} · 汇总`,
         workdir: sessionWorkdir,
-        systemPrompt: buildOrganizerSystemPrompt({ memoryDir: draftMemory }),
+        systemPrompt: buildOrganizerSystemPrompt({
+          memoryDir: draftMemory,
+          deletionsPath,
+        }),
         task: buildOrganizerTask(),
         model: input.target.model,
       });
+      applyDeletions();
       if (organizer.text) result.summaries.push(organizer.text);
 
       writeProgress(draftDir, {
@@ -890,12 +968,14 @@ export function createMemoryDreamEngine(options: {
           workdir: sessionWorkdir,
           systemPrompt: buildRepairSystemPrompt({
             memoryDir: draftMemory,
+            deletionsPath,
             orphans: lint.orphans,
             overCap: lint.overCap.length,
             indexChars: lint.indexChars,
             indexLines: lint.indexLines,
             files: lint.files,
-            maxFiles: maxIndexedFiles(lint),
+            packedLines: lint.packedLines.slice(0, 20),
+            archiveOverCap: lint.archiveOverCap.slice(0, 20),
             sampleOrphans: lint.orphanFiles.slice(0, 20),
             badFrontmatter: lint.badFrontmatter.slice(0, 20),
             badType: lint.badType.slice(0, 20),
@@ -903,6 +983,7 @@ export function createMemoryDreamEngine(options: {
           task: buildRepairTask(),
           model: input.target.model,
         });
+        applyDeletions();
         if (repair.text) result.summaries.push(repair.text);
         const next = lintMemoryDir(draftMemory);
         const nextScore = lintScore(next);
@@ -916,7 +997,7 @@ export function createMemoryDreamEngine(options: {
       if (hasCriticalMemoryLint(lint)) {
         // The model owns the index, but if it ran out of passes/turn budget we
         // rebuild mechanically: most important units stay in MEMORY.md, the
-        // overflow moves to archive.md with one pointer. This is the same
+        // overflow moves to bounded type archive pages. This is the same
         // type-then-recency policy the index maintenance path already uses, so
         // a large store does not fail just because one run did not finish.
         const rebuilt = rebuildFlatIndex(draftMemory);
