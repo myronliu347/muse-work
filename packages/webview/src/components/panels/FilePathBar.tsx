@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { FileIcon } from "./FileIcon";
 import {
+  displayHomePath,
   filePathCrumbs,
   parentDirPath,
   workspaceDirKey,
@@ -218,7 +219,7 @@ export const FilePathBar: React.FC<FilePathBarProps> = ({
       ref={barRef}
       className="file-path-bar"
       data-testid="file-path-bar"
-      title={path}
+      title={displayHomePath(path)}
     >
       {crumbs.map((crumb, i) => {
         const isFile = i === crumbs.length - 1;

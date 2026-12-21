@@ -7,6 +7,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { StatusDialogProps } from "../../types";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import { ConfigurationDialogClose } from "./ConfigurationDialogClose";
 import { useDialogFocusTrap } from "../../hooks/useDialogFocusTrap";
 import "../../styles/ConfigurationDialog.css";
@@ -127,7 +128,10 @@ const StatusDialog: React.FC<
               </div>
             </div>
             <StatusRow label="Session ID" value={sessionId} />
-            <StatusRow label="工作目录" value={workdir} />
+            <StatusRow
+              label="工作目录"
+              value={workdir ? displayHomePath(workdir) : workdir}
+            />
             <StatusRow
               label="上下文用量"
               value={

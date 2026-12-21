@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import "../../styles/ConfirmDialog.css";
 import type { VsCodeApi } from "../../types";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 
 export const DeepSeekKeyDialog: React.FC<{
   vscode: VsCodeApi;
@@ -51,7 +52,7 @@ export const DeepSeekKeyDialog: React.FC<{
             />
             {error ? (
               <div className="login-dialog-error" data-testid="deepseek-key-error">
-                {error}
+                {error ? displayHomeInText(error) : error}
               </div>
             ) : null}
           </div>

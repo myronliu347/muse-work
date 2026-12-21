@@ -1,5 +1,6 @@
 import React from "react";
 import { Tooltip } from "./Tooltip";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import "./ContextTag.css";
 
 interface ContextTagProps {
@@ -19,7 +20,8 @@ export const ContextTag: React.FC<ContextTagProps> = ({
   tooltip,
 }) => {
   const isClickable = onClick !== undefined;
-  const tip = tooltip ?? (isClickable ? `点击查看 ${name}` : path);
+  const tip =
+    tooltip ?? (isClickable ? `点击查看 ${name}` : displayHomePath(path));
 
   const handlePreview = (e: React.MouseEvent) => {
     if (isClickable) {

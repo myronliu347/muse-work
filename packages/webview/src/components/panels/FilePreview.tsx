@@ -3,7 +3,11 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import type { FileViewState } from "../../types";
 import { useMuseTheme } from "../../ui/theme";
-import { displayFilePath, decodeFileHref } from "../../utils/filePathDisplay";
+import {
+  displayFilePath,
+  displayHomeInText,
+  decodeFileHref,
+} from "../../utils/filePathDisplay";
 import { highlightCode } from "../../utils/shikiHighlighter";
 import {
   findMatches,
@@ -634,7 +638,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
     return (
       <div className="file-pane-status" ref={scrollRef}>
         <i className="codicon codicon-error file-pane-status-icon" />
-        <span>{fileView.error}</span>
+        <span>{displayHomeInText(fileView.error)}</span>
       </div>
     );
   }

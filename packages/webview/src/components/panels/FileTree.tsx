@@ -14,6 +14,7 @@ import {
   encodeFileTreeDrag,
   FILE_TREE_DRAG_MIME,
 } from "../../utils/filePanelDnD";
+import { displayHomePath } from "../../utils/filePathDisplay";
 
 const ROW_HEIGHT = 22;
 
@@ -235,7 +236,11 @@ export const FileTree: React.FC<FileTreeProps> = ({
       data-testid="file-tree"
       onAnimationEnd={finishOpening}
     >
-      <div className="file-tree-header" title={workdir} data-testid="file-tree-workdir">
+      <div
+        className="file-tree-header"
+        title={displayHomePath(workdir)}
+        data-testid="file-tree-workdir"
+      >
         <span className="file-tree-workdir">{workdirName}</span>
       </div>
       {sidebarMode === "search" && onContentSearchChange && onOpenMatch ? (

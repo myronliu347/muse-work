@@ -3,6 +3,7 @@ import { FileSuggestionDropdownProps, FileItem } from "../../types";
 import { breadcrumbCrumbs } from "../../utils/fileMentionBrowse";
 import "../../styles/FileSuggestionDropdown.css";
 import { MiddleEllipsisText } from "./MiddleEllipsisText";
+import { displayHomePath } from "../../utils/filePathDisplay";
 
 export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
   suggestions,
@@ -133,7 +134,7 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
             </div>
             {!isBrowse && (
               <MiddleEllipsisText
-                text={file.relativePath}
+                text={displayHomePath(file.relativePath)}
                 className="suggestion-path"
               />
             )}

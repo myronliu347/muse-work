@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 import {
   Progress,
   Select,
@@ -605,7 +606,7 @@ export const MuseProviderSettings = forwardRef<
 
       {error && (
         <div className="configuration-error" style={{ marginTop: 8 }}>
-          {error}
+          {displayHomeInText(error)}
         </div>
       )}
       <Text size="1" color="gray">

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import type { ContentSearchFileHit, ContentSearchState } from "../../types";
 import { buildPathTree, pathSegments } from "../../utils/pathTree";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import { FileIcon } from "./FileIcon";
 import { PathTree } from "./PathTree";
 
@@ -214,7 +215,7 @@ export const FileContentSearch: React.FC<FileContentSearchProps> = ({
                   />
                   <FileIcon name={name} className="file-tree-icon" />
                   <span className="file-content-search-file-path">
-                    {file.relativePath}
+                    {displayHomePath(file.relativePath)}
                   </span>
                   <span className="file-content-search-file-count">
                     ({file.matches.length})

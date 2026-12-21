@@ -1151,8 +1151,11 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
         }}
       />
       <div className="diff-comment-box-footer">
-        <span className="diff-comment-box-tag" title={file.path}>
-          {file.path}
+        <span
+          className="diff-comment-box-tag"
+          title={displayHomePath(file.path)}
+        >
+          {displayHomePath(file.path)}
         </span>
         <button
           className="diff-comment-box-cancel"
@@ -1248,7 +1251,11 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     <span
       className="diff-file-path"
       data-testid="diff-file-path"
-      title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
+      title={
+        file.oldPath
+          ? `${displayHomePath(file.oldPath)} → ${displayHomePath(file.path)}`
+          : displayHomePath(file.path)
+      }
     >
       {displayFilePath(file.path, workdir)}
     </span>
@@ -1430,8 +1437,8 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
             }
             getFileDataAttrs={(node) => ({
               title: node.data.oldPath
-                ? `${node.data.oldPath} → ${node.data.path}`
-                : node.data.path,
+                ? `${displayHomePath(node.data.oldPath)} → ${displayHomePath(node.data.path)}`
+                : displayHomePath(node.data.path),
             })}
             renderDirTrailing={(node) => (
               <span className="path-tree-trailing">{node.fileCount}</span>
@@ -1801,7 +1808,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
           title={
             pendingRevert.scope === "all"
               ? "丢弃全部改动？"
-              : `丢弃「${pendingRevert.path}」的改动？`
+              : `丢弃「${displayHomePath(pendingRevert.path)}」的改动？`
           }
           description={
             pendingRevert.scope === "all"

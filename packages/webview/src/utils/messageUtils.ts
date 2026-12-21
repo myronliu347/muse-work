@@ -1,4 +1,5 @@
 import { AttachedImage } from "../types";
+import { displayHomePath } from "./filePathDisplay";
 
 export type MentionIssue = { id: string; title: string };
 
@@ -230,15 +231,16 @@ export const parseMentions = (
  * original (absolute) path is always used for open-file jumps.
  */
 export const toRelativePath = (filePath: string, workdir?: string): string => {
-  if (!filePath || !workdir) return filePath;
+  if (!filePath) return filePath;
+  if (!workdir) return displayHomePath(filePath);
   // Normalize trailing separators on the workdir prefix.
   const base =
     workdir.endsWith("/") || workdir.endsWith("\\") ? workdir : workdir + "/";
   if (filePath.startsWith(base)) {
     return filePath.slice(base.length);
   }
-  // Path equals the workdir exactly, or isn't under it — show as-is.
-  return filePath;
+  // Path equals the workdir exactly, or isn't under it — shorten home.
+  return displayHomePath(filePath);
 };
 
 // Command verbs that precede a bare file name to keep it plain text (e.g.

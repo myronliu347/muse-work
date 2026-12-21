@@ -7,6 +7,10 @@ import "../../styles/OpenPlanningDialog.css";
 import { bodyPortal, getOverlayHost } from "../../utils/bodyPortal";
 import { getHostCapabilities } from "../../muse/hostCapabilities";
 import { pickServerDirectory } from "../../muse/serverDirPicker";
+import {
+  displayHomeInText,
+  displayHomePath,
+} from "../../utils/filePathDisplay";
 
 export const PICK_DIRECTORY_TIMEOUT_MS = 15_000;
 
@@ -427,9 +431,9 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
             <span
               className="open-planning-workdir"
               data-testid="open-planning-workdir"
-              title={workdir || undefined}
+              title={workdir ? displayHomePath(workdir) : undefined}
             >
-              {workdir || "选择项目目录…"}
+              {workdir ? displayHomePath(workdir) : "选择项目目录…"}
             </span>
           </button>
           {recentWorkdirs.length > 0 ? (
@@ -449,7 +453,7 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
                         type="button"
                         className={`open-planning-recent-item${selected ? " is-selected" : ""}`}
                         data-testid={`open-planning-recent-${dir}`}
-                        title={dir}
+                        title={displayHomePath(dir)}
                         disabled={submitting}
                         onClick={() => applyWorkdir(dir)}
                       >
@@ -459,7 +463,9 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
                         />
                         <span className="open-planning-recent-copy">
                           <span className="open-planning-recent-name">{base}</span>
-                          <span className="open-planning-recent-path">{dir}</span>
+                          <span className="open-planning-recent-path">
+                            {displayHomePath(dir)}
+                          </span>
                         </span>
                         {selected ? (
                           <i
@@ -534,7 +540,7 @@ export const OpenPlanningDialog: React.FC<OpenPlanningDialogProps> = ({
         ) : null}
         {error ? (
           <div className="new-issue-error" data-testid="open-planning-error">
-            {error}
+            {displayHomeInText(error)}
           </div>
         ) : null}
         <div className="confirm-dialog-actions">

@@ -26,6 +26,7 @@ import { FileIcon } from "../panels/FileIcon";
 import { IssuePresenceMark, type IssuePresence } from "../session/SessionStatusGlyph";
 import { Tooltip } from "../shared/Tooltip";
 import { bodyPortal } from "../../utils/bodyPortal";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import "../../styles/DesktopPanelDock.css";
 import { PANEL_MOTION_MS } from "../../hooks/useExitHold";
 import { isPanelAvailable } from "../../muse/hostCapabilities";
@@ -654,7 +655,7 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
                   data-testid="file-tab"
                   data-path={tab.path}
                   data-active={isActive ? "true" : "false"}
-                  title={tab.path}
+                  title={displayHomePath(tab.path)}
                   onContextMenu={(event) => openTabMenu(event, key)}
                   onClick={(event) => {
                     onSelectFileTab?.(tab.path);
@@ -667,7 +668,7 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
                   <OverflowText
                     className="file-tab-label"
                     text={name}
-                    title={tab.path}
+                    title={displayHomePath(tab.path)}
                     scrollOnHover={false}
                   />
                   <button

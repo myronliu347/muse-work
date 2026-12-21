@@ -11,6 +11,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type { DesktopIssueGroup, DesktopIssueUpdate, Task } from "../../types";
 import { issueSidebarStatusLabel } from "../../utils/issueStatusLabel";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import { FileChip } from "../shared/FileChip";
 import { FileIcon } from "../panels/FileIcon";
 import { IssueRowContent, type BotListIssue } from "./BotLists";
@@ -1948,9 +1949,13 @@ export function DockDetail({
                     <span className="dock-detail-workdir-row">
                       <Tooltip
                         showDelay={DETAIL_TOOLTIP_DELAY_MS}
-                        text={workdir}
+                        text={displayHomePath(workdir)}
                         position="bottom"
-                        content={<span className="dock-detail-workdir-tip">{workdir}</span>}
+                        content={
+                          <span className="dock-detail-workdir-tip">
+                            {displayHomePath(workdir)}
+                          </span>
+                        }
                       >
                         <span className="dock-detail-workdir">{workdirLabel(workdir)}</span>
                       </Tooltip>

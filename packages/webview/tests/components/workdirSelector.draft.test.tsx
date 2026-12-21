@@ -90,4 +90,38 @@ describe("Desktop workdir picker visibility", () => {
     expect(screen.queryByTestId("desktop-workdir")).not.toBeInTheDocument();
     expect(screen.queryByText("选择工作目录…")).not.toBeInTheDocument();
   });
+
+  it("shortens workdir paths under the host home directory to ~", () => {
+    renderDesktopApp();
+    sendCommand("desktopWorkdirState", {
+      workdir: "/Users/me/projects/app",
+      recentWorkdirs: [
+        "/Users/me/projects/app",
+        "/Users/me/Documents/notes",
+      ],
+      homeDir: "/Users/me",
+    });
+    sendCommand("setInitialState", {
+      messages: [],
+      isAuthenticated: true,
+      workdir: "/Users/me/projects/app",
+      session: {
+        id: "__draft__",
+        sessionType: "main",
+        workdir: "/Users/me/projects/app",
+        createdAt: new Date(),
+        lastActiveAt: new Date(),
+        latestTotalTokens: 0,
+      },
+    });
+    openSessions();
+
+    const trigger = screen.getByTestId("desktop-workdir");
+    expect(trigger).toHaveAttribute("title", "~/projects/app");
+    fireEvent.click(trigger);
+    const items = screen.getAllByTestId("desktop-workdir-recent-item");
+    expect(items[0]).toHaveAttribute("title", "~/projects/app");
+    expect(items[1]).toHaveAttribute("title", "~/Documents/notes");
+    expect(items[1]).toHaveTextContent("~/Documents");
+  });
 });

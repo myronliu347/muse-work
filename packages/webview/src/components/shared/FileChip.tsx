@@ -1,6 +1,7 @@
 import React from "react";
 import { FileIcon } from "../panels/FileIcon";
 import { fileBaseName, fileLinkKind } from "../../utils/fileLinkKind";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import "../../styles/FileChip.css";
 
 /**
@@ -22,7 +23,7 @@ export function FileChip({
   const icon = <FileIcon name={name} className="file-chip-icon" />;
   if (closed) {
     return (
-      <span className="file-chip file-chip-closed" title={path}>
+      <span className="file-chip file-chip-closed" title={displayHomePath(path)}>
         {icon}
         <span className="file-chip-name">{name}</span>
       </span>
@@ -40,7 +41,7 @@ export function FileChip({
       className="file-chip"
       data-testid="file-chip"
       data-path={path}
-      title={path}
+      title={displayHomePath(path)}
       aria-label={label}
       onClick={() => onOpen(path)}
     >

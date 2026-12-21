@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { MuseApiClient, MuseFsDirListing } from "../../muse/apiClient";
 import { registerServerDirPicker } from "../../muse/serverDirPicker";
+import {
+  displayHomeInText,
+  displayHomePath,
+} from "../../utils/filePathDisplay";
 import "../../styles/ServerDirPicker.css";
 
 type PendingRequest = {
@@ -118,12 +122,15 @@ export const ServerDirPickerHost: React.FC<{ api: MuseApiClient }> = ({
             <i className="codicon codicon-close" aria-hidden />
           </button>
         </div>
-        <div className="server-dir-picker-path" title={title}>
-          {title}
+        <div className="server-dir-picker-path" title={displayHomePath(title)}>
+          {displayHomePath(title)}
         </div>
         {listing?.root ? (
-          <div className="server-dir-picker-root" title={listing.root}>
-            可选范围：{listing.root}
+          <div
+            className="server-dir-picker-root"
+            title={displayHomePath(listing.root)}
+          >
+            可选范围：{displayHomePath(listing.root)}
           </div>
         ) : null}
         <div className="server-dir-picker-toolbar">
@@ -146,7 +153,9 @@ export const ServerDirPickerHost: React.FC<{ api: MuseApiClient }> = ({
           {loading ? (
             <div className="server-dir-picker-state">加载中…</div>
           ) : error ? (
-            <div className="server-dir-picker-state is-error">{error}</div>
+            <div className="server-dir-picker-state is-error">
+              {displayHomeInText(error)}
+            </div>
           ) : listing && listing.dirs.length === 0 ? (
             <div className="server-dir-picker-state">没有子目录</div>
           ) : (
@@ -156,7 +165,7 @@ export const ServerDirPickerHost: React.FC<{ api: MuseApiClient }> = ({
                 type="button"
                 className="server-dir-picker-item"
                 role="option"
-                title={dir.path}
+                title={displayHomePath(dir.path)}
                 onClick={() => void load(dir.path)}
               >
                 <i

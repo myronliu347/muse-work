@@ -1,11 +1,14 @@
 /** @vitest-environment node */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
+  displayHomeInText,
+  displayHomePath,
   displayFilePath,
   filePathCrumbs,
   middleEllipsis,
   parentDirPath,
   resolveWorkspaceFilePath,
+  setDisplayHomeDir,
   workspaceDirKey,
 } from "../../src/utils/filePathDisplay";
 
@@ -17,6 +20,56 @@ describe("displayFilePath", () => {
 
   it("uses absolute when outside workdir", () => {
     expect(displayFilePath("/other/x.ts", "/a/b")).toBe("/other/x.ts");
+  });
+});
+
+describe("home path display", () => {
+  afterEach(() => setDisplayHomeDir(undefined));
+
+  it("collapses the home directory to ~", () => {
+    expect(displayHomePath("/Users/me/proj/a.ts", "/Users/me")).toBe(
+      "~/proj/a.ts",
+    );
+    expect(displayHomePath("/Users/me", "/Users/me")).toBe("~");
+    expect(displayHomePath("/Users/me-other/a.ts", "/Users/me")).toBe(
+      "/Users/me-other/a.ts",
+    );
+  });
+
+  it("uses the configured home when no explicit home is passed", () => {
+    setDisplayHomeDir("/Users/me");
+    expect(displayHomePath("/Users/me/proj/a.ts")).toBe("~/proj/a.ts");
+    expect(displayFilePath("/Users/me/report.html", "/work/proj")).toBe(
+      "~/report.html",
+    );
+    expect(displayFilePath("/Users/me/proj/a.ts", "/Users/me/proj")).toBe(
+      "a.ts",
+    );
+  });
+
+  it("keeps home-relative breadcrumbs clickable with real absolute paths", () => {
+    const crumbs = filePathCrumbs(
+      "/Users/me/Documents/a.ts",
+      "/work/proj",
+      "/Users/me",
+    );
+    expect(crumbs.map((crumb) => crumb.label)).toEqual([
+      "~",
+      "Documents",
+      "a.ts",
+    ]);
+    expect(crumbs[0].absPath).toBe("/Users/me");
+    expect(crumbs[2].absPath).toBe("/Users/me/Documents/a.ts");
+    expect(crumbs[2].title).toBe("~/Documents/a.ts");
+  });
+
+  it("shortens home paths embedded in UI messages", () => {
+    expect(displayHomeInText("文件不存在：/Users/me/a.ts", "/Users/me")).toBe(
+      "文件不存在：~/a.ts",
+    );
+    expect(displayHomeInText("see /tmp/Users/me/a.ts", "/Users/me")).toBe(
+      "see /tmp/Users/me/a.ts",
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 import React from "react";
 import type { EnrichedFileSnapshot } from "../../types";
 import { FileIcon } from "../panels/FileIcon";
-import { displayFileName } from "../../utils/filePathDisplay";
+import { displayFileName, displayHomePath } from "../../utils/filePathDisplay";
 import { dedupeSnapshotsByFile } from "../../utils/fileHistorySnapshots";
 import "../../styles/FileHistoryCard.css";
 
@@ -91,7 +91,10 @@ export const FileHistoryCard: React.FC<FileHistoryCardProps> = ({
               onClick={() => onOpenFile?.(snap.filePath!)}
             >
               <FileIcon name={display} className="file-history-card-file-icon" />
-              <span className="file-history-card-file-name" title={snap.filePath}>
+              <span
+                className="file-history-card-file-name"
+                title={displayHomePath(snap.filePath ?? "")}
+              >
                 {display}
               </span>
               <span className="file-history-card-file-stats">

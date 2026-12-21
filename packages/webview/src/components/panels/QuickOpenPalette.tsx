@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FileIcon } from "./FileIcon";
 import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import { MiddleEllipsisText } from "../shared/MiddleEllipsisText";
+import { displayHomePath } from "../../utils/filePathDisplay";
 
 export type QuickOpenHit = {
   path: string;
@@ -52,8 +53,13 @@ function matchIssues(issues: QuickOpenIssue[], query: string): QuickOpenIssue[] 
 
 /** Keep long absolute workdirs readable inside the scope picker. */
 function shortWorkdir(dir: string): string {
-  const parts = dir.split("/").filter(Boolean);
-  if (parts.length <= 2) return dir;
+  const display = displayHomePath(dir);
+  const parts = display.split("/").filter(Boolean);
+  if (display.startsWith("~/")) {
+    if (parts.length <= 3) return display;
+    return `~/…/${parts.slice(-2).join("/")}`;
+  }
+  if (parts.length <= 2) return display;
   return `…/${parts.slice(-2).join("/")}`;
 }
 
@@ -221,7 +227,9 @@ export const QuickOpenPalette: React.FC<QuickOpenPaletteProps> = ({
                 className="quick-open-scope-select"
                 data-testid="quick-open-scope"
                 aria-label="搜索范围"
-                title={scopeWorkdir ?? undefined}
+                title={
+                  scopeWorkdir ? displayHomePath(scopeWorkdir) : undefined
+                }
                 value={scopeWorkdir ?? ""}
                 onChange={(event) => {
                   setScopeWorkdir(event.target.value || undefined);
@@ -229,7 +237,7 @@ export const QuickOpenPalette: React.FC<QuickOpenPaletteProps> = ({
               >
                 {!scopeWorkdir ? <option value="">选择工作目录</option> : null}
                 {scopeOptions.map((dir) => (
-                  <option key={dir} value={dir} title={dir}>
+                  <option key={dir} value={dir} title={displayHomePath(dir)}>
                     {shortWorkdir(dir)}
                   </option>
                 ))}
@@ -275,7 +283,7 @@ export const QuickOpenPalette: React.FC<QuickOpenPaletteProps> = ({
                 >
                   <FileIcon name={row.hit.name} className="file-tree-icon" />
                   <MiddleEllipsisText
-                    text={row.hit.relativePath}
+                    text={displayHomePath(row.hit.relativePath)}
                     className="quick-open-item-path"
                   />
                 </button>

@@ -16,6 +16,7 @@ import { resolveMuseServerUrl } from "../../muse/hostBridge";
 import { MarkdownView } from "../message/MarkdownView";
 import { MuseModelSelect } from "../shared/MuseModelSelect";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 import { bodyPortal } from "../../utils/bodyPortal";
 import "../../styles/MemoryDreamSettings.css";
 
@@ -1030,7 +1031,7 @@ export function MemoryDreamSettings({ api }: { api?: MuseApiClient }) {
         />
       </div>
 
-      {error ? <p className="md-error">{error}</p> : null}
+      {error ? <p className="md-error">{displayHomeInText(error)}</p> : null}
       {notice ? <p className="md-notice">{notice}</p> : null}
 
       {target ? (

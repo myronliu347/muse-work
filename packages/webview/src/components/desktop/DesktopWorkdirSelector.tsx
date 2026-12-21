@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import "../../styles/DesktopApp.css";
 
 export interface DesktopWorkdirSelectorProps {
@@ -15,6 +16,21 @@ export interface DesktopWorkdirSelectorProps {
   /** Ghost: text-like trigger for metadata rows (Cursor editor chrome). */
   variant?: "default" | "ghost";
   testId?: string;
+}
+
+function displayDirParts(dir: string): { base: string; parent: string } {
+  const display = displayHomePath(dir);
+  if (display === "~") return { base: "~", parent: "" };
+  const segments = display.split("/").filter(Boolean);
+  const base = segments.pop() ?? display;
+  if (display.startsWith("~/")) {
+    const rest = segments.slice(1);
+    return { base, parent: rest.length > 0 ? `~/${rest.join("/")}` : "~" };
+  }
+  return {
+    base,
+    parent: `${display.startsWith("/") ? "/" : ""}${segments.join("/")}`,
+  };
 }
 
 /**
@@ -79,7 +95,7 @@ export const DesktopWorkdirSelector: React.FC<DesktopWorkdirSelectorProps> = ({
         className={`desktop-workdir-trigger${variant === "ghost" ? " desktop-workdir-trigger--ghost" : ""}`}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={() => setMenuOpen((o) => !o)}
-        title={workdir ?? "选择工作目录…"}
+        title={workdir ? displayHomePath(workdir) : "选择工作目录…"}
         data-testid={testId}
         aria-expanded={menuOpen}
         role="button"
@@ -98,18 +114,14 @@ export const DesktopWorkdirSelector: React.FC<DesktopWorkdirSelectorProps> = ({
             <div className="desktop-workdir-menu-label">最近打开</div>
           )}
           {recentWorkdirs.map((dir) => {
-            const segments = dir.split(/[\\/]/).filter(Boolean);
-            const base = segments.pop() || dir;
-            const parent = dir
-              .slice(0, dir.length - base.length)
-              .replace(/[\\/]+$/, "");
+            const { base, parent } = displayDirParts(dir);
             return (
               <div
                 key={dir}
                 className="desktop-workdir-menu-item"
                 role="option"
                 onClick={() => handleSelectRecent(dir)}
-                title={dir}
+                title={displayHomePath(dir)}
                 data-testid="desktop-workdir-recent-item"
               >
                 <span className="codicon codicon-folder"></span>

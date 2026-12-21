@@ -4,6 +4,7 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import type { MuseApiClient } from "../../muse/apiClient";
 import { MarkdownView } from "../message/MarkdownView";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 
 type Tab = "memory" | "rules" | "skills";
 
@@ -261,7 +262,7 @@ export function AssistantLearningLibrary({ api }: { api: MuseApiClient }) {
         </div>
       </div>
 
-      {error ? <p className="md-error">{error}</p> : null}
+      {error ? <p className="md-error">{displayHomeInText(error)}</p> : null}
 
       {loading && !data ? (
         <p className="md-empty">读取中…</p>

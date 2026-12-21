@@ -1,4 +1,5 @@
 import React from "react";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import "../../styles/DesktopApp.css";
 
 export interface WorktreeInfoCardProps {
@@ -48,7 +49,7 @@ export const WorktreeInfoCard: React.FC<WorktreeInfoCardProps> = ({
       {workdir ? (
         <div className="desktop-worktree-card-row">
           <span className="codicon codicon-file-directory" aria-hidden="true" />
-          <span>{workdir}</span>
+          <span>{displayHomePath(workdir)}</span>
         </div>
       ) : null}
     </div>

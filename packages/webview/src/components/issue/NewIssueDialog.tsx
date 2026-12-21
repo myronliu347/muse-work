@@ -5,6 +5,7 @@ import "../../styles/NewIssueDialog.css";
 import { bodyPortal } from "../../utils/bodyPortal";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { ISSUE_TYPES } from "../../utils/issueType";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 
 export interface NewIssueDialogProps {
   api: MuseApiClient;
@@ -201,7 +202,7 @@ export const NewIssueDialog: React.FC<NewIssueDialogProps> = ({
         </fieldset>
         {error ? (
           <div className="new-issue-error" data-testid="new-issue-error">
-            {error}
+            {displayHomeInText(error)}
           </div>
         ) : null}
         <div className="confirm-dialog-actions">

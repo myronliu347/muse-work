@@ -12,6 +12,7 @@ import { MuseApiClient } from "../../muse/apiClient";
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
 import { useScenarioModelsStore } from "../../stores/scenarioModelsStore";
 import { MuseModelSelect } from "../shared/MuseModelSelect";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 import "../../styles/AgentManager.css";
 
 const SCENARIO_LABELS: Array<{
@@ -111,7 +112,9 @@ export const AgentManager = forwardRef<
   useImperativeHandle(ref, () => ({ save }), [save]);
 
   if (loadError) {
-    return <div className="agent-manager-error">{loadError}</div>;
+    return (
+      <div className="agent-manager-error">{displayHomeInText(loadError)}</div>
+    );
   }
 
   return (
@@ -152,7 +155,9 @@ export const AgentManager = forwardRef<
             </div>
           ))}
         </div>
-        {error && <div className="agent-manager-error">{error}</div>}
+        {error && (
+          <div className="agent-manager-error">{displayHomeInText(error)}</div>
+        )}
       </div>
     </div>
   );

@@ -32,7 +32,10 @@ import { registerUnfocusedClose } from "../muse/sidePanelTabs";
 import { draftSessionMetadata } from "../utils/session";
 import { issueGroupSessionWorkdir } from "../utils/issueGroups";
 import { fileLinkKind } from "../utils/fileLinkKind";
-import { resolveWorkspaceFilePath } from "../utils/filePathDisplay";
+import {
+  resolveWorkspaceFilePath,
+  setDisplayHomeDir,
+} from "../utils/filePathDisplay";
 import { artifactImageGallery } from "../utils/artifactPreview";
 import { openImagePreview } from "./message/imagePreview";
 import { uniqueWorkdirs } from "../utils/workdirScope";
@@ -121,6 +124,10 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   paneId,
   workspace,
 }) => {
+  // Display helpers shorten the host home directory to `~`. Set it before
+  // children render so every path label (workdirs, titles, breadcrumbs) uses
+  // the same spelling.
+  setDisplayHomeDir(host?.homeDir);
   const museApi = useMemo(
     () => new MuseApiClient({ baseUrl: resolveMuseServerUrl() }),
     [],

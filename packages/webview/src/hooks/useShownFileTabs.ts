@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type React from "react";
 import { ASSISTANT_PANEL_GROUP_KEY, usePanelGroupStore } from "../stores";
 import type { DesktopPanelKind } from "../types";
+import { displayHomePath } from "../utils/filePathDisplay";
 
 /**
  * File tabs opened from a transcript. Issue files stay on that issue; bot-page
@@ -94,7 +95,10 @@ export function useShownFileTabs({
       new MessageEvent("message", {
         data: {
           command: "showToast",
-          toast: { id: "file-open-missing", message: `文件不存在：${path}` },
+          toast: {
+            id: "file-open-missing",
+            message: `文件不存在：${displayHomePath(path)}`,
+          },
         },
       }),
     );

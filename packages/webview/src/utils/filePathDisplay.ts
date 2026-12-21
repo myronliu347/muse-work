@@ -1,5 +1,17 @@
 /** Path display helpers for the file panel toolbar. */
 
+/** Host home directory; lets every path label shorten it to `~` without
+ *  threading the value through every component. */
+let displayHomeDir: string | undefined;
+
+export function setDisplayHomeDir(home?: string): void {
+  displayHomeDir = home;
+}
+
+export function getDisplayHomeDir(): string | undefined {
+  return displayHomeDir;
+}
+
 /** Middle-ellipsis so the file name stays visible when the path is long. */
 export function middleEllipsis(text: string, max = 48): string {
   if (text.length <= max) return text;
@@ -15,7 +27,10 @@ export function middleEllipsis(text: string, max = 48): string {
  * otherwise return the absolute path.
  */
 /** Show a path under the home directory as `~/…`. */
-export function displayHomePath(path: string, home?: string): string {
+export function displayHomePath(
+  path: string,
+  home: string | undefined = displayHomeDir,
+): string {
   if (!path) return path;
   const file = path.replace(/\\/g, "/");
   const root = home?.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -25,13 +40,40 @@ export function displayHomePath(path: string, home?: string): string {
   return file;
 }
 
-export function displayFilePath(absPath: string, workdir?: string): string {
-  if (!workdir) return absPath;
+/** Replace home-directory occurrences inside free-form UI text with `~`. */
+export function displayHomeInText(
+  text: string,
+  home: string | undefined = displayHomeDir,
+): string {
+  if (!text) return text;
+  const root = home?.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!root || root === "/") return text;
+  const escape = (part: string) =>
+    part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const prefix = root.startsWith("/") ? "[/\\\\]" : "";
+  const body = root
+    .split("/")
+    .filter(Boolean)
+    .map(escape)
+    .join("[/\\\\]");
+  const pattern = new RegExp(
+    `(?<![A-Za-z0-9_./\\\\-])${prefix}${body}(?=$|[/\\\\\\s:：，。)"'\\]])`,
+    "g",
+  );
+  return text.replace(pattern, "~");
+}
+
+export function displayFilePath(
+  absPath: string,
+  workdir?: string,
+  home?: string,
+): string {
+  if (!workdir) return displayHomePath(absPath, home);
   const wd = workdir.replace(/\\/g, "/").replace(/\/+$/, "");
   const file = absPath.replace(/\\/g, "/");
   if (file === wd) return ".";
   if (file.startsWith(wd + "/")) return file.slice(wd.length + 1);
-  return absPath;
+  return displayHomePath(absPath, home);
 }
 
 /** One segment in the file panel's breadcrumb path. */
@@ -58,8 +100,9 @@ const FILE_PATH_CRUMB_MAX_CHARS = 64;
 export function filePathCrumbs(
   absPath: string,
   workdir?: string,
+  home?: string,
 ): FilePathCrumb[] {
-  const display = displayFilePath(absPath, workdir).replace(/\\/g, "/");
+  const display = displayFilePath(absPath, workdir, home).replace(/\\/g, "/");
   const segments = display.split("/").filter(Boolean);
   if (segments.length === 0) {
     return [{ label: display || absPath, title: absPath, absPath }];

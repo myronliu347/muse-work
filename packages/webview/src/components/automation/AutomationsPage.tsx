@@ -3,6 +3,7 @@ import type { MuseApiClient, MuseAutomation } from "../../muse/apiClient";
 import { AutomationEditor } from "./AutomationEditor";
 import { blankAutomation, isNewAutomation } from "./automationDraft";
 import { summarizeTrigger } from "./scheduleUi";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 import "../../styles/AutomationsPage.css";
 import "../../styles/ConfirmDialog.css";
 
@@ -132,7 +133,11 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
                 </button>
               ) : null}
             </div>
-            {error ? <div className="automations-error">{error}</div> : null}
+            {error ? (
+              <div className="automations-error">
+                {displayHomeInText(error)}
+              </div>
+            ) : null}
             {automations.length === 0 && !error ? (
               <div className="automations-empty" data-testid="automations-empty">
                 <div className="automations-empty-preview" aria-hidden="true">

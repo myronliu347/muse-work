@@ -6,6 +6,10 @@ import {
 } from "../../muse/apiClient";
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
+import {
+  displayHomeInText,
+  displayHomePath,
+} from "../../utils/filePathDisplay";
 import "../../styles/AssistantHandoffSettings.css";
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => ({
@@ -106,7 +110,7 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
       setNotice(
         result.skipped === "no_activity"
           ? "没有新的进展，已跳过这次收工。"
-          : `已换好上下文；交接写在 ${result.handoffPath}。`,
+          : `已换好上下文；交接写在 ${displayHomePath(result.handoffPath)}。`,
       );
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -131,7 +135,7 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
         </div>
         {error ? (
           <p className="ah-error" role="alert">
-            {error}
+            {displayHomeInText(error)}
           </p>
         ) : (
           <p className="ah-muted">读取中…</p>
@@ -205,12 +209,12 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
 
       {state.lastError ? (
         <p className="ah-error" role="alert">
-          {state.lastError}
+          {displayHomeInText(state.lastError)}
         </p>
       ) : null}
       {error ? (
         <p className="ah-error" role="alert">
-          {error}
+          {displayHomeInText(error)}
         </p>
       ) : null}
       {notice ? <p className="ah-notice">{notice}</p> : null}
@@ -231,7 +235,9 @@ export function AssistantHandoffSettings({ api }: { api?: MuseApiClient }) {
       <div className="ah-card ah-preview">
         <div className="ah-preview-head">
           <span>当前交接</span>
-          <span className="ah-preview-path">{state.handoffPath}</span>
+          <span className="ah-preview-path">
+            {displayHomePath(state.handoffPath)}
+          </span>
         </div>
         {state.handoff ? (
           <details>

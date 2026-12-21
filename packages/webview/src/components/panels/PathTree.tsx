@@ -1,6 +1,7 @@
 import React from "react";
 import type { PathTreeDir, PathTreeLeaf, PathTreeNode } from "../../utils/pathTree";
 import { FileIcon } from "./FileIcon";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import "../../styles/PathTree.css";
 
 export type PathTreeProps<T> = {
@@ -69,7 +70,7 @@ export function PathTree<T>({
             className="path-tree-row"
             data-testid={getDirTestId?.(node) ?? `path-tree-dir-${node.path}`}
             aria-expanded={!collapsed}
-            title={node.path}
+            title={displayHomePath(node.path)}
             onClick={() => onToggleDir(node.path)}
             style={{ paddingLeft: indentBase + depth * indentStep }}
           >
@@ -111,7 +112,7 @@ export function PathTree<T>({
             .join(" ")}
           data-testid={getFileTestId?.(node) ?? `path-tree-file-${node.path}`}
           data-path={node.path}
-          title={node.path}
+          title={displayHomePath(node.path)}
           aria-current={selected || undefined}
           onClick={() => onFileClick(node)}
           style={{ paddingLeft: indentBase + depth * indentStep }}

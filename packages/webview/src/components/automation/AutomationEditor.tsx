@@ -20,6 +20,7 @@ import { MuseModelSelect } from "../shared/MuseModelSelect";
 import { MoreIcon } from "../shared/HeaderIcons";
 import { pickDirectoryViaHost } from "../issue/OpenPlanningDialog";
 import { DesktopWorkdirSelector } from "../desktop/DesktopWorkdirSelector";
+import { displayHomeInText } from "../../utils/filePathDisplay";
 import { getOverlayHost } from "../../utils/bodyPortal";
 import { AutomationTranscript } from "./AutomationTranscript";
 import {
@@ -604,7 +605,11 @@ export const AutomationEditor: FC<{
       </header>
       <div className="automations-page-scroll">
         <div className="automations-page-inner automations-page-inner--editor">
-          {error ? <div className="automations-banner">{error}</div> : null}
+          {error ? (
+            <div className="automations-banner">
+              {displayHomeInText(error)}
+            </div>
+          ) : null}
           <div
             className="automations-ed-title"
             contentEditable

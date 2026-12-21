@@ -11,6 +11,10 @@ import { MuseApiClient } from "../../muse/apiClient";
 import { resolveMuseServerUrl } from "../../muse/hostBridge";
 import { Field } from "../../ui/Field";
 import { AgentManager } from "./AgentManager";
+import {
+  displayHomeInText,
+  displayHomePath,
+} from "../../utils/filePathDisplay";
 import "../../styles/AgentSettings.css";
 
 export interface AgentSettingsHandle {
@@ -132,10 +136,10 @@ export const AgentSettings = forwardRef<
           label="Muse 用户配置（原始 JSON）"
           hint={
             path
-              ? `编辑 ${path}。保存后空闲会话会在下次对话重建 Agent；正在进行的对话不受影响。`
+              ? `编辑 ${displayHomePath(path)}。保存后空闲会话会在下次对话重建 Agent；正在进行的对话不受影响。`
               : "读取 ~/.muse-work/settings.json"
           }
-          error={error}
+          error={error ? displayHomeInText(error) : error}
         >
           <textarea
             className="agent-settings-editor"

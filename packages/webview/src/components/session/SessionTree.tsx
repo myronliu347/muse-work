@@ -13,6 +13,7 @@ import type {
 } from "../../types";
 import { bodyPortal } from "../../utils/bodyPortal";
 import { issueSidebarStatusLabel } from "../../utils/issueStatusLabel";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import { SessionStatusGlyph } from "./SessionStatusGlyph";
 
 /** dataTransfer MIME carrying { workdir, sessionId } while a sidebar session drags. */
@@ -436,7 +437,10 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
             </span>
           )}
           {!opts?.hideWorkdir && shortName ? (
-            <span className="desktop-session-workdir" title={workdir}>
+            <span
+              className="desktop-session-workdir"
+              title={displayHomePath(workdir)}
+            >
               {shortName}
             </span>
           ) : null}
@@ -909,7 +913,11 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
                       </span>
                       <span
                         className="desktop-session-workdir-label"
-                        title={group.workdir || undefined}
+                        title={
+                          group.workdir
+                            ? displayHomePath(group.workdir)
+                            : undefined
+                        }
                       >
                         {group.label}
                       </span>
