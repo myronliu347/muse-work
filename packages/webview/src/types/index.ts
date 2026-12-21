@@ -659,7 +659,7 @@ export interface FileViewState {
  */
 export interface DiffViewState {
   mode: "recent" | "unstaged";
-  /** Recent-mode file (enriched file_history snapshot mapped to diff shape). */
+  /** File to select: recent-mode snapshot, or a worktree-diff target. */
   file?: {
     path: string;
     additions?: number;

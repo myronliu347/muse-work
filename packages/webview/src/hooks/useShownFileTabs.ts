@@ -17,6 +17,7 @@ export function useShownFileTabs({
   onSessionsSurface,
   openFileTabInGroup,
   handleOpenFileHistoryDiff,
+  handleOpenWorkspaceDiff,
   handleSelectFileTab,
   handleCloseFileTab,
   handlePinFileTab,
@@ -37,6 +38,7 @@ export function useShownFileTabs({
     pinned?: boolean,
   ) => void;
   handleOpenFileHistoryDiff: (path: string) => boolean;
+  handleOpenWorkspaceDiff: (path: string) => boolean;
   handleSelectFileTab: (path: string) => void;
   handleCloseFileTab: (path: string) => void;
   handlePinFileTab: (path: string) => void;
@@ -162,6 +164,19 @@ export function useShownFileTabs({
     },
     [handleOpenFileHistoryDiff, onSessionsSurface, setAssistantDockOpen],
   );
+  // 本轮改动 in the issue detail with no loaded turn snapshots: open 变更 and
+  // select the file in the worktree diff instead of opening the source file.
+  const openWorkspaceDiff = useCallback(
+    (path: string) => {
+      if (!handleOpenWorkspaceDiff(path)) return false;
+      if (assistantVisibleRef.current) setAssistantDockOpen(true);
+      if (assistantVisibleRef.current || onSessionsSurface) {
+        selectDockRef.current("diff");
+      }
+      return true;
+    },
+    [handleOpenWorkspaceDiff, onSessionsSurface, setAssistantDockOpen],
+  );
   const selectShownFileTab = useCallback(
     (path: string) => {
       if (!path) return;
@@ -190,6 +205,7 @@ export function useShownFileTabs({
     openMessageFile,
     openIssueMessageFile,
     openFileHistoryDiff,
+    openWorkspaceDiff,
     selectShownFileTab,
     closeShownFileTab,
     pinShownFileTab,

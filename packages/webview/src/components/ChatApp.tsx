@@ -635,6 +635,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     handlePinFileTab,
     handleRevealInFinder,
     handleOpenFileHistoryDiff,
+    handleOpenWorkspaceDiff,
     handleRevertFileHistory,
     revertingFileHistory,
     handleFileTreeChange,
@@ -648,6 +649,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     openMessageFile,
     openIssueMessageFile,
     openFileHistoryDiff,
+    openWorkspaceDiff,
     selectShownFileTab,
     closeShownFileTab,
     pinShownFileTab,
@@ -661,6 +663,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     onSessionsSurface,
     openFileTabInGroup,
     handleOpenFileHistoryDiff,
+    handleOpenWorkspaceDiff,
     handleSelectFileTab,
     handleCloseFileTab,
     handlePinFileTab,
@@ -1003,6 +1006,11 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
         openFileHistoryDiff(path);
         return;
       }
+      // The issue detail can be open while its session is not current, so the
+      // newest turn's snapshots are not loaded. Still bring 变更 forward with
+      // the file selected in the worktree diff; fall back to the source file
+      // only when the diff panel cannot open.
+      if (openWorkspaceDiff(path)) return;
       handleOpenFile(path);
     },
     onOpenPlanning: setPlanningIssueId,

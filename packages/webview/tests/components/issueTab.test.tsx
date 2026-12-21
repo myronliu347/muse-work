@@ -980,6 +980,110 @@ describe("issue tab", () => {
     expect(within(frame).getByTestId("diff-file-path")).toHaveTextContent("app.tsx");
   });
 
+  it("jumps to the diff pane from 本轮改动 in the issue detail", async () => {
+    resetWebviewStores();
+    stubAssistant([]);
+    stubWideViewport();
+    vi.spyOn(MuseApiClient.prototype, "getMessages").mockImplementation(async (id) => {
+      if (id !== "plan-radii") return { messages: [], hasMore: false };
+      return {
+        messages: [
+          textMessage("u1", "改一下圆角"),
+          {
+            id: "a1",
+            role: "assistant",
+            timestamp: "2026-10-22T00:00:01.000Z",
+            blocks: [
+              { type: "text", content: "改好了" },
+              {
+                type: "file_history",
+                snapshots: [
+                  {
+                    filePath: "/work/radii/app.tsx",
+                    operation: "modify",
+                    additions: 2,
+                    deletions: 1,
+                    hunks: "@@ -1 +1 @@\n-old\n+new\n",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        hasMore: false,
+      };
+    });
+    const issueWithChanges = {
+      ...RADII_ISSUE,
+      updates: [
+        {
+          id: "turn-1",
+          at: Date.now(),
+          kind: "turn" as const,
+          summary: "回合结束",
+          changedFiles: ["/work/radii/app.tsx"],
+        },
+      ],
+      updateCount: 1,
+    };
+    const user = userEvent.setup();
+    render(
+      <MuseTheme>
+        <ChatApp
+          vscode={createMockVscode()}
+          host={createMockDesktopHost({ issueGroups: [issueWithChanges] })}
+        />
+      </MuseTheme>,
+    );
+
+    const frame = await screen.findByTestId("assistant-frame");
+    const dock = await ensureAssistantDock(frame, user);
+    const changes = await within(frame).findByTestId("dock-detail-changes");
+    await user.click(within(changes).getByText("app.tsx"));
+
+    await waitFor(() => {
+      expect(within(dock).getByTestId("desktop-panel-tab-diff")).toHaveClass(
+        "desktop-panel-tab--active",
+      );
+    });
+    // The issue session is not open, so the newest turn's snapshots are not
+    // loaded; the row still lands on 变更, showing the worktree diff.
+    expect(await within(dock).findByTestId("diff-mode-select")).toHaveTextContent(
+      "工作区改动",
+    );
+    sendExtensionMessage({
+      command: "desktopWorkspaceDiff",
+      result: {
+        kind: "ok",
+        files: [
+          {
+            path: "other.ts",
+            status: "modified",
+            additions: 1,
+            deletions: 1,
+            hunks: "@@ -1 +1 @@\n-old\n+other\n",
+            truncated: false,
+            binary: false,
+          },
+          {
+            path: "app.tsx",
+            status: "modified",
+            additions: 2,
+            deletions: 1,
+            hunks: "@@ -1 +1 @@\n-old\n+new\n",
+            truncated: false,
+            binary: false,
+          },
+        ],
+      },
+    });
+    const paths = await within(dock).findAllByTestId("diff-file-path");
+    const headerFor = (name: string) =>
+      paths.find((el) => el.textContent === name)?.closest("button");
+    expect(headerFor("app.tsx")).toHaveAttribute("aria-expanded", "true");
+    expect(headerFor("other.ts")).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("switches the dock to the file tab when a diff file is opened", async () => {
     resetWebviewStores();
     stubAssistant([]);

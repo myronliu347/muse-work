@@ -215,6 +215,20 @@ function fileBaseName(path: string): string {
   return cut >= 0 ? path.slice(cut + 1) : path;
 }
 
+/** The same file may arrive as a workdir-relative git path or an absolute
+ *  snapshot path; treat those as equal when selecting a target file. */
+function matchesDiffPath(
+  filePath: string,
+  target: string,
+  workdir?: string,
+): boolean {
+  if (filePath === target) return true;
+  if (displayFilePath(filePath, workdir) === displayFilePath(target, workdir)) {
+    return true;
+  }
+  return filePath.endsWith(`/${target}`) || target.endsWith(`/${filePath}`);
+}
+
 const PATCH_DIFF_OPTIONS = {
   diffStyle: "unified" as const,
   disableFileHeader: true,
@@ -396,6 +410,9 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   // for large workspace diffs — data is still loaded once for all files).
   // The expanded path survives refreshes; defaults to the first file.
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
+  // File to expand once the next workspace-diff response arrives (set when a
+  // diffView target comes from outside the pane, e.g. 本轮改动).
+  const pendingSelectRef = useRef<string | null>(null);
   // Tree view splits the panel into a selected-file diff (left) and a
   // directory-organized change tree (right). It starts open when there are
   // files and the pane can fit the column. An empty diff or a pane that is
@@ -724,6 +741,28 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
             ? { kind: "error", message: result.message || "无法读取差异" }
             : { kind: "not-a-repo" },
       );
+      const pendingTarget = pendingSelectRef.current;
+      if (pendingTarget) {
+        pendingSelectRef.current = null;
+        if (modeRef.current === "unstaged") {
+          const targetFiles: WorkspaceDiffFile[] =
+            result?.kind === "ok" && Array.isArray(result.files)
+              ? result.files
+              : [];
+          const hit = targetFiles.find((file) =>
+            matchesDiffPath(file.path, pendingTarget, workdirRef.current),
+          );
+          if (hit) {
+            setExpandedPath(hit.path);
+            setTreeSelected(hit.path);
+          } else {
+            // The file is not part of this diff; drop the placeholder target
+            // so the usual first-file default applies.
+            setExpandedPath((prev) => (prev === pendingTarget ? null : prev));
+            setTreeSelected((prev) => (prev === pendingTarget ? null : prev));
+          }
+        }
+      }
       // Default the first file to expanded on the first diff; keep the
       // currently expanded file across refreshes once the user has chosen one.
       setExpandedPath((prev) => prev ?? result?.files?.[0]?.path ?? null);
@@ -956,27 +995,39 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
 
   // A fresh diffView target (card row click) switches mode; the file target is
   // resolved against recentFiles (path may be relative vs absolute).
-  const prevDiffViewRef = useRef(diffView);
+  // The initial target applies on mount too: opening the pane for the first
+  // time with a target must still select that file.
+  const initialDiffViewRef = useRef(diffView);
+  const prevDiffViewRef = useRef<DiffViewState | null>(null);
   useEffect(() => {
     if (!diffView || diffView === prevDiffViewRef.current) return;
+    const initial = prevDiffViewRef.current === null && diffView === initialDiffViewRef.current;
     prevDiffViewRef.current = diffView;
     if (diffView.mode === "unstaged") {
       setMode("unstaged");
       modeRef.current = "unstaged";
-      refresh(true);
+      if (diffView.file?.path) {
+        pendingSelectRef.current = diffView.file.path;
+        setExpandedPath(diffView.file.path);
+        setTreeSelected(diffView.file.path);
+      }
+      // A first mount already refreshes through the visibility effect.
+      if (!initial) refresh(true);
     } else {
       setMode("recent");
       modeRef.current = "recent";
       if (diffView.file?.path) {
         const files = recentFiles ?? [];
-        const hit = files.find((f) => f.path === diffView.file!.path);
+        const hit = files.find((f) =>
+          matchesDiffPath(f.path, diffView.file!.path, workdir),
+        );
         if (hit) {
           setExpandedPath(hit.path);
           setTreeSelected(hit.path);
         }
       }
     }
-  }, [diffView, refresh, recentFiles]);
+  }, [diffView, refresh, recentFiles, workdir]);
 
   const switchMode = (next: DiffMode) => {
     if (next === mode) return;

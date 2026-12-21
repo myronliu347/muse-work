@@ -42,6 +42,8 @@ export interface FilePanelHandlers {
   handlePinFileTab: (path: string) => void;
   handleRevealInFinder: (path: string) => void;
   handleOpenFileHistoryDiff: (path: string) => boolean;
+  /** Open the worktree diff with a file selected (本轮改动 fallback). */
+  handleOpenWorkspaceDiff: (path: string) => boolean;
   handleRevertFileHistory: (messageIds: string[]) => void;
   revertingFileHistory: boolean;
   handleFileTreeChange: (next: FileTreeState) => void;
@@ -394,6 +396,21 @@ export function useFilePanel({
     [tryOpenPanel, updatePanelGroup],
   );
 
+  // 本轮改动 row when the newest turn's snapshots are not loaded (the issue
+  // detail can be open while its session is not current): still bring 变更
+  // forward with the file selected in the worktree diff.
+  const handleOpenWorkspaceDiff = useCallback(
+    (path: string) => {
+      if (!path) return false;
+      if (!tryOpenPanel("diff")) return false;
+      updatePanelGroup({
+        diffView: { mode: "unstaged", file: { path } },
+      });
+      return true;
+    },
+    [tryOpenPanel, updatePanelGroup],
+  );
+
   // Undo button on the file-history card: restore the snapshots captured by
   // the newest turn. The server broadcasts messages:replace after reverting,
   // and since the reverted files now match their snapshots, the enriched
@@ -463,6 +480,7 @@ export function useFilePanel({
     handlePinFileTab,
     handleRevealInFinder,
     handleOpenFileHistoryDiff,
+    handleOpenWorkspaceDiff,
     handleRevertFileHistory,
     revertingFileHistory,
     handleFileTreeChange,

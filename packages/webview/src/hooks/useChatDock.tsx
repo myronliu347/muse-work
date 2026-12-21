@@ -555,8 +555,14 @@ export function useChatDock(input: {
     onRemotePreviewRetry: handleRemotePreviewRetry,
     onPreviewNavigate: handlePreviewNavigate,
     onAddComment: handleAddComment,
+    // An explicit file target on the issue's worktree diff (本轮改动 row)
+    // must reach the pane; otherwise the issue defaults to plain 工作区改动.
     diffView:
-      dockIssueId && diffView?.mode !== "recent" ? issueDiffView : diffView,
+      dockIssueId && diffView?.mode !== "recent"
+        ? diffView?.mode === "unstaged" && diffView.file
+          ? diffView
+          : issueDiffView
+        : diffView,
     recentFiles: dockIssueId ? issueRecentDiffFiles : recentDiffFiles,
     issues: assistantVisible
       ? (host?.issueGroups ?? []).map((group) => ({
