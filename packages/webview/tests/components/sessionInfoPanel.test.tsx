@@ -60,6 +60,74 @@ describe("SessionInfoPanel", () => {
     );
   });
 
+  it("keeps the wide card open when clicking outside", () => {
+    render(
+      <>
+        <SessionInfoPanel {...props} />
+        <button type="button">outside</button>
+      </>,
+    );
+    fireEvent.mouseDown(screen.getByText("outside"));
+    expect(screen.getByTestId("session-info-card")).toBeInTheDocument();
+  });
+
+  it("uses the chat content width when a dock narrows the Issue transcript", async () => {
+    const { container } = render(
+      <div className="chat-container desktop-layout">
+        <div className="desktop-chat-main">
+          <div className="messages-column">
+            <div data-testid="narrow-host">
+              <SessionInfoPanel {...props} />
+            </div>
+          </div>
+        </div>
+      </div>,
+    );
+    const main = container.querySelector(".desktop-chat-main") as HTMLElement;
+    const column = container.querySelector(".messages-column") as HTMLElement;
+    const host = container.querySelector(".chat-container") as HTMLElement;
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+      width: 1200,
+      height: 600,
+      top: 0,
+      left: 0,
+      right: 1200,
+      bottom: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(main, "getBoundingClientRect").mockReturnValue({
+      width: 900,
+      height: 600,
+      top: 0,
+      left: 0,
+      right: 900,
+      bottom: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(column, "getBoundingClientRect").mockReturnValue({
+      width: 700,
+      height: 400,
+      top: 0,
+      left: 0,
+      right: 700,
+      bottom: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("session-info-panel"),
+      ).toHaveClass("session-info-panel--narrow");
+    });
+  });
+
   it("folds into a trigger + dropdown when the pane gets narrow", async () => {
     render(<SessionInfoPanel {...props} />);
     const panel = screen.getByTestId("session-info-panel");

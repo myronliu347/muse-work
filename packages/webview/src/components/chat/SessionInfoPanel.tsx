@@ -77,17 +77,27 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
       const column = host.querySelector(".messages-column");
       const columnRect = column?.getBoundingClientRect();
       if (columnRect && columnRect.width > 0) {
-        // The chat column ignores the sidebar padding, so compare the actual
-        // gap to its right edge rather than the full page width.
-        const gap = hostRect.right - columnRect.right;
+        // `.chat-container` also wraps the optional right dock; compare to the
+        // actual chat content panel (left of the dock) instead of the whole
+        // frame so an open dock cannot make a cramped Issue transcript look
+        // "wide enough" for the card.
+        const content = column
+          ? (column.closest(".desktop-chat-main") as HTMLElement | null)
+          : null;
+        const boundaryRect = (content ?? host).getBoundingClientRect();
+        const gap = boundaryRect.right - columnRect.right;
         setWide(gap >= SESSION_INFO_CARD_WIDTH + 18 + 16);
       } else {
-        setWide(sessionInfoWideForWidth(hostRect.width));
+        const content = host.querySelector<HTMLElement>(".desktop-chat-main");
+        const width = content?.getBoundingClientRect().width ?? hostRect.width;
+        setWide(sessionInfoWideForWidth(width));
       }
     };
     sync();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
     observer?.observe(host);
+    const content = host.querySelector<HTMLElement>(".desktop-chat-main");
+    if (content) observer?.observe(content);
     const layout = host.closest(".desktop-layout");
     const mutation =
       layout && typeof MutationObserver !== "undefined"
@@ -114,7 +124,9 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
   }, [wide]);
 
   useEffect(() => {
-    if (!open) return;
+    // Wide mode is the persistent info card: clicking elsewhere must not fold
+    // it away. Only the narrow dropdown dismisses from outside/Escape.
+    if (wide || !open) return;
     const onMouseDown = (event: MouseEvent) => {
       // A transcript dialog is opened from the card and lives outside it.
       // Interacting with that dialog must not fold the card away underneath.
@@ -181,7 +193,7 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
       ref={rootRef}
       className={`session-info-panel${
         wide ? " session-info-panel--wide" : " session-info-panel--narrow"
-      }${open ? " session-info-panel--open" : ""}`}
+      }${wide || open ? " session-info-panel--open" : ""}`}
       aria-label="会话信息"
       data-testid="session-info-panel"
     >
@@ -190,9 +202,11 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
         className="session-info-trigger"
         aria-label="会话信息"
         title="会话信息"
-        aria-expanded={open}
+        aria-expanded={wide || open}
         aria-controls="session-info-card"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!wide) setOpen((value) => !value);
+        }}
         data-testid="session-info-trigger"
       >
         <i
@@ -200,7 +214,7 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
           aria-hidden="true"
         />
       </button>
-      {open ? (
+      {wide || open ? (
         <div
           className={`session-info-card${
             envMenuOpen ? " session-info-card--menu-open" : ""
