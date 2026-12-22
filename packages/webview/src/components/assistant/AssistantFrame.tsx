@@ -12,6 +12,7 @@ import type { BotWorkspaceContextValue } from "../desktop/BotTabs";
 import { DesktopPanelSlots, type DesktopPanelSlotsProps } from "../desktop/DesktopPanelSlots";
 import type { PanelSelection } from "../desktop/botWorkspace";
 import { ChatBody } from "../chat/ChatBody";
+import { SessionInfoPanel } from "../chat/SessionInfoPanel";
 import type { MessageInputHandle } from "../chat/MessageInput";
 import { IssueSessionHeader, type IssueViewTab } from "../issue/IssueSessionHeader";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
@@ -21,6 +22,7 @@ import { PANEL_MIN_WIDTH } from "../../muse/layout";
 import { DOCK_DETAIL_TAB } from "../../muse/panelTabs";
 import { ResizableSplit } from "../shared/ResizableSplit";
 import { useConversationColumnWidth } from "../../hooks/useConversationColumnWidth";
+import type { ChatAppCore } from "../../hooks/useChatAppCore";
 import type { BotIssueBoard } from "../../hooks/useBotIssueBoard";
 import type { MuseApiClient } from "../../muse/apiClient";
 import { isSplitIssueGroup } from "../../utils/issueGroups";
@@ -85,6 +87,7 @@ export function AssistantFrame({
   revertingFileHistory,
   openFileHistoryDiff,
   postToHost,
+  patchPane,
   dispatch,
   handleEditQueuedMessage,
   handleDeleteQueuedMessage,
@@ -135,6 +138,7 @@ export function AssistantFrame({
   revertingFileHistory: boolean;
   openFileHistoryDiff: (path: string) => void;
   postToHost: (message: Record<string, unknown>) => void;
+  patchPane: ChatAppCore["patchPane"];
   dispatch: React.Dispatch<ChatAction>;
   handleEditQueuedMessage: (id: string) => void;
   handleDeleteQueuedMessage: (id: string) => void;
@@ -227,6 +231,42 @@ export function AssistantFrame({
     />
   ) : null;
 
+  const issueSessionInfo = shownIssueGroup ? (
+    <SessionInfoPanel
+      key={state.currentSession?.id ?? shownIssueGroup.issueId}
+      workdir={dockWorkdir ?? state.workdir}
+      tasks={state.tasks}
+      isTaskListCollapsed={state.isTaskListCollapsed}
+      onToggleTaskList={() =>
+        dispatch({ type: "TOGGLE_TASK_LIST_COLLAPSE" })
+      }
+      backgroundTasks={state.backgroundTasks}
+      isBackgroundTasksCollapsed={state.isBackgroundTasksCollapsed}
+      onToggleBackgroundTasks={() =>
+        dispatch({ type: "TOGGLE_BACKGROUND_TASKS_COLLAPSE" })
+      }
+      onStopTask={(taskId) =>
+        postToHost({ command: "stopBackgroundTask", taskId })
+      }
+      sessionId={state.currentSession?.id}
+      vscode={vscode}
+      onRevealWorkdir={(path) =>
+        postToHost({ command: "revealInFinder", path })
+      }
+      onOpenAgentTranscript={(task) =>
+        patchPane({
+          agentTranscript: {
+            subagentId: task.subagentId ?? task.id,
+            title:
+              task.description?.trim() ||
+              task.command?.trim() ||
+              "Agent",
+          },
+        })
+      }
+    />
+  ) : null;
+
   const shownIssueHeader = shownIssueGroup ? (
     <IssueSessionHeader
       placement="corner"
@@ -238,6 +278,7 @@ export function AssistantFrame({
       }}
       showTabs={isSplitIssueGroup(shownIssueGroup)}
       executionEnabled={Boolean(shownIssueGroup.executionSessionId)}
+      actions={issueSessionInfo}
     />
   ) : null;
 
@@ -309,6 +350,7 @@ export function AssistantFrame({
             <div className="assistant-split-passthrough">
             <div className="issue-tab-transcript" data-testid="issue-tab-transcript">
               <ChatBody
+                hideInlineTaskLists
                 hideWelcome={issueLoading ? true : !issueShowWelcome}
                 transcriptSkeleton={issueLoading}
                 onSelectPrompt={(text) => messageInputRef.current?.setText(text)}

@@ -1162,6 +1162,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       revertingFileHistory={revertingFileHistory}
       openFileHistoryDiff={openFileHistoryDiff}
       postToHost={postToHost}
+      patchPane={patchPane}
       dispatch={dispatch}
       handleEditQueuedMessage={handleEditQueuedMessage}
       handleDeleteQueuedMessage={handleDeleteQueuedMessage}

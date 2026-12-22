@@ -770,6 +770,31 @@ describe("issue tab", () => {
     expect(within(back).queryByText("今天想让我帮你做些什么？")).toBeNull();
   });
 
+  it("shows the session info panel inside an Issue session detail", async () => {
+    resetWebviewStores();
+    stubAssistant([]);
+    stubWideViewport();
+    const user = userEvent.setup();
+    render(
+      <MuseTheme>
+        <ChatApp
+          vscode={createMockVscode()}
+          host={createMockDesktopHost({
+            issueGroups: [RADII_ISSUE],
+          })}
+        />
+      </MuseTheme>,
+    );
+
+    const frame = await screen.findByTestId("assistant-frame");
+    const dock = await ensureAssistantDock(frame, user);
+    await user.click(within(dock).getByRole("button", { name: "打开会话" }));
+    expect((await within(frame).findAllByText(RADII_MESSAGE)).length).toBeGreaterThan(0);
+
+    expect(within(frame).getByTestId("session-info-panel")).toBeInTheDocument();
+    expect(within(frame).getByTestId("session-info-trigger")).toBeInTheDocument();
+  });
+
   it("scrolls the issue transcript clear of the icon rail", async () => {
     resetWebviewStores();
     stubAssistant([]);
