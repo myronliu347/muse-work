@@ -547,6 +547,8 @@ export interface MessageInputProps {
   initialAttachedImages?: AttachedImage[];
   /** Optional slot rendered at the top-left of the input box (desktop workdir selector). */
   workdirSelector?: React.ReactNode;
+  /** Optional worktree mode / branch selector, rendered after the permission control. */
+  worktreeSelector?: React.ReactNode;
   /** Optional /rewind popup rendered above the input box, anchored to .input-wrapper. */
   rewindPopup?: React.ReactNode;
   /** Optional /model popup rendered above the input box, anchored to .input-wrapper. */
@@ -594,7 +596,6 @@ export interface FileSuggestionDropdownProps {
   selectedIndex: number;
   onSelect: (file: FileItem) => void;
   onClose: () => void;
-  position: { top: number; left: number };
   filterText: string;
   isLoading?: boolean;
   browsePath?: string;

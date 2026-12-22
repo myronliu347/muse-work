@@ -3,11 +3,13 @@ import { MessageInjector } from "../utils/messageInjector.js";
 import { screenshotWebp, elementScreenshotWebp } from "../utils/screenshot.js";
 
 /**
- * Draft new-session page with the decorative sender cat.
+ * Draft new-session page (the decorative sender cat was removed).
  * Captures a full desktop viewport + a tight crop around the composer.
  */
-test.describe("Desktop New Session Sender Cat", () => {
-  test("capture sender cat on new-session page", async ({ webviewPage }) => {
+test.describe("Desktop New Session", () => {
+  test("capture new-session page without the sender cat", async ({
+    webviewPage,
+  }) => {
     const injector = new MessageInjector(webviewPage);
 
     await webviewPage.setViewportSize({ width: 1280, height: 800 });
@@ -39,7 +41,7 @@ test.describe("Desktop New Session Sender Cat", () => {
     await expect(webviewPage.getByTestId("new-session-page")).toBeVisible();
     await expect(
       webviewPage.getByTestId("new-session-sender-cat"),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(webviewPage.getByTestId("welcome-headline")).toBeVisible();
 
     await webviewPage.evaluate(() => {

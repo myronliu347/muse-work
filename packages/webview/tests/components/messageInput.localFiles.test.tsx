@@ -86,7 +86,7 @@ describe("MessageInput local file pick", () => {
     expect(screen.queryByTestId("input-workdir-row")).toBeNull();
   });
 
-  it("shows the footer only when a workdir selector is provided", () => {
+  it("lays out draft context above the card as workdir → permission → worktree", () => {
     const vscode = stubVscode();
     render(
       <MessageInput
@@ -95,13 +95,27 @@ describe("MessageInput local file pick", () => {
         onAbortMessage={vi.fn()}
         vscode={vscode}
         workdirSelector={<span data-testid="workdir-slot">workdir</span>}
+        worktreeSelector={<span data-testid="worktree-slot">worktree</span>}
       />,
     );
     const content = document.querySelector(".input-content");
-    const metaRow = screen.getByTestId("input-workdir-row");
-    expect(content?.contains(metaRow)).toBe(false);
-    expect(screen.getByTestId("workdir-slot")).toBeTruthy();
-    expect(metaRow.querySelector(".permission-mode-select")).toBeTruthy();
+    const topbar = screen.getByTestId("input-workdir-row");
+    expect(topbar).toHaveClass("input-topbar");
+    expect(content?.contains(topbar)).toBe(false);
+    const workdirSlot = screen.getByTestId("workdir-slot");
+    const permission = topbar.querySelector(".permission-mode-select");
+    const worktreeSlot = screen.getByTestId("worktree-slot");
+    expect(permission).toBeTruthy();
+    expect(topbar.contains(permission)).toBe(true);
+    expect(
+      workdirSlot.compareDocumentPosition(permission!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      permission!.compareDocumentPosition(worktreeSlot) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(content?.querySelector(".permission-mode-select")).toBeNull();
   });
 
   it("click posts desktopSelectFiles; result inserts @file tags", async () => {

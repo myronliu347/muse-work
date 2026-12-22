@@ -1,5 +1,4 @@
 import React from "react";
-import { WELCOME_PROMPTS } from "./welcomePrompts";
 import { useMuseTheme } from "../../ui/theme";
 import museM from "../../assets/muse-m.png";
 import "../../styles/WelcomeView.css";
@@ -10,7 +9,7 @@ export interface WelcomeViewProps {
   onLogin: () => void;
   /** When true, skip the full-height flex shell (parent owns centering). */
   embedded?: boolean;
-  /** Fill the composer with a starter prompt; do not send. */
+  /** @deprecated Prompt cards were removed; kept for caller compatibility. */
   onSelectPrompt?: (text: string) => void;
 }
 
@@ -19,7 +18,6 @@ const WelcomeView: React.FC<WelcomeViewProps> = ({
   hasDirectConnectConfig,
   onLogin,
   embedded = false,
-  onSelectPrompt,
 }) => {
   const { effective } = useMuseTheme();
   const showLogo = effective !== "light";
@@ -39,23 +37,6 @@ const WelcomeView: React.FC<WelcomeViewProps> = ({
         ) : null}
         今天想让我帮你做些什么？
       </h1>
-      <div className="welcome-cards" data-testid="welcome-cards">
-        {WELCOME_PROMPTS.map((card) => (
-          <button
-            key={card.id}
-            type="button"
-            className="welcome-card"
-            data-testid={`welcome-card-${card.id}`}
-            onClick={() => onSelectPrompt?.(card.prompt)}
-          >
-            <span className="welcome-card-icon" aria-hidden="true">
-              <i className={`codicon codicon-${card.icon}`} />
-            </span>
-            <span className="welcome-card-title">{card.title}</span>
-            <span className="welcome-card-desc">{card.description}</span>
-          </button>
-        ))}
-      </div>
       {showLogin && (
         <div className="welcome-login" data-testid="welcome-login">
           <div className="welcome-login-hint">登录后即可开始使用~</div>

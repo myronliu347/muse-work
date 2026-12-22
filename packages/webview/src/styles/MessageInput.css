@@ -14,6 +14,14 @@
   overflow: visible;
 }
 
+/* Anchoring surface for popups that must sit directly above the sender card
+   instead of following the text caret. */
+.input-sender {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
 .input-row {
   display: flex;
   gap: var(--space-2);
@@ -40,53 +48,34 @@
 }
 
 /* Focus recolors the stroke. Hover stays on the resting border. */
-.input-wrapper:focus-within .input-content,
-.input-wrapper:focus-within .input-meta-row {
+.input-wrapper:focus-within .input-content {
   border-color: var(--border-focus);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .input-content,
-  .input-meta-row {
+  .input-content {
     transition: none;
   }
 }
 
-/* Footer: own surface, tucked under the sender so the sender keeps its
-   rounded bottom corners. */
-.input-meta-row {
+/* Draft context row: workdir · permission · work location · branch, all in
+   one flat row above the sender card. Every item has the same 30px hit box
+   and 8px inner padding so the gaps stay even. */
+.input-topbar {
   position: relative;
-  z-index: 1;
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 4px 2px;
   min-width: 0;
-  min-height: 44px;
-  width: 100%;
-  margin: -16px 0 0;
-  /* Top padding includes the 16px sender overlap; extra 6px below the seam centers 24px controls in the visible footer strip. */
-  padding: 22px var(--space-3) 10px;
+  min-height: 34px;
+  margin: 0 0 8px;
+  padding: 0 8px;
   box-sizing: border-box;
-  overflow: visible;
-  background: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
-  border-top: 0;
-  border-radius: 0 0 16px 16px;
-  transition: border-color 0.18s ease;
 }
 
-:root[data-theme="light"] .input-meta-row {
-  background: var(--surface-card);
-}
-
-.input-meta-row:has(.permission-mode-panel),
-.input-meta-row:has(.desktop-workdir-menu) {
-  z-index: 3;
-}
-
-.input-meta-row .desktop-workdir-container,
-.input-meta-row .desktop-worktree-controls,
-.input-meta-row .permission-mode-container {
+.input-topbar .desktop-workdir-container {
   min-width: 0;
   position: relative;
   flex-shrink: 0;
@@ -94,83 +83,105 @@
   align-items: center;
 }
 
-.input-meta-row .desktop-workdir-trigger,
-.input-meta-row .permission-mode-select {
+/* Flatten the worktree group so its children (mode + branch) share the
+   topbar's gap with the folder and permission controls. */
+.input-topbar .desktop-worktree-controls {
+  display: contents;
+}
+
+.input-topbar .permission-mode-container {
+  min-width: 0;
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.input-topbar .desktop-workdir-trigger,
+.input-topbar .permission-mode-select {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   box-sizing: border-box;
-  height: 24px;
-  max-width: 220px;
+  height: 30px;
+  max-width: 240px;
   margin: 0;
-  padding: 0 6px;
+  padding: 0 8px;
   border: none;
-  border-radius: var(--radius-2);
+  border-radius: 8px;
   background: transparent;
   color: var(--text-primary);
-  font-size: var(--font-size-1);
-  font-weight: 400;
+  font-size: 14px;
+  font-weight: 500;
   font-family: inherit;
-  line-height: 24px;
+  line-height: 30px;
   cursor: pointer;
   outline: none;
 }
 
-.input-meta-row .desktop-workdir-trigger:hover,
-.input-meta-row .permission-mode-select:hover,
-.input-meta-row .permission-mode-select:focus {
+.input-topbar .desktop-workdir-trigger--ghost {
+  padding: 0 8px;
+}
+
+.input-topbar .desktop-workdir-trigger:hover,
+.input-topbar .permission-mode-select:hover,
+.input-topbar .permission-mode-select:focus-visible {
   background-color: var(--surface-muted);
   color: var(--text-primary);
 }
 
-.input-meta-row .desktop-workdir-trigger .codicon-folder-opened,
-.input-meta-row .desktop-workdir-trigger .codicon-git-branch,
-.input-meta-row .permission-mode-icon {
-  width: 14px;
-  height: 14px;
-  font-size: var(--font-size-1);
-  opacity: 0.78;
+.input-topbar .desktop-workdir-trigger:focus-visible,
+.input-topbar .permission-mode-select:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.input-topbar .permission-mode-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.input-topbar .desktop-workdir-trigger .codicon-folder-opened,
+.input-topbar .desktop-workdir-trigger .codicon-git-branch,
+.input-topbar .permission-mode-icon {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  opacity: 0.85;
   flex-shrink: 0;
   display: block;
 }
 
-.input-meta-row .permission-mode-icon.header-icon {
-  width: 14px;
-  height: 14px;
+.input-topbar .permission-mode-icon.header-icon {
+  width: 16px;
+  height: 16px;
 }
 
-.input-meta-row .desktop-workdir-name,
-.input-meta-row .permission-mode-label {
+.input-topbar .desktop-workdir-name,
+.input-topbar .permission-mode-label {
   min-width: 0;
-  max-width: 140px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.input-meta-row .desktop-workdir-caret,
-.input-meta-row .permission-mode-caret {
+.input-topbar .desktop-workdir-caret,
+.input-topbar .permission-mode-caret {
   position: static;
   transform: none;
-  font-size: var(--font-size-1);
-  opacity: 0.72;
+  font-size: 10px;
+  opacity: 0.55;
   flex-shrink: 0;
 }
 
-.input-meta-row .permission-mode-select.mode-acceptEdits,
-.input-meta-row .permission-mode-select.mode-bypassPermissions {
-  color: var(--text-primary);
-  font-weight: 400;
-}
-
-.input-meta-row .desktop-worktree-checkbox {
-  font-size: var(--font-size-1);
-  color: var(--text-secondary);
+.input-topbar .permission-mode-select.mode-bypassPermissions {
+  color: var(--status-warning-text);
 }
 
 .permission-mode-panel {
   position: absolute;
-  bottom: calc(100% + 6px);
+  top: calc(100% + 6px);
   left: 0;
   z-index: 10000;
   box-sizing: border-box;
@@ -342,8 +353,8 @@
 }
 
 .ai-abort-btn {
-  background: var(--surface-strong);
-  color: var(--text-primary);
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
 }
 
 .ai-send-btn:hover:not(:disabled) {
@@ -352,19 +363,20 @@
 }
 
 .ai-abort-btn:hover {
-  background: var(--surface-strong-hover);
-  filter: brightness(0.92);
+  background: var(--action-primary-bg-hover);
+  filter: none;
 }
 
 .ai-send-btn:disabled {
-  background: var(--surface-control);
-  color: var(--text-secondary);
-  opacity: 1;
+  /* Same primary accent, just faded — disabled state is 60% opacity. */
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+  opacity: 0.6;
   cursor: default;
 }
 
 .ai-send-btn:disabled:hover {
-  background-color: var(--surface-control);
+  background-color: var(--action-primary-bg);
   filter: none;
 }
 
@@ -431,7 +443,6 @@
 }
 
 @container composer (max-width: 420px) {
-  .input-meta-row .desktop-workdir-trigger,
   .input-model-select .muse-model-select.rt-SelectTrigger {
     max-width: 160px;
   }

@@ -52,30 +52,8 @@ test.describe("Product Specification Screenshots - UI Basic", () => {
     await expect(webviewPage.getByText("登 录")).toBeVisible();
 
     await expect(webviewPage.getByTestId("welcome-headline")).toBeVisible();
-    await expect(webviewPage.getByTestId("welcome-cards")).toBeVisible();
+    await expect(webviewPage.getByTestId("welcome-cards")).toHaveCount(0);
     await expect(webviewPage.getByTestId("welcome-login")).toBeVisible();
-    const geometry = await webviewPage.evaluate(() => {
-      const headline = document.querySelector(
-        '[data-testid="welcome-headline"]',
-      );
-      const login = document.querySelector(
-        '[data-testid="welcome-login"]',
-      ) as HTMLElement | null;
-      const cards = document.querySelector(
-        '[data-testid="welcome-cards"]',
-      ) as HTMLElement | null;
-      if (!headline || !login || !cards) return null;
-      return {
-        hasHeadline: !!headline,
-        widthDelta: Math.round(
-          login.getBoundingClientRect().width -
-            cards.getBoundingClientRect().width,
-        ),
-      };
-    });
-    expect(geometry).not.toBeNull();
-    expect(geometry!.hasHeadline).toBe(true);
-    expect(Math.abs(geometry!.widthDelta)).toBeLessThan(8);
 
     await screenshotWebp(
       webviewPage,

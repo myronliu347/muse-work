@@ -1,10 +1,9 @@
 /** @vitest-environment jsdom */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import WelcomeView from "../../src/components/chat/WelcomeView";
 import { MuseTheme } from "../../src/ui/theme";
-import { WELCOME_PROMPTS } from "../../src/components/chat/welcomePrompts";
 
 function renderWelcome(
   props: Partial<React.ComponentProps<typeof WelcomeView>> = {},
@@ -22,23 +21,12 @@ function renderWelcome(
 }
 
 describe("WelcomeView", () => {
-  it("renders the headline and four prompt cards", () => {
+  it("renders the headline without prompt cards", () => {
     renderWelcome({ embedded: true });
     expect(screen.getByTestId("welcome-headline")).toHaveTextContent(
       "今天想让我帮你做些什么？",
     );
-    for (const card of WELCOME_PROMPTS) {
-      expect(screen.getByTestId(`welcome-card-${card.id}`)).toHaveTextContent(
-        card.title,
-      );
-    }
-  });
-
-  it("fills the composer via onSelectPrompt when a card is clicked", () => {
-    const onSelectPrompt = vi.fn();
-    renderWelcome({ embedded: true, onSelectPrompt });
-    fireEvent.click(screen.getByTestId("welcome-card-explore"));
-    expect(onSelectPrompt).toHaveBeenCalledWith(WELCOME_PROMPTS[0]!.prompt);
+    expect(screen.queryByTestId("welcome-cards")).not.toBeInTheDocument();
   });
 
   it("shows the login CTA when unauthenticated without direct-connect", () => {

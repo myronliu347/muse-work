@@ -157,7 +157,7 @@ test.describe("Desktop App Screenshots", () => {
 
     await expect(webviewPage.getByTestId("desktop-sidebar")).toBeVisible();
     await expect(webviewPage.getByTestId("desktop-workdir")).toContainText(
-      "选择工作目录…",
+      "默认工作目录",
     );
     // Regression guard: the empty-messages body must render the welcome
     // page, not the LoadingLogo sweep. The sweep appeared before because
@@ -274,10 +274,12 @@ test.describe("Desktop App Screenshots", () => {
       webviewPage.getByTestId("desktop-worktree-controls"),
     ).toBeVisible();
     await expect(
-      webviewPage.getByTestId("desktop-worktree-checkbox"),
+      webviewPage.getByTestId("desktop-worktree-mode-selector"),
     ).toBeVisible();
 
-    // Open the branch selector dropdown.
+    // Switch the work-location mode to worktree, then open the branch selector.
+    await webviewPage.getByTestId("desktop-worktree-mode-selector").click();
+    await webviewPage.getByTestId("desktop-worktree-mode-worktree").click();
     await webviewPage.getByTestId("desktop-branch-selector").click();
     await expect(webviewPage.getByTestId("desktop-branch-menu")).toBeVisible();
     await expect(webviewPage.getByTestId("desktop-branch-item")).toHaveCount(3);

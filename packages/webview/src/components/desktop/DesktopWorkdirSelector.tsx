@@ -66,7 +66,7 @@ export const DesktopWorkdirSelector: React.FC<DesktopWorkdirSelectorProps> = ({
 
   const dirName = workdir
     ? workdir.split(/[\\/]/).filter(Boolean).pop() || workdir
-    : "选择工作目录…";
+    : "默认工作目录";
 
   const handleBrowse = useCallback(() => {
     setMenuOpen(false);
@@ -95,7 +95,7 @@ export const DesktopWorkdirSelector: React.FC<DesktopWorkdirSelectorProps> = ({
         className={`desktop-workdir-trigger${variant === "ghost" ? " desktop-workdir-trigger--ghost" : ""}`}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={() => setMenuOpen((o) => !o)}
-        title={workdir ? displayHomePath(workdir) : "选择工作目录…"}
+        title={workdir ? displayHomePath(workdir) : "默认工作目录"}
         data-testid={testId}
         aria-expanded={menuOpen}
         role="button"

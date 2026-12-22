@@ -98,7 +98,8 @@ test.describe("Desktop git context and worktree create", () => {
     await expect(
       webviewPage.getByTestId("desktop-worktree-controls"),
     ).toBeVisible();
-    await webviewPage.getByTestId("desktop-worktree-checkbox").click();
+    await webviewPage.getByTestId("desktop-worktree-mode-selector").click();
+    await webviewPage.getByTestId("desktop-worktree-mode-worktree").click();
     await injector.clearMessageLog();
 
     await webviewPage.focus('[data-testid="message-input"]');
@@ -138,6 +139,8 @@ test.describe("Desktop git context and worktree create", () => {
       webviewPage.getByTestId("desktop-worktree-controls"),
     ).toBeVisible();
 
+    await webviewPage.getByTestId("desktop-worktree-mode-selector").click();
+    await webviewPage.getByTestId("desktop-worktree-mode-worktree").click();
     await webviewPage.getByTestId("desktop-branch-selector").click();
     await expect(webviewPage.getByTestId("desktop-branch-menu")).toBeVisible();
     await webviewPage
@@ -148,7 +151,6 @@ test.describe("Desktop git context and worktree create", () => {
       "develop",
     );
 
-    await webviewPage.getByTestId("desktop-worktree-checkbox").click();
     await injector.clearMessageLog();
 
     await webviewPage.focus('[data-testid="message-input"]');

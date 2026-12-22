@@ -20,7 +20,6 @@ function renderPopup(commands: Command[], selectedIndex = 0) {
       selectedIndex={selectedIndex}
       onSelect={onSelect}
       onClose={onClose}
-      position={{ top: 0, left: 0 }}
     />,
   );
   return { ...utils, onSelect, onClose };

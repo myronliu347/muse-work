@@ -115,25 +115,6 @@
   box-shadow: none;
 }
 
-.composer-surface:has(.composer-lead > *) .input-meta-row {
-  margin-top: 0;
-  border: none;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0 0 15px 15px;
-  background: var(--surface-panel);
-}
-
-/* The field's own border is removed here. Keep the seam on gray-6 when the
-   outer card border shifts on hover or focus. */
-.composer-surface:has(.composer-lead > *) .input-wrapper:focus-within .input-meta-row {
-  border-top-color: var(--border-subtle);
-}
-
-:root[data-theme="light"]
-  .composer-surface:has(.composer-lead > *)
-  .input-meta-row {
-  background: transparent;
-}
 .queue-edit-warning-banner {
   display: flex;
   align-items: center;

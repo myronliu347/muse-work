@@ -46,7 +46,8 @@ test.describe("worktree duplicate repro", () => {
     await expect(
       webviewPage.getByTestId("desktop-worktree-controls"),
     ).toBeVisible();
-    await webviewPage.getByTestId("desktop-worktree-checkbox").click();
+    await webviewPage.getByTestId("desktop-worktree-mode-selector").click();
+    await webviewPage.getByTestId("desktop-worktree-mode-worktree").click();
     await injector.clearMessageLog();
 
     await webviewPage.focus('[data-testid="message-input"]');

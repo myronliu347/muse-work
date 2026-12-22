@@ -163,6 +163,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       permissionMode,
       initialAttachedImages,
       workdirSelector,
+      worktreeSelector,
       rewindPopup,
       modelPopup,
       disabled,
@@ -243,14 +244,6 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     useEffect(() => {
       setSelectedSlashIndex(0);
     }, [slashCommand.filterText]);
-    const [dropdownPosition, setDropdownPosition] = useState({
-      top: 0,
-      left: 0,
-    });
-    const [slashPopupPosition, setSlashPopupPosition] = useState({
-      top: 0,
-      left: 0,
-    });
     const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
     const [browsePath, setBrowsePath] = useState("");
     const browsePathRef = useRef("");
@@ -655,20 +648,6 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       const textBeforeCursor = preCaretRange.toString();
       return detectAtMention(textBeforeCursor, textBeforeCursor.length);
     }, [detectAtMention]);
-
-    // Calculate dropdown position based on cursor
-    const calculateDropdownPosition = useCallback(() => {
-      if (!textareaRef.current) return { top: 0, left: 0 };
-
-      const textarea = textareaRef.current;
-
-      // Position at textarea top - CSS transform will move it up by dropdown height
-      // This ensures the dropdown appears above the input with proper spacing
-      return {
-        top: textarea.offsetTop,
-        left: textarea.offsetLeft,
-      };
-    }, []);
 
     // Handle input clearing when requested by parent
     useEffect(() => {
@@ -1382,7 +1361,6 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
           setIsLoadingSuggestions(false);
         } else {
           setAtMention(mentionState);
-          setDropdownPosition(calculateDropdownPosition());
           if (mentionIssuesOnly) {
             setSuggestions([]);
             setIsLoadingSuggestions(false);
@@ -1402,7 +1380,6 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
           closeSlashCommandPopup();
         } else {
           setSlashCommand(slashCommandState);
-          setSlashPopupPosition(calculateDropdownPosition());
           requestSlashCommands(slashCommandState.filterText);
         }
         selectionChangeTimerRef.current = null;
@@ -1412,7 +1389,6 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       detectSlashCommand,
       closeDropdown,
       closeSlashCommandPopup,
-      calculateDropdownPosition,
       requestFileSuggestions,
       requestSlashCommands,
       setBrowsePathBoth,
@@ -1712,8 +1688,65 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     return (
       <div className="input-container" data-testid="input-container">
         <div className="input-wrapper">
-          {/* Sender card. Footer (workdir + permission) sits as a sibling underneath. */}
-          <div className="input-content">
+          {workdirSelector ? (
+            <div className="input-topbar" data-testid="input-workdir-row">
+              {workdirSelector}
+              <div className="permission-mode-container" ref={permMenuRef}>
+                <button
+                  type="button"
+                  className={`permission-mode-select mode-${permissionMode || "acceptEdits"}`}
+                  aria-label="权限模式"
+                  aria-haspopup="dialog"
+                  aria-expanded={permMenuOpen}
+                  disabled={disabled}
+                  onClick={() => setPermMenuOpen((o) => !o)}
+                  data-testid="permission-mode-select"
+                >
+                  {permissionModeIcon(permissionMode)}
+                  <span className="permission-mode-label">
+                    {permissionModeLabel(permissionMode)}
+                  </span>
+                  <i
+                    className={`codicon codicon-chevron-${permMenuOpen ? "up" : "down"} permission-mode-caret`}
+                  />
+                </button>
+                {permMenuOpen && (
+                  <div
+                    className="permission-mode-panel"
+                    role="dialog"
+                    aria-label="权限设置"
+                    data-testid="permission-mode-panel"
+                  >
+                    <p className="permission-mode-desc">
+                      {permissionModeDescription(permissionMode)}
+                    </p>
+                    <label className="permission-mode-toggle-row">
+                      <span>允许完全访问</span>
+                      <span className="permission-mode-switch">
+                        <input
+                          type="checkbox"
+                          data-testid="permission-full-access-toggle"
+                          checked={permissionMode === "bypassPermissions"}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            handlePermissionModeSelect(
+                              e.target.checked
+                                ? "bypassPermissions"
+                                : "acceptEdits",
+                            )
+                          }
+                        />
+                        <span className="permission-mode-switch-slider" />
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </div>
+              {worktreeSelector}
+            </div>
+          ) : null}
+          <div className="input-sender">
+            <div className="input-content">
             <AttachedImages
               images={attachedImages}
               onRemove={handleRemoveAttachedImage}
@@ -1810,64 +1843,8 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             </div>
           </div>
 
-          {workdirSelector ? (
-            <div className="input-meta-row" data-testid="input-workdir-row">
-              {workdirSelector}
-              <div className="permission-mode-container" ref={permMenuRef}>
-              <button
-                type="button"
-                className={`permission-mode-select mode-${permissionMode || "acceptEdits"}`}
-                aria-label="权限模式"
-                aria-expanded={permMenuOpen}
-                disabled={disabled}
-                onClick={() => setPermMenuOpen((o) => !o)}
-                data-testid="permission-mode-select"
-              >
-                {permissionModeIcon(permissionMode)}
-                <span className="permission-mode-label">
-                  {permissionModeLabel(permissionMode)}
-                </span>
-                <i
-                  className={`codicon codicon-chevron-${permMenuOpen ? "up" : "down"} permission-mode-caret`}
-                />
-              </button>
-              {permMenuOpen && (
-                <div
-                  className="permission-mode-panel"
-                  role="dialog"
-                  aria-label="权限设置"
-                  data-testid="permission-mode-panel"
-                >
-                  <p className="permission-mode-desc">
-                    {permissionModeDescription(permissionMode)}
-                  </p>
-                  <label className="permission-mode-toggle-row">
-                    <span>允许完全访问</span>
-                    <span className="permission-mode-switch">
-                      <input
-                        type="checkbox"
-                        data-testid="permission-full-access-toggle"
-                        checked={permissionMode === "bypassPermissions"}
-                        disabled={disabled}
-                        onChange={(e) =>
-                          handlePermissionModeSelect(
-                            e.target.checked
-                              ? "bypassPermissions"
-                              : "acceptEdits",
-                          )
-                        }
-                      />
-                      <span className="permission-mode-switch-slider" />
-                    </span>
-                  </label>
-                </div>
-              )}
-            </div>
-          </div>
-          ) : null}
-
-          {/* File Suggestion Dropdown */}
-          <FileSuggestionDropdown
+            {/* File Suggestion Dropdown */}
+            <FileSuggestionDropdown
             suggestions={suggestions}
             isVisible={isFileMentionDropdownVisible({
               isActive: atMention.isActive,
@@ -1875,7 +1852,6 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             selectedIndex={selectedIndex}
             onSelect={handleFileSelect}
             onClose={closeDropdown}
-            position={dropdownPosition}
             filterText={atMention.filterText}
             issues={issueHits}
             onSelectIssue={insertIssueMention}
@@ -1890,14 +1866,16 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             }}
           />
 
-          <SlashCommandsPopup
-            commands={filteredSlashCommands}
-            isVisible={slashCommand.isActive && filteredSlashCommands.length > 0}
-            selectedIndex={selectedSlashIndex}
-            onSelect={handleSlashCommandSelect}
-            onClose={closeSlashCommandPopup}
-            position={slashPopupPosition}
-          />
+            <SlashCommandsPopup
+              commands={filteredSlashCommands}
+              isVisible={
+                slashCommand.isActive && filteredSlashCommands.length > 0
+              }
+              selectedIndex={selectedSlashIndex}
+              onSelect={handleSlashCommandSelect}
+              onClose={closeSlashCommandPopup}
+            />
+          </div>
 
           {/* /rewind 检查点弹窗，与历史记录弹窗共用 .input-wrapper 定位上下文 */}
           {rewindPopup}

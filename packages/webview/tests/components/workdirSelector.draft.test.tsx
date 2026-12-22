@@ -88,7 +88,17 @@ describe("Desktop workdir picker visibility", () => {
     sendCommand("updateMessages", { messages: [] });
 
     expect(screen.queryByTestId("desktop-workdir")).not.toBeInTheDocument();
-    expect(screen.queryByText("选择工作目录…")).not.toBeInTheDocument();
+    expect(screen.queryByText("默认工作目录")).not.toBeInTheDocument();
+  });
+
+  it("labels an unset workdir as 默认工作目录", () => {
+    renderDesktopApp();
+    readyDraft();
+    openSessions();
+
+    const trigger = screen.getByTestId("desktop-workdir");
+    expect(trigger).toHaveTextContent("默认工作目录");
+    expect(trigger).toHaveAttribute("title", "默认工作目录");
   });
 
   it("shortens workdir paths under the host home directory to ~", () => {

@@ -36,19 +36,61 @@
 .new-session-page .input-content {
   background: var(--surface-card);
   border-color: var(--border-subtle);
+  border-radius: 24px;
+  padding: 16px 16px 10px;
   box-shadow: 0 3px 8px var(--shadow-glow-soft);
 }
 
-.new-session-page .input-meta-row {
-  min-width: 0;
-  flex: 0 0 auto;
-  background: var(--surface-panel);
-  border-color: var(--border-subtle);
+.new-session-page .message-input {
+  font-size: 15px;
+  line-height: 24px;
+  min-height: 46px;
+  padding: 1px 2px;
 }
 
-:root[data-theme="light"] .new-session-page .input-meta-row {
-  background: var(--surface-card);
-  border-color: var(--border-subtle);
+.new-session-page .input-buttons-row {
+  height: 34px;
+  margin-top: 4px;
+  gap: 4px;
+}
+
+.new-session-page .input-buttons-row .toolbar-icon-button {
+  width: 34px;
+  height: 34px;
+}
+
+.new-session-page .input-buttons-row .toolbar-icon-button .codicon {
+  font-size: 18px;
+}
+
+.new-session-page .input-model-select {
+  height: 34px;
+}
+
+.new-session-page .input-model-select .muse-model-select.rt-SelectTrigger {
+  height: 34px;
+  line-height: 32px;
+  padding: 0 10px 0 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  border-radius: 10px;
+}
+
+.new-session-page .input-model-select .muse-model-select .rt-SelectIcon {
+  width: 10px;
+  height: 10px;
+  opacity: 0.55;
+}
+
+.new-session-page .ai-send-btn,
+.new-session-page .ai-abort-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.new-session-page .ai-send-btn svg {
+  width: 17px;
+  height: 17px;
 }
 
 .chat-container:has(.new-session-page) {
@@ -79,55 +121,16 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  /* Keep the perched cat inside the page box so overflow:auto cannot clip it. */
-  padding-top: 64px;
-}
-
-/* Decorative cat perched on the sender top-right; never captures clicks.
-   Asset is @2x for retina; box size is CSS logical pixels. */
-.new-session-sender-cat {
-  position: absolute;
-  right: -2px;
-  top: 0;
-  /* Above .input-content (z-index 2) so the cat is not clipped by the sender card. */
-  z-index: 3;
-  width: 170px;
-  height: 110px;
-  pointer-events: none;
-  user-select: none;
-}
-
-.new-session-sender-cat-img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: right bottom;
-  pointer-events: none;
-  image-rendering: auto;
 }
 
 @media (max-height: 700px) {
   .new-session-page-column {
     gap: var(--space-4);
   }
-
-  .new-session-page-composer {
-    padding-top: 48px;
-  }
-
-  .new-session-sender-cat {
-    width: 130px;
-    height: 84px;
-  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .new-session-page .input-content {
     background: var(--surface-card);
-  }
-
-  .new-session-page .input-meta-row {
-    background: var(--surface-panel);
   }
 }

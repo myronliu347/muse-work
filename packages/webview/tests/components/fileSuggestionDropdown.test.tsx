@@ -23,7 +23,6 @@ const hello: FileItem = {
   isDirectory: false,
 };
 
-const position = { top: 0, left: 0 };
 
 describe("FileSuggestionDropdown", () => {
   it("browse mode shows breadcrumb and enter chevron; click chevron does not select", () => {
@@ -38,7 +37,6 @@ describe("FileSuggestionDropdown", () => {
         selectedIndex={0}
         onSelect={onSelect}
         onClose={() => {}}
-        position={position}
         filterText=""
         browsePath="lib"
         onEnterDirectory={onEnterDirectory}
@@ -69,7 +67,6 @@ describe("FileSuggestionDropdown", () => {
         selectedIndex={0}
         onSelect={() => {}}
         onClose={() => {}}
-        position={position}
         filterText="hel"
         browsePath="lib"
       />,
@@ -93,7 +90,6 @@ describe("FileSuggestionDropdown", () => {
         onSelect={() => {}}
         onSelectIssue={() => {}}
         onClose={() => {}}
-        position={position}
         filterText=""
         browsePath=""
       />,
@@ -115,7 +111,6 @@ describe("FileSuggestionDropdown", () => {
         selectedIndex={0}
         onSelect={() => {}}
         onClose={() => {}}
-        position={position}
         filterText="zzz"
         isLoading={false}
       />,
@@ -132,7 +127,6 @@ describe("FileSuggestionDropdown", () => {
         selectedIndex={0}
         onSelect={() => {}}
         onClose={() => {}}
-        position={position}
         filterText=""
         isLoading={false}
       />,
@@ -150,7 +144,6 @@ describe("FileSuggestionDropdown", () => {
         selectedIndex={0}
         onSelect={() => {}}
         onClose={() => {}}
-        position={position}
         filterText="zzz"
         browsePath="lib"
         isLoading={false}

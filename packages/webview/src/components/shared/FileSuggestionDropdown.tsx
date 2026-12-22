@@ -11,7 +11,6 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
   selectedIndex,
   onSelect,
   onClose,
-  position,
   filterText,
   isLoading = false,
   browsePath = "",
@@ -75,11 +74,6 @@ export const FileSuggestionDropdown: React.FC<FileSuggestionDropdownProps> = ({
     <div
       ref={dropdownRef}
       className={`file-suggestion-dropdown${isBrowse ? " is-browse" : " is-search"}`}
-      style={{
-        position: "absolute",
-        top: `${position.top}px`,
-        left: `${position.left}px`,
-      }}
     >
       {isBrowse && !issuesOnly && !(issues.length > 0 && browsePath === "") && (
         <div className="suggestion-breadcrumb" data-testid="suggestion-breadcrumb">

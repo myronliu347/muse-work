@@ -1,12 +1,15 @@
 /* File Suggestion Dropdown Styles */
 .file-suggestion-dropdown {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  box-sizing: border-box;
+  width: 100%;
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2);
   box-shadow: 0 var(--space-1) var(--space-2) var(--shadow-glow);
   max-height: 300px;
-  min-width: 300px;
-  max-width: 500px;
   /* Long issue titles are truncated inside the row; never grow a horizontal
      scrollbar just because one row is wider than the popover. */
   overflow-x: hidden;
@@ -14,8 +17,6 @@
   z-index: 1000;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
   font-size: var(--font-size-1);
-  transform: translateY(-100%); /* Move dropdown up by its own height */
-  transform-origin: bottom left; /* Dropdown expands upward from bottom */
 }
 
 .suggestion-item {

@@ -138,32 +138,33 @@ export const ChatComposer = forwardRef<
       workdir={effectiveWorkdir ?? panelWorkdir}
       workdirSelector={
         host?.type === "desktop" && showDraftControls ? (
-          <>
-            <DesktopWorkdirSelector
-              host={effectiveHost}
-              workdir={effectiveWorkdir}
-              recentWorkdirs={host.recentWorkdirs}
-              onSelectWorkdir={host.onSelectWorkdir}
-              onSelectRecentWorkdir={host.onSelectRecentWorkdir}
-              onRemoveRecentWorkdir={host.onRemoveRecentWorkdir}
-              variant="ghost"
-            />
-            {effectiveWorkdir &&
-              gitBranches &&
-              gitBranches.branches.length > 0 && (
-                <DesktopWorktreeControls
-                  branches={gitBranches.branches}
-                  branch={worktreeBranch || gitBranches.current}
-                  worktreeChecked={worktreeChecked}
-                  onBranchChange={(branch) =>
-                    patchPane({ worktreeBranch: branch })
-                  }
-                  onWorktreeChange={(checked) =>
-                    patchPane({ worktreeChecked: checked })
-                  }
-                />
-              )}
-          </>
+          <DesktopWorkdirSelector
+            host={effectiveHost}
+            workdir={effectiveWorkdir}
+            recentWorkdirs={host.recentWorkdirs}
+            onSelectWorkdir={host.onSelectWorkdir}
+            onSelectRecentWorkdir={host.onSelectRecentWorkdir}
+            onRemoveRecentWorkdir={host.onRemoveRecentWorkdir}
+            menuPlacement="down"
+            variant="ghost"
+          />
+        ) : undefined
+      }
+      worktreeSelector={
+        host?.type === "desktop" &&
+        showDraftControls &&
+        effectiveWorkdir &&
+        gitBranches &&
+        gitBranches.branches.length > 0 ? (
+          <DesktopWorktreeControls
+            branches={gitBranches.branches}
+            branch={worktreeBranch || gitBranches.current}
+            worktreeChecked={worktreeChecked}
+            onBranchChange={(branch) => patchPane({ worktreeBranch: branch })}
+            onWorktreeChange={(checked) =>
+              patchPane({ worktreeChecked: checked })
+            }
+          />
         ) : undefined
       }
       rewindPopup={

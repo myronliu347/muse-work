@@ -1,7 +1,6 @@
 import React from "react";
 import "../../styles/NewSessionPage.css";
 import "../../styles/WelcomeView.css";
-import { SenderCat } from "./SenderCat";
 
 export interface NewSessionPageProps {
   welcome: React.ReactNode;
@@ -25,7 +24,6 @@ export const NewSessionPage: React.FC<NewSessionPageProps> = ({
           onFocus={onComposerFocus}
         >
           {composer}
-          <SenderCat />
         </div>
       </div>
     </div>

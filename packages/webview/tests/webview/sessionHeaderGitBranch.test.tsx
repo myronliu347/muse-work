@@ -79,7 +79,58 @@ describe("session header git branch", () => {
     });
 
     expect(screen.getByTestId("desktop-worktree-controls")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("desktop-worktree-mode-selector"),
+    ).toHaveTextContent("本地");
+    expect(
+      screen.getByTestId("desktop-worktree-mode-selector"),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("desktop-branch-selector")).not.toBeInTheDocument();
+    expect(screen.getByTestId("desktop-current-branch")).toHaveTextContent(
+      "main",
+    );
     expect(screen.queryByTestId("desktop-git-context")).not.toBeInTheDocument();
+  });
+
+  it("reveals the base-branch picker only in worktree mode", () => {
+    renderDesktop("/work/a");
+    act(() => {
+      sendCommand("desktopGitBranches", {
+        workdir: "/work/a",
+        result: { branches: ["main", "dev"], current: "main" },
+      });
+    });
+
+    expect(screen.queryByTestId("desktop-branch-selector")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-selector"));
+    expect(screen.getByTestId("desktop-worktree-mode-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("desktop-worktree-mode-local")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByTestId("desktop-worktree-mode-worktree")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-worktree"));
+    expect(screen.getByTestId("desktop-worktree-mode-selector")).toHaveTextContent(
+      "新建 worktree",
+    );
+    expect(screen.getByTestId("desktop-branch-selector")).toHaveTextContent(
+      "main",
+    );
+    expect(screen.queryByTestId("desktop-current-branch")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-selector"));
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-local"));
+    expect(screen.queryByTestId("desktop-branch-selector")).not.toBeInTheDocument();
+    expect(screen.getByTestId("desktop-worktree-mode-selector")).toHaveTextContent(
+      "本地",
+    );
+    expect(screen.getByTestId("desktop-current-branch")).toHaveTextContent(
+      "main",
+    );
   });
 
   it("keeps worktree opt-in across silent branch poll updates", () => {
@@ -91,14 +142,16 @@ describe("session header git branch", () => {
       });
     });
 
-    fireEvent.click(
-      screen.getByTestId("desktop-worktree-checkbox").querySelector("input")!,
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-selector"));
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-worktree"));
+    expect(screen.getByTestId("desktop-worktree-mode-selector")).toHaveTextContent(
+      "新建 worktree",
     );
     fireEvent.click(screen.getByTestId("desktop-branch-selector"));
     fireEvent.click(screen.getAllByTestId("desktop-branch-item")[1]!);
-    expect(
-      screen.getByTestId("desktop-worktree-checkbox").querySelector("input"),
-    ).toBeChecked();
+    expect(screen.getByTestId("desktop-worktree-mode-selector")).toHaveTextContent(
+      "新建 worktree",
+    );
     expect(screen.getByTestId("desktop-branch-selector")).toHaveTextContent(
       "dev",
     );
@@ -111,9 +164,9 @@ describe("session header git branch", () => {
       });
     });
 
-    expect(
-      screen.getByTestId("desktop-worktree-checkbox").querySelector("input"),
-    ).toBeChecked();
+    expect(screen.getByTestId("desktop-worktree-mode-selector")).toHaveTextContent(
+      "新建 worktree",
+    );
     expect(screen.getByTestId("desktop-branch-selector")).toHaveTextContent(
       "dev",
     );
@@ -128,9 +181,8 @@ describe("session header git branch", () => {
       });
     });
 
-    fireEvent.click(
-      screen.getByTestId("desktop-worktree-checkbox").querySelector("input")!,
-    );
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-selector"));
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-worktree"));
     fireEvent.click(screen.getByTestId("desktop-branch-selector"));
     fireEvent.click(screen.getAllByTestId("desktop-branch-item")[1]!);
     expect(screen.getByTestId("desktop-branch-selector")).toHaveTextContent(

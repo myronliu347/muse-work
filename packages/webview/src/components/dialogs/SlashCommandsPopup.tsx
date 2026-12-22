@@ -13,7 +13,6 @@ interface SlashCommandsPopupProps {
   selectedIndex: number;
   onSelect: (command: SlashCommand) => void;
   onClose: () => void;
-  position: { top: number; left: number };
 }
 
 const SYSTEM_COMMANDS = [
@@ -67,7 +66,6 @@ export const SlashCommandsPopup: React.FC<SlashCommandsPopupProps> = ({
   selectedIndex,
   onSelect,
   onClose,
-  position,
 }) => {
   const popupRef = useRef<HTMLDivElement>(null);
 
@@ -128,12 +126,6 @@ export const SlashCommandsPopup: React.FC<SlashCommandsPopupProps> = ({
     <div
       ref={popupRef}
       className="slash-commands-popup"
-      style={{
-        position: "absolute",
-        top: position.top,
-        left: position.left,
-        zIndex: 1000,
-      }}
       data-testid="slash-commands-popup"
     >
       {commands.length === 0 ? (
