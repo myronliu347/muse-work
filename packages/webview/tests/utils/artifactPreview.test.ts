@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { artifactImageGallery } from "../../src/utils/artifactPreview";
+import { setDisplayHomeDir } from "../../src/utils/filePathDisplay";
 
 const artifacts = [
   "/work/report.html",
@@ -9,6 +10,8 @@ const artifacts = [
 ];
 
 describe("artifactImageGallery", () => {
+  afterEach(() => setDisplayHomeDir(undefined));
+
   it("collects every image in display order and starts at the clicked one", () => {
     const { images, index } = artifactImageGallery("/work/b.png", artifacts);
 
@@ -25,6 +28,23 @@ describe("artifactImageGallery", () => {
 
     expect(images.map((image) => image.alt)).toEqual(["a.png", "b.png"]);
     expect(images[0].url).toMatch(/\/work\/radii\/shots\/a\.png$/);
+    expect(index).toBe(1);
+  });
+
+  it("expands ~/ artifact paths to a file URL using the configured home", () => {
+    setDisplayHomeDir("/Users/dev");
+    const { images, index } = artifactImageGallery(
+      "~/Documents/artifacts/b.png",
+      [
+        "~/Documents/artifacts/a.png",
+        "~/Documents/artifacts/b.png",
+      ],
+    );
+
+    expect(images.map((image) => image.url)).toEqual([
+      "file:///Users/dev/Documents/artifacts/a.png",
+      "file:///Users/dev/Documents/artifacts/b.png",
+    ]);
     expect(index).toBe(1);
   });
 

@@ -164,7 +164,7 @@ describe.skip("scroll updated task into view — task scroll target moved off sc
   });
 });
 
-describe("auto-hide when all tasks completed", () => {
+describe("tasks stay visible after completion", () => {
   const mixed = [
     {
       id: "1",
@@ -214,45 +214,18 @@ describe("auto-hide when all tasks completed", () => {
     vi.useRealTimers();
   });
 
-  it("hides immediately when loaded with all tasks completed", async () => {
+  it("shows the list when loaded with all tasks already completed", () => {
     renderChatApp();
     act(() => {
       sendCommand("updateTasks", { tasks: allCompleted });
     });
-    // 加载即全部完成：立即隐藏，不经历 5 秒展示
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10000);
-    });
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-list")).toHaveTextContent(
+      "任务列表 (2)",
+    );
+    expect(screen.getByTestId("task-list")).toHaveTextContent("已完成 2");
   });
 
-  it("stays visible 5s then hides when tasks complete during the session", async () => {
-    renderChatApp();
-    act(() => {
-      sendCommand("updateTasks", { tasks: mixed });
-    });
-    expect(screen.getByTestId("task-list")).toBeInTheDocument();
-
-    act(() => {
-      sendCommand("updateTasks", { tasks: allCompleted });
-    });
-    // 任务在用户观看期间完成：保留 5 秒宽限
-    expect(screen.getByTestId("task-list")).toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4999);
-    });
-    expect(screen.getByTestId("task-list")).toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
-  });
-
-  it("reappears when a new non-completed task arrives after auto-hide", async () => {
+  it("keeps completed tasks visible beyond the old 5s grace", async () => {
     renderChatApp();
     act(() => {
       sendCommand("updateTasks", { tasks: mixed });
@@ -262,10 +235,18 @@ describe("auto-hide when all tasks completed", () => {
     });
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(6000);
     });
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-list")).toHaveTextContent(
+      "任务列表 (2)",
+    );
+  });
 
+  it("shows a new task list after completion without any auto-hide step", () => {
+    renderChatApp();
+    act(() => {
+      sendCommand("updateTasks", { tasks: allCompleted });
+    });
     const withPending = [
       ...allCompleted,
       {
@@ -281,31 +262,13 @@ describe("auto-hide when all tasks completed", () => {
     act(() => {
       sendCommand("updateTasks", { tasks: withPending });
     });
-    expect(screen.getByTestId("task-list")).toBeInTheDocument();
+    expect(screen.getByTestId("task-list")).toHaveTextContent(
+      "任务列表 (3)",
+    );
   });
 });
 
 describe("desktop session switch via setInitialState", () => {
-  const mixed = [
-    {
-      id: "1",
-      subject: "任务一",
-      description: "",
-      status: "in_progress",
-      blocks: [],
-      blockedBy: [],
-      metadata: {},
-    },
-    {
-      id: "2",
-      subject: "任务二",
-      description: "",
-      status: "pending",
-      blocks: [],
-      blockedBy: [],
-      metadata: {},
-    },
-  ];
   const allCompleted = [
     {
       id: "1",
@@ -343,20 +306,18 @@ describe("desktop session switch via setInitialState", () => {
     vi.useRealTimers();
   });
 
-  it("stays hidden when switching from a session with incomplete tasks to an all-completed one", async () => {
+  it("keeps a completed task list visible after switching sessions", async () => {
     renderChatApp();
-    // 桌面端会话 A：存在未完成任务，任务列表可见
     act(() => {
       sendCommand("setInitialState", {
         messages: [],
-        tasks: mixed,
+        tasks: allCompleted,
         session: makeSession("session-a"),
         isAuthenticated: true,
       });
     });
-    expect(screen.getByTestId("task-list")).toBeInTheDocument();
+    expect(screen.getByTestId("task-list")).toHaveTextContent("任务列表 (2)");
 
-    // 桌面端侧边栏切换到会话 B：宿主一次性推送 setInitialState（不经过清空任务）
     act(() => {
       sendCommand("setInitialState", {
         messages: [],
@@ -365,36 +326,11 @@ describe("desktop session switch via setInitialState", () => {
         isAuthenticated: true,
       });
     });
-    // 会话 B 任务全部完成：立即隐藏，不经历 5 秒展示
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-list")).toHaveTextContent("任务列表 (2)");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10000);
     });
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
-  });
-
-  it("keeps the 5s grace when tasks complete within the same session", async () => {
-    renderChatApp();
-    act(() => {
-      sendCommand("setInitialState", {
-        messages: [],
-        tasks: mixed,
-        session: makeSession("session-a"),
-        isAuthenticated: true,
-      });
-    });
     expect(screen.getByTestId("task-list")).toBeInTheDocument();
-
-    // 同一会话内任务完成（会话 id 不变）：保留 5 秒宽限
-    act(() => {
-      sendCommand("updateTasks", { tasks: allCompleted });
-    });
-    expect(screen.getByTestId("task-list")).toBeInTheDocument();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(screen.queryByTestId("task-list")).not.toBeInTheDocument();
   });
 });

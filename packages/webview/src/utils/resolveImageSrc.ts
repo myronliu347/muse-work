@@ -1,3 +1,4 @@
+import { expandHomePath } from "./filePathDisplay";
 import { pathToFileUrl } from "./pathToFileUrl";
 
 /** Absolute filesystem path (POSIX or Windows), not a URL scheme. */
@@ -16,6 +17,7 @@ export function isFilesystemImagePath(src: string): boolean {
  */
 export function resolveImageSrc(src: string): string {
   if (!src) return src;
-  if (!isFilesystemImagePath(src)) return src;
-  return pathToFileUrl(src);
+  const expanded = expandHomePath(src);
+  if (!isFilesystemImagePath(expanded)) return src;
+  return pathToFileUrl(expanded);
 }

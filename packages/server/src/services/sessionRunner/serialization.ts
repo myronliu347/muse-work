@@ -26,6 +26,7 @@ export function toBackgroundTaskSummary(task: {
   exitCode?: number;
   runtime?: number;
   outputPath?: string;
+  subagentId?: string;
 }): Record<string, unknown> {
   return {
     id: task.id,
@@ -38,6 +39,7 @@ export function toBackgroundTaskSummary(task: {
     ...(task.exitCode !== undefined ? { exitCode: task.exitCode } : {}),
     ...(task.runtime !== undefined ? { runtime: task.runtime } : {}),
     ...(task.outputPath !== undefined ? { outputPath: task.outputPath } : {}),
+    ...(task.subagentId !== undefined ? { subagentId: task.subagentId } : {}),
   };
 }
 

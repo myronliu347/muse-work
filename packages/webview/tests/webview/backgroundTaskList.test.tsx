@@ -5,6 +5,7 @@ import {
   act,
   sendCommand,
   fireEvent,
+  waitFor,
 } from "./test-utils";
 import type { BackgroundTaskSummary } from "../../src/types";
 
@@ -26,7 +27,7 @@ const completedTask: BackgroundTaskSummary = {
   description: "探索代码结构",
 };
 
-describe("BackgroundTaskList inline interactions", () => {
+describe("SessionBackgroundTasks interactions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -49,22 +50,26 @@ describe("BackgroundTaskList inline interactions", () => {
     });
   });
 
-  it("hides when there are no running tasks (completed/failed only)", () => {
+  it("keeps completed and failed tasks as history", () => {
     renderChatApp();
     act(() => {
       sendCommand("updateBackgroundTasks", {
         tasks: [{ ...runningTask, status: "failed" }],
       });
     });
-    expect(screen.queryByTestId("background-task-list")).not.toBeInTheDocument();
+    expect(screen.getByTestId("background-task-list")).toHaveTextContent(
+      "构建 monorepo",
+    );
 
     act(() => {
       sendCommand("updateBackgroundTasks", { tasks: [completedTask] });
     });
-    expect(screen.queryByTestId("background-task-list")).not.toBeInTheDocument();
+    expect(screen.getByTestId("background-task-list")).toHaveTextContent(
+      "探索代码结构",
+    );
   });
 
-  it("shows only running tasks when the payload mixes statuses", () => {
+  it("shows all statuses when the payload mixes them", () => {
     renderChatApp();
     act(() => {
       sendCommand("updateBackgroundTasks", {
@@ -72,8 +77,61 @@ describe("BackgroundTaskList inline interactions", () => {
       });
     });
     const list = screen.getByTestId("background-task-list");
-    expect(list).toHaveTextContent("后台任务 (1)");
-    expect(list).toHaveTextContent("npm run build");
-    expect(list).not.toHaveTextContent("探索代码结构");
+    expect(list).toHaveTextContent("后台任务2");
+    expect(list).toHaveTextContent("构建 monorepo");
+    expect(list).toHaveTextContent("探索代码结构");
+  });
+
+  it("expands a shell task to show its command and loads its output", async () => {
+    const { vscode } = renderChatApp();
+    act(() => {
+      sendCommand("updateBackgroundTasks", { tasks: [runningTask] });
+    });
+
+    fireEvent.click(screen.getByTestId("session-bg-task-toggle-bg-1"));
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      command: "getBackgroundTaskOutput",
+      taskId: "bg-1",
+    });
+    expect(screen.getByTestId("session-bg-command-bg-1")).toHaveTextContent(
+      "npm run build",
+    );
+    expect(screen.getByText("正在读取输出…")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            command: "backgroundTaskOutput",
+            taskId: "bg-1",
+            output: { stdout: "build ok\n", stderr: "one warning" },
+          },
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("session-bg-output-bg-1")).toHaveTextContent(
+        "build ok",
+      );
+    });
+    expect(screen.getByTestId("session-bg-output-bg-1")).toHaveTextContent(
+      "one warning",
+    );
+  });
+
+  it("opens the agent transcript dialog for a background subagent task", async () => {
+    renderChatApp();
+    act(() => {
+      sendCommand("updateBackgroundTasks", { tasks: [completedTask] });
+    });
+
+    fireEvent.click(screen.getByTestId("session-bg-task-toggle-bg-2"));
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-transcript-popup")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("agent-transcript-popup")).toHaveTextContent(
+      "探索代码结构",
+    );
   });
 });

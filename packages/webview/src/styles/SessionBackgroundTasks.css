@@ -1,0 +1,200 @@
+/* Background-task history inside the conversation info card. */
+.session-bg-tasks {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.session-bg-tasks-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-bg-tasks-title {
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.session-bg-tasks-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.session-bg-tasks-chevron {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.session-bg-tasks-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: var(--space-1);
+}
+
+.session-bg-task {
+  min-width: 0;
+}
+
+.session-bg-task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.session-bg-task-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 0;
+  border: none;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-bg-task-toggle:hover {
+  color: var(--accent-text);
+}
+
+.session-bg-task-status {
+  flex-shrink: 0;
+  font-size: var(--font-size-1);
+  color: var(--text-secondary);
+}
+
+.session-bg-task-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-1);
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-bg-task-time {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-tertiary, var(--text-secondary));
+  white-space: nowrap;
+}
+
+.session-bg-task-chevron {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.session-bg-task-stop {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.session-bg-task-stop:hover {
+  color: var(--text-primary);
+}
+
+.session-bg-task-detail {
+  margin: 2px 0 var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-2);
+  background: var(--surface-muted);
+}
+
+.session-bg-command-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.session-bg-command {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: Menlo, Monaco, "Courier New", monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+
+.session-bg-command-prompt {
+  color: var(--text-secondary);
+}
+
+.session-bg-copy {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.session-bg-copy:hover {
+  color: var(--text-primary);
+}
+
+.session-bg-output {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+
+.session-bg-output-text {
+  margin: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  font-family: Menlo, Monaco, "Courier New", monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.session-bg-output-placeholder {
+  font-size: var(--font-size-1);
+  color: var(--text-secondary);
+}
+
+.session-bg-output-error {
+  color: var(--status-error-text, var(--text-secondary));
+}

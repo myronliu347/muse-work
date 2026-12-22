@@ -916,6 +916,8 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
     getBackgroundTasks: () => void tasks.handleGetBackgroundTasks(),
     stopBackgroundTask: (msg) =>
       void tasks.handleStopBackgroundTask(msg as { taskId?: string }),
+    getBackgroundTaskOutput: (msg) =>
+      void tasks.handleGetBackgroundTaskOutput(msg as { taskId?: string }),
     getWorkflowRuns: () => void tasks.handleGetWorkflowRuns(),
     stopWorkflowRun: (msg) =>
       void tasks.handleStopWorkflowRun(msg as { runId?: string }),

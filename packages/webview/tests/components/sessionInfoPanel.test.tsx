@@ -1,0 +1,117 @@
+/** @vitest-environment jsdom */
+import React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  SESSION_INFO_WIDE_MIN_WIDTH,
+  SessionInfoPanel,
+  sessionInfoWideForWidth,
+} from "../../src/components/chat/SessionInfoPanel";
+
+afterEach(() => cleanup());
+
+const props = {
+  workdir: "/Users/me/Documents/projects/codes/muse-work",
+  tasks: [
+    {
+      id: "1",
+      subject: "实现会话信息卡片",
+      description: "",
+      status: "pending" as const,
+      blocks: [],
+      blockedBy: [],
+      metadata: {},
+    },
+  ],
+  isTaskListCollapsed: false,
+  onToggleTaskList: vi.fn(),
+  backgroundTasks: [
+    {
+      id: "bg-1",
+      type: "shell",
+      status: "running" as const,
+      startTime: 1000,
+      command: "npm run build",
+      description: "构建",
+    },
+  ],
+  isBackgroundTasksCollapsed: false,
+  onToggleBackgroundTasks: vi.fn(),
+  onStopTask: vi.fn(),
+  onRevealWorkdir: vi.fn(),
+};
+
+describe("SessionInfoPanel", () => {
+  it("shows the environment, background tasks and task list", () => {
+    render(<SessionInfoPanel {...props} />);
+
+    expect(screen.getByTestId("session-info-card")).toBeInTheDocument();
+    expect(screen.getByTestId("session-info-workdir")).toHaveTextContent(
+      "muse-work",
+    );
+    expect(screen.getByTestId("session-info-workdir")).toHaveTextContent(
+      "Documents/projects/codes",
+    );
+    expect(screen.getByTestId("background-task-list")).toHaveTextContent(
+      "后台任务1",
+    );
+    expect(screen.getByTestId("task-list")).toHaveTextContent(
+      "任务列表 (1)",
+    );
+  });
+
+  it("folds into a trigger + dropdown when the pane gets narrow", async () => {
+    render(<SessionInfoPanel {...props} />);
+    const panel = screen.getByTestId("session-info-panel");
+    const host = panel.parentElement!;
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+      width: SESSION_INFO_WIDE_MIN_WIDTH - 1,
+      height: 600,
+      top: 0,
+      left: 0,
+      right: SESSION_INFO_WIDE_MIN_WIDTH - 1,
+      bottom: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    fireEvent(window, new Event("resize"));
+
+    const trigger = await screen.findByTestId("session-info-trigger");
+    expect(sessionInfoWideForWidth(SESSION_INFO_WIDE_MIN_WIDTH)).toBe(true);
+    expect(sessionInfoWideForWidth(SESSION_INFO_WIDE_MIN_WIDTH - 1)).toBe(false);
+    expect(screen.queryByTestId("session-info-card")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    await waitFor(() => {
+      expect(screen.getByTestId("session-info-card")).toBeInTheDocument();
+    });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("offers reveal and copy actions on the hovered directory row", async () => {
+    const onRevealWorkdir = vi.fn();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(
+      <SessionInfoPanel {...props} onRevealWorkdir={onRevealWorkdir} />,
+    );
+
+    fireEvent.click(screen.getByTestId("session-info-env-more"));
+    expect(screen.getByTestId("session-info-env-menu")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("session-info-env-reveal"));
+    expect(onRevealWorkdir).toHaveBeenCalledWith(props.workdir);
+    expect(
+      screen.queryByTestId("session-info-env-menu"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("session-info-env-more"));
+    fireEvent.click(screen.getByTestId("session-info-env-copy"));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(props.workdir);
+    });
+  });
+});

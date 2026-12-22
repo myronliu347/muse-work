@@ -109,6 +109,8 @@ test.describe("Product Specification Screenshots - Tools", () => {
       tasks: taskTasks,
       isTaskListCollapsed: false,
     });
+    // Task lists moved into the session info card behind the header icon.
+    await webviewPage.getByTestId("session-info-trigger").click();
     await webviewPage.waitForSelector(".task-list-inline");
     await screenshotWebp(
       webviewPage,

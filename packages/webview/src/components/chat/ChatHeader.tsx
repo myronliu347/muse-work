@@ -22,6 +22,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   hideTitle = false,
   panelToggle,
   gitContext,
+  sessionInfo,
 }) => {
   const title = getSessionTitle(currentSession, messages);
 
@@ -91,6 +92,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             />
           </Tooltip>
         )}
+        {sessionInfo}
         {panelToggle && <PanelToggleControl {...panelToggle} />}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { QueueChevronIcon } from "../shared/HeaderIcons";
 import type { Task, TaskStatus } from "../../types";
 import "../../styles/TaskList.css";
@@ -99,14 +99,8 @@ export const TaskList: React.FC<TaskListProps> = ({
   onToggleCollapse,
 }) => {
   const visibleTasks = tasks.filter((t) => t.status !== "deleted");
-  const allCompleted =
-    visibleTasks.length > 0 &&
-    visibleTasks.every((t) => t.status === "completed");
-  const [autoHidden, setAutoHidden] = useState(false);
   const itemsRef = useRef<HTMLDivElement>(null);
   const prevTasksRef = useRef<Task[]>(tasks);
-  // 是否在当前展示期间观察到过未完成任务；用于区分“任务在眼前完成”与“加载时已全部完成”
-  const hadIncompleteRef = useRef(false);
 
   useEffect(() => {
     const prev = prevTasksRef.current;
@@ -129,33 +123,9 @@ export const TaskList: React.FC<TaskListProps> = ({
     }
   }, [tasks, isCollapsed]);
 
-  // 观察到任务从“存在未完成”变为“全部完成”时保留 5 秒再隐藏；
-  // 加载或切换到已全部完成的会话时立即隐藏，避免先闪现再消失
-  useEffect(() => {
-    if (visibleTasks.length === 0) {
-      hadIncompleteRef.current = false;
-      return;
-    }
-    if (!allCompleted) {
-      hadIncompleteRef.current = true;
-      setAutoHidden(false);
-      return;
-    }
-    if (!hadIncompleteRef.current) {
-      setAutoHidden(true);
-      return;
-    }
-    const timer = setTimeout(() => setAutoHidden(true), 5000);
-    return () => clearTimeout(timer);
-  }, [allCompleted, visibleTasks.length]);
-
-  if (
-    visibleTasks.length === 0 ||
-    autoHidden ||
-    (allCompleted && !hadIncompleteRef.current)
-  ) {
-    return null;
-  }
+  // The list lives in the conversation info card: as long as there is a task
+  // (including all-completed or all-pending), keep it visible.
+  if (visibleTasks.length === 0) return null;
 
   const total = visibleTasks.length;
   const completed = visibleTasks.filter((t) => t.status === "completed").length;

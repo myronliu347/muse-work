@@ -66,6 +66,8 @@ export interface ChatBodyProps {
   currentSession?: SessionMetadata;
   /** The message composer (rendered both in the new-session page and the input area). */
   composer: ReactNode;
+  /** The conversation info card already hosts environment/background tasks/checklist. */
+  hideInlineTaskLists?: boolean;
   /** Fires when focus enters the composer, including its input. */
   onComposerFocus?: () => void;
   /** Issue 标签嵌入会话详情时不展示欢迎页。 */
@@ -127,6 +129,7 @@ export const ChatBody = forwardRef<
     hideWelcome,
     transcriptPending = false,
     transcriptSkeleton = false,
+    hideInlineTaskLists = false,
   },
   ref,
 ) {
@@ -270,24 +273,27 @@ export const ChatBody = forwardRef<
           }}
         >
           <div className="composer-lead">
-          <BackgroundTaskList
-            // 按会话 id 重挂载：切换会话时重置"全部完成自动隐藏"的跟踪。
-            // 注意与 TaskList 的 key 保持不同——两个兄弟组件用同一 key 会触发
-            // React 重复 key 警告（session id 每次渲染都相同）。
-            key={`bg-${currentSession?.id ?? "none"}`}
-            tasks={backgroundTasks}
-            isCollapsed={isBackgroundTasksCollapsed}
-            onToggleCollapse={onToggleBackgroundTasks}
-            onStopTask={onStopTask}
-          />
-          <TaskList
-            // 按会话 id 重挂载：切换会话时重置“观察过未完成任务”的跟踪，
-            // 使全部已完成的新会话立即隐藏，而不是沿用上一会话的 5 秒宽限
-            key={`tasks-${currentSession?.id ?? "none"}`}
-            tasks={tasks}
-            isCollapsed={isTaskListCollapsed}
-            onToggleCollapse={onToggleTaskList}
-          />
+          {!hideInlineTaskLists ? (
+            <>
+              <BackgroundTaskList
+                // 按会话 id 重挂载：切换会话时重置列表内部状态。
+                // 注意与 TaskList 的 key 保持不同——两个兄弟组件用同一 key 会触发
+                // React 重复 key 警告（session id 每次渲染都相同）。
+                key={`bg-${currentSession?.id ?? "none"}`}
+                tasks={backgroundTasks}
+                isCollapsed={isBackgroundTasksCollapsed}
+                onToggleCollapse={onToggleBackgroundTasks}
+                onStopTask={onStopTask}
+              />
+              <TaskList
+                // 按会话 id 重挂载：切换会话时重置列表的滚动位置与追新状态。
+                key={`tasks-${currentSession?.id ?? "none"}`}
+                tasks={tasks}
+                isCollapsed={isTaskListCollapsed}
+                onToggleCollapse={onToggleTaskList}
+              />
+            </>
+          ) : null}
           <QueuedMessageList
             queuedMessages={queuedMessages}
             isCollapsed={isQueueCollapsed}

@@ -2,6 +2,7 @@ import React, { forwardRef, type Dispatch } from "react";
 import { ChatHeader } from "./ChatHeader";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { ChatBody, type ChatBodyProps } from "./ChatBody";
+import { SessionInfoPanel } from "./SessionInfoPanel";
 import type {
   ChatAction,
   DesktopPanelKind,
@@ -58,6 +59,8 @@ export const ChatChrome = forwardRef<
     checkedPanels,
     onToggleDock,
     vscode,
+    patchPane,
+    postToHost,
     issueSessionHeader,
     hideChatTitle = false,
     ...bodyProps
@@ -83,8 +86,38 @@ export const ChatChrome = forwardRef<
           onToggleDock,
         }
       : undefined;
+  const sessionInfo = (
+    <SessionInfoPanel
+      key={currentSession?.id ?? "none"}
+      workdir={effectiveWorkdir ?? bodyProps.workdir}
+      tasks={bodyProps.tasks}
+      isTaskListCollapsed={bodyProps.isTaskListCollapsed}
+      onToggleTaskList={bodyProps.onToggleTaskList}
+      backgroundTasks={bodyProps.backgroundTasks}
+      isBackgroundTasksCollapsed={bodyProps.isBackgroundTasksCollapsed}
+      onToggleBackgroundTasks={bodyProps.onToggleBackgroundTasks}
+      onStopTask={bodyProps.onStopTask}
+      sessionId={currentSession?.id}
+      vscode={vscode}
+      onRevealWorkdir={(path) =>
+        postToHost({ command: "revealInFinder", path })
+      }
+      onOpenAgentTranscript={(task) =>
+        patchPane({
+          agentTranscript: {
+            subagentId: task.subagentId ?? task.id,
+            title:
+              task.description?.trim() ||
+              task.command?.trim() ||
+              "Agent",
+          },
+        })
+      }
+    />
+  );
   const issueHeaderToolbar = (
     <div className="header-buttons">
+      {hideChatTitle ? sessionInfo : null}
       {panelToggle ? <PanelToggleControl {...panelToggle} /> : null}
     </div>
   );
@@ -115,6 +148,7 @@ export const ChatChrome = forwardRef<
           hideMoreButton
           gitContext={headerGitContext}
           panelToggle={panelToggle}
+          sessionInfo={sessionInfo}
         />
       ) : null}
       <div className="chat-conversation-stack">
@@ -126,6 +160,7 @@ export const ChatChrome = forwardRef<
           currentSession={currentSession}
           isAuthenticated={isAuthenticated}
           onLogin={onLogin}
+          hideInlineTaskLists
           {...bodyProps}
         />
       </div>

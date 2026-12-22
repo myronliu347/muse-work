@@ -7,6 +7,7 @@ export interface TasksModule {
   handleGetStatus: () => Promise<void>;
   handleGetBackgroundTasks: () => Promise<void>;
   handleStopBackgroundTask: (msg: { taskId?: string }) => Promise<void>;
+  handleGetBackgroundTaskOutput: (msg: { taskId?: string }) => Promise<void>;
   handleGetWorkflowRuns: () => Promise<void>;
   handleStopWorkflowRun: (msg: { runId?: string }) => Promise<void>;
 }
@@ -148,6 +149,32 @@ export function createTasksModule(ctx: BridgeCtx): TasksModule {
     await handleGetBackgroundTasks();
   }
 
+  async function handleGetBackgroundTaskOutput(msg: {
+    taskId?: string;
+  }): Promise<void> {
+    const taskId = typeof msg.taskId === "string" ? msg.taskId : "";
+    const id = ctx.sessionId;
+    if (!taskId || !id || ctx.pendingNewSession) return;
+    try {
+      const { output } = await ctx.api.getBackgroundTaskOutput(id, taskId);
+      if (ctx.sessionId !== id || ctx.pendingNewSession) return;
+      postToWebview({
+        command: "backgroundTaskOutput",
+        sessionId: id,
+        taskId,
+        output,
+      });
+    } catch (err) {
+      if (ctx.sessionId !== id || ctx.pendingNewSession) return;
+      postToWebview({
+        command: "backgroundTaskOutput",
+        sessionId: id,
+        taskId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   async function handleGetWorkflowRuns(): Promise<void> {
     const id = ctx.sessionId;
     if (!id || ctx.pendingNewSession) {
@@ -182,6 +209,7 @@ export function createTasksModule(ctx: BridgeCtx): TasksModule {
     handleGetStatus,
     handleGetBackgroundTasks,
     handleStopBackgroundTask,
+    handleGetBackgroundTaskOutput,
     handleGetWorkflowRuns,
     handleStopWorkflowRun,
   };

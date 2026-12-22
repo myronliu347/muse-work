@@ -914,10 +914,47 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
         assistantWorkdir,
       ])
     : undefined;
-  // The user-message tick rail needs a 28px gutter. On a narrow chat column
-  // that gutter makes the two sides asymmetric, so drop the rail and center
-  // the message column instead.
-  const hideUserNav = leftPanelWidth > 0 && leftPanelWidth < 860;
+  // The left tick rail lives in the gutter: sidebar inset + 16px. That only
+  // gives it 12px of clearance inside the 28px rail footprint. With the
+  // 800px message column and the 28px right gutter, at least 24px of extra
+  // centering room is needed for the rail not to overlap the column. Hide it
+  // as soon as that room is gone (and only on panes that actually have it).
+  const [hideUserNav, setHideUserNav] = useState(false);
+  useEffect(() => {
+    const el = chatContainerRef.current;
+    if (!el) return;
+    const sync = () => {
+      const width = el.clientWidth;
+      const messages = el.querySelector<HTMLElement>(".messages-container");
+      if (width <= 0 || !messages) return;
+      const leftInset = parseFloat(getComputedStyle(messages).paddingLeft) || 0;
+      setHideUserNav(width - leftInset < 852);
+    };
+    sync();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    observer?.observe(el);
+    const messages = el.querySelector<HTMLElement>(".messages-container");
+    if (messages) observer?.observe(messages);
+    window.addEventListener("resize", sync);
+    // The sidebar is an overlay that changes --desktop-sidebar-width without
+    // resizing the chat frame, so watch the layout's inline style as well.
+    const layout = el.closest(".desktop-layout");
+    const mutation =
+      layout && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(sync)
+        : null;
+    mutation?.observe(layout!, {
+      attributes: true,
+      attributeFilter: ["style", "data-sidebar-collapsed"],
+    });
+    return () => {
+      observer?.disconnect();
+      mutation?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, [leftPanelWidth, chatContainerRef, view, assistantVisible]);
+
   useEffect(() => {
     const el = chatContainerRef.current;
     if (!el) return;

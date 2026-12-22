@@ -742,6 +742,8 @@ export interface ChatHeaderProps {
   hideMoreButton?: boolean;
   // Desktop host: conversation-level panel toggle (preview/diff/terminal).
   panelToggle?: PanelToggleProps;
+  /** Conversation info trigger (rendered in the right-side header actions). */
+  sessionInfo?: React.ReactNode;
   /** Issue 详情：标题与 Tab 已在 IssueSessionHeader 展示，隐藏会话标题。 */
   hideTitle?: boolean;
   /** Desktop: read-only branch / worktree badge in the title bar. */

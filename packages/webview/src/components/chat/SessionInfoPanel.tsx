@@ -1,0 +1,307 @@
+import React, { useEffect, useRef, useState } from "react";
+import type { BackgroundTaskSummary, Task, VsCodeApi } from "../../types";
+import { displayHomePath } from "../../utils/filePathDisplay";
+import { SessionBackgroundTasks } from "./SessionBackgroundTasks";
+import { TaskList } from "./TaskList";
+import "../../styles/SessionInfoPanel.css";
+
+/**
+ * Minimum chat-column width that leaves room for the 800px message column plus
+ * the 268px info card and its gutter. Below this the card folds into a trigger.
+ */
+export const SESSION_INFO_WIDE_MIN_WIDTH = 1392;
+const SESSION_INFO_CARD_WIDTH = 268;
+
+export function sessionInfoWideForWidth(width: number): boolean {
+  // jsdom / first paint has no measured width. Keep the full card until the
+  // ResizeObserver provides a real number instead of flashing a dropdown.
+  return width <= 0 || width >= SESSION_INFO_WIDE_MIN_WIDTH;
+}
+
+function splitWorkdir(workdir: string): { name: string; parent: string } {
+  const normalized = workdir.replace(/\\/g, "/").replace(/\/+$/, "");
+  const cut = normalized.lastIndexOf("/");
+  if (cut < 0) return { name: normalized, parent: "" };
+  return {
+    name: normalized.slice(cut + 1) || normalized,
+    parent: displayHomePath(normalized.slice(0, cut)),
+  };
+}
+
+export interface SessionInfoPanelProps {
+  workdir?: string;
+  tasks: Task[];
+  isTaskListCollapsed: boolean;
+  onToggleTaskList: () => void;
+  backgroundTasks: BackgroundTaskSummary[];
+  isBackgroundTasksCollapsed: boolean;
+  onToggleBackgroundTasks: () => void;
+  onStopTask?: (taskId: string) => void;
+  onOpenAgentTranscript?: (task: BackgroundTaskSummary) => void;
+  onRevealWorkdir?: (path: string) => void;
+  sessionId?: string;
+  vscode?: VsCodeApi;
+}
+
+/** Conversation detail info card: environment, running tasks and checklist. */
+export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
+  workdir,
+  tasks,
+  isTaskListCollapsed,
+  onToggleTaskList,
+  backgroundTasks,
+  isBackgroundTasksCollapsed,
+  onToggleBackgroundTasks,
+  onStopTask,
+  onOpenAgentTranscript,
+  onRevealWorkdir,
+  sessionId,
+  vscode,
+}) => {
+  const rootRef = useRef<HTMLElement>(null);
+  const [wide, setWide] = useState(true);
+  const [open, setOpen] = useState(true);
+  const prevWideRef = useRef(true);
+  const [envMenuOpen, setEnvMenuOpen] = useState(false);
+  const [copiedWorkdir, setCopiedWorkdir] = useState(false);
+  const envActionsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host =
+      (rootRef.current?.closest(".chat-container") as HTMLElement | null) ??
+      rootRef.current?.parentElement;
+    if (!host) return;
+    const sync = () => {
+      const hostRect = host.getBoundingClientRect();
+      if (hostRect.width <= 0) return;
+      const column = host.querySelector(".messages-column");
+      const columnRect = column?.getBoundingClientRect();
+      if (columnRect && columnRect.width > 0) {
+        // The chat column ignores the sidebar padding, so compare the actual
+        // gap to its right edge rather than the full page width.
+        const gap = hostRect.right - columnRect.right;
+        setWide(gap >= SESSION_INFO_CARD_WIDTH + 18 + 16);
+      } else {
+        setWide(sessionInfoWideForWidth(hostRect.width));
+      }
+    };
+    sync();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    observer?.observe(host);
+    const layout = host.closest(".desktop-layout");
+    const mutation =
+      layout && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(sync)
+        : null;
+    mutation?.observe(layout!, {
+      attributes: true,
+      attributeFilter: ["style", "data-sidebar-collapsed"],
+    });
+    window.addEventListener("resize", sync);
+    return () => {
+      observer?.disconnect();
+      mutation?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  // Default: open as a card when wide, closed as a dropdown when narrow.
+  // Crossing the breakpoint restores that default; the header icon remains.
+  useEffect(() => {
+    if (prevWideRef.current === wide) return;
+    prevWideRef.current = wide;
+    setOpen(wide);
+  }, [wide]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (event: MouseEvent) => {
+      // A transcript dialog is opened from the card and lives outside it.
+      // Interacting with that dialog must not fold the card away underneath.
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(".agent-transcript-overlay")
+      ) {
+        return;
+      }
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [wide, open]);
+
+  useEffect(() => {
+    if (!envMenuOpen) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (!envActionsRef.current?.contains(event.target as Node)) {
+        setEnvMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEnvMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [envMenuOpen]);
+
+  useEffect(() => {
+    if (!open) setEnvMenuOpen(false);
+  }, [open]);
+
+  const copyWorkdir = async () => {
+    if (!workdir) return;
+    try {
+      await navigator.clipboard.writeText(workdir);
+      setCopiedWorkdir(true);
+      window.setTimeout(() => setCopiedWorkdir(false), 1600);
+    } catch {
+      // Clipboard permissions are not guaranteed in every host.
+    }
+    setEnvMenuOpen(false);
+  };
+
+  const workdirParts = workdir ? splitWorkdir(workdir) : null;
+
+  return (
+    <aside
+      ref={rootRef}
+      className={`session-info-panel${
+        wide ? " session-info-panel--wide" : " session-info-panel--narrow"
+      }${open ? " session-info-panel--open" : ""}`}
+      aria-label="会话信息"
+      data-testid="session-info-panel"
+    >
+      <button
+        type="button"
+        className="session-info-trigger"
+        aria-label="会话信息"
+        title="会话信息"
+        aria-expanded={open}
+        aria-controls="session-info-card"
+        onClick={() => setOpen((value) => !value)}
+        data-testid="session-info-trigger"
+      >
+        <i
+          className="codicon codicon-list-unordered session-info-trigger-icon"
+          aria-hidden="true"
+        />
+      </button>
+      {open ? (
+        <div
+          className={`session-info-card${
+            envMenuOpen ? " session-info-card--menu-open" : ""
+          }`}
+          id="session-info-card"
+          data-testid="session-info-card"
+        >
+          {workdirParts ? (
+            <section className="session-info-environment">
+              <div className="session-info-heading">环境</div>
+              <div
+                className={`session-info-workdir-row${
+                  envMenuOpen ? " session-info-workdir-row--menu-open" : ""
+                }`}
+                title={workdir}
+                data-testid="session-info-workdir"
+              >
+                <i className="codicon codicon-folder" aria-hidden="true" />
+                <span className="session-info-workdir-name">
+                  {workdirParts.name}
+                </span>
+                {workdirParts.parent ? (
+                  <span className="session-info-workdir-parent">
+                    · {workdirParts.parent}
+                  </span>
+                ) : null}
+                <div
+                  className="session-info-workdir-actions"
+                  ref={envActionsRef}
+                >
+                  <button
+                    type="button"
+                    className="session-info-env-more"
+                    aria-label="目录操作"
+                    title="目录操作"
+                    aria-haspopup="menu"
+                    aria-expanded={envMenuOpen}
+                    onClick={() => setEnvMenuOpen((value) => !value)}
+                    data-testid="session-info-env-more"
+                  >
+                    <i className="codicon codicon-ellipsis" aria-hidden="true" />
+                  </button>
+                  {envMenuOpen ? (
+                    <div
+                      className="session-info-env-menu"
+                      role="menu"
+                      data-testid="session-info-env-menu"
+                    >
+                      {onRevealWorkdir ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="session-info-env-menu-item"
+                          onClick={() => {
+                            if (!workdir) return;
+                            setEnvMenuOpen(false);
+                            onRevealWorkdir(workdir);
+                          }}
+                          data-testid="session-info-env-reveal"
+                        >
+                          <i
+                            className="codicon codicon-folder-opened"
+                            aria-hidden="true"
+                          />
+                          <span>在 Finder 中显示</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="session-info-env-menu-item"
+                        onClick={() => void copyWorkdir()}
+                        data-testid="session-info-env-copy"
+                      >
+                        <i className="codicon codicon-copy" aria-hidden="true" />
+                        <span>
+                          {copiedWorkdir ? "已复制" : "复制文件夹路径"}
+                        </span>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          ) : null}
+          <SessionBackgroundTasks
+            tasks={backgroundTasks}
+            isCollapsed={isBackgroundTasksCollapsed}
+            onToggleCollapse={onToggleBackgroundTasks}
+            onStopTask={onStopTask}
+            onOpenAgentTranscript={onOpenAgentTranscript}
+            sessionId={sessionId}
+            vscode={vscode}
+          />
+          <TaskList
+            tasks={tasks}
+            isCollapsed={isTaskListCollapsed}
+            onToggleCollapse={onToggleTaskList}
+          />
+        </div>
+      ) : null}
+    </aside>
+  );
+};

@@ -3,12 +3,14 @@ import {
   isFilesystemImagePath,
   resolveImageSrc,
 } from "../../src/utils/resolveImageSrc";
+import { setDisplayHomeDir } from "../../src/utils/filePathDisplay";
 
 describe("resolveImageSrc", () => {
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    setDisplayHomeDir(undefined);
     vi.restoreAllMocks();
   });
 
@@ -33,6 +35,13 @@ describe("resolveImageSrc", () => {
       "file:///tmp/muse-work/uploads/shot.png",
     );
     expect(resolveImageSrc("C:\\tmp\\shot.png")).toBe("file:///C:/tmp/shot.png");
+  });
+
+  it("expands a home-relative path before turning it into a file: URL", () => {
+    setDisplayHomeDir("/Users/dev");
+    expect(resolveImageSrc("~/Documents/artifacts/shot.png")).toBe(
+      "file:///Users/dev/Documents/artifacts/shot.png",
+    );
   });
 
   it("never fetches a file: URL from the renderer", () => {

@@ -2,7 +2,7 @@ import { test, expect } from "../utils/webviewTestHarness.js";
 import { elementScreenshotWebp } from "../utils/screenshot.js";
 
 test.describe("Background Task List Demo", () => {
-  test("should show background tasks inline above the sender", async ({
+  test("should show background task history in the session info dropdown", async ({
     webviewPage,
   }) => {
     // Wider viewport so the inline card + input area are captured together
@@ -69,18 +69,21 @@ test.describe("Background Task List Demo", () => {
       });
     });
 
-    // Verify the inline list is visible above the sender
+    // The task history now lives in the top-right info dropdown. At this
+    // narrow viewport it starts collapsed behind the report icon.
+    await webviewPage.getByTestId("session-info-trigger").click();
+
     await expect(
       webviewPage.getByTestId("background-task-list"),
     ).toBeVisible();
     await expect(
       webviewPage.getByTestId("background-task-list"),
-    ).toContainText("后台任务 (3)");
+    ).toContainText("后台任务3");
     await expect(
       webviewPage.getByTestId("background-task-list"),
-    ).toContainText("npm run build");
+    ).toContainText("构建 monorepo");
 
-    // Screenshot the inline list
+    // Screenshot the info-card list
     const list = webviewPage.getByTestId("background-task-list");
     await elementScreenshotWebp(
       list,

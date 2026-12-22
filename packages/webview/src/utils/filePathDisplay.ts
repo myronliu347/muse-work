@@ -40,6 +40,19 @@ export function displayHomePath(
   return file;
 }
 
+/** Expand a leading `~/` back to the host home path for direct file URLs. */
+export function expandHomePath(
+  path: string,
+  home: string | undefined = displayHomeDir,
+): string {
+  if (!path || !home) return path;
+  const normalized = path.replace(/\\/g, "/");
+  if (normalized !== "~" && !normalized.startsWith("~/")) return path;
+  const root = home.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!root) return path;
+  return normalized === "~" ? root : `${root === "/" ? "" : root}/${normalized.slice(2)}`;
+}
+
 /** Replace home-directory occurrences inside free-form UI text with `~`. */
 export function displayHomeInText(
   text: string,

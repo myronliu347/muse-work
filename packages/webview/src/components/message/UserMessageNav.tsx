@@ -68,7 +68,7 @@ export function pickActiveUserMessageId(
 type Popover = {
   id: string;
   top: number;
-  right: number;
+  left: number;
 };
 
 export const UserMessageNav: React.FC<{
@@ -89,7 +89,8 @@ export const UserMessageNav: React.FC<{
         Math.max(rect.top + rect.height / 2, 80),
         Math.max(80, window.innerHeight - 80),
       ),
-      right: Math.max(8, window.innerWidth - rect.left + 8),
+      // The rail is on the left edge; previews open to its right.
+      left: rect.right + 8,
     });
   };
 
@@ -134,7 +135,7 @@ export const UserMessageNav: React.FC<{
               className="user-message-nav-popover"
               data-testid="user-message-nav-popover"
               role="tooltip"
-              style={{ top: popover.top, right: popover.right }}
+              style={{ top: popover.top, left: popover.left }}
             >
               <div className="user-message-nav-popover-user">{hovered.text}</div>
               {hovered.reply ? (

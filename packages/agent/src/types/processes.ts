@@ -76,6 +76,8 @@ export interface BackgroundTaskSummary {
   exitCode?: number;
   runtime?: number;
   outputPath?: string;
+  /** For type "subagent": the transcript id used by the agent dialog. */
+  subagentId?: string;
 }
 
 /** Output snapshot returned by getBackgroundTaskOutput. */
