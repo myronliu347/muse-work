@@ -666,7 +666,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     openMessageFile,
     openIssueMessageFile,
     openFileHistoryDiff,
-    openWorkspaceDiff,
     selectShownFileTab,
     closeShownFileTab,
     pinShownFileTab,
@@ -842,6 +841,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     setIssueTabChoice,
     paneIssueViewTab: paneUi.issueViewTab,
     patchPane,
+    api: museApi,
   });
 
 
@@ -1016,18 +1016,10 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     handleOpenFile,
     handleOpenFilePin,
     openChangedFile: (path) => {
-      const known = [...issueRecentDiffFiles, ...recentDiffFiles].some(
-        (file) => file.path === path || file.path.endsWith(`/${path}`) || path.endsWith(`/${file.path}`),
-      );
-      if (known) {
-        openFileHistoryDiff(path);
-        return;
-      }
-      // The issue detail can be open while its session is not current, so the
-      // newest turn's snapshots are not loaded. Still bring 变更 forward with
-      // the file selected in the worktree diff; fall back to the source file
-      // only when the diff panel cannot open.
-      if (openWorkspaceDiff(path)) return;
+      // 本轮改动 always targets the newest snapshot diff. Its transcript may
+      // still be loading, so the pane keeps the target until recent files
+      // arrive; fall back to the source file only when no diff pane can open.
+      if (openFileHistoryDiff(path)) return;
       handleOpenFile(path);
     },
     onOpenPlanning: setPlanningIssueId,

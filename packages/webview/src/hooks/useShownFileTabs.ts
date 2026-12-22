@@ -160,11 +160,12 @@ export function useShownFileTabs({
   // stays on 详情, and the directory's active kind never becomes the visible tab.
   const openFileHistoryDiff = useCallback(
     (path: string) => {
-      if (!handleOpenFileHistoryDiff(path)) return;
+      if (!handleOpenFileHistoryDiff(path)) return false;
       if (assistantVisibleRef.current) setAssistantDockOpen(true);
       if (assistantVisibleRef.current || onSessionsSurface) {
         selectDockRef.current("diff");
       }
+      return true;
     },
     [handleOpenFileHistoryDiff, onSessionsSurface, setAssistantDockOpen],
   );

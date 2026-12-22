@@ -2143,6 +2143,75 @@ describe("assistant dock detail", () => {
     expect(screen.getByText("2 个文件")).toBeInTheDocument();
   });
 
+  it("shows only the newest turn's changed files", () => {
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "turn-2",
+          at: 2,
+          kind: "turn",
+          summary: "回合结束",
+          changedFiles: ["/work/radii/src/new.ts"],
+        },
+        {
+          id: "turn-1",
+          at: 1,
+          kind: "turn",
+          summary: "回合结束",
+          changedFiles: ["/work/radii/src/old.ts"],
+        },
+      ],
+      updateCount: 2,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+        />
+      </MuseTheme>,
+    );
+
+    expect(screen.getByText("new.ts")).toBeInTheDocument();
+    expect(screen.queryByText("old.ts")).not.toBeInTheDocument();
+    expect(screen.getByText("1 个文件")).toBeInTheDocument();
+  });
+
+  it("uses the newest turn's snapshot files so it matches 最近一次修改", () => {
+    const radii = issue({
+      issueId: "radii",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "turn-1",
+          at: 1,
+          kind: "turn",
+          summary: "回合结束",
+          changedFiles: ["/work/radii/ledger.ts"],
+        },
+      ],
+      updateCount: 1,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+          recentChangedFiles={["/work/radii/snapshot.ts"]}
+        />
+      </MuseTheme>,
+    );
+
+    expect(screen.getByText("snapshot.ts")).toBeInTheDocument();
+    expect(screen.queryByText("ledger.ts")).not.toBeInTheDocument();
+  });
+
   it("labels assistant updates with the assistant name in the timeline", () => {
     const now = Date.now();
     const radii = issue({

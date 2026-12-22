@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { IssueViewTab } from "../components/issue/IssueSessionHeader";
 import type { ChatAppCore } from "./useChatAppCore";
 import { messagesForDockIssue, recentTurnDiffFiles } from "../utils/fileHistorySnapshots";
@@ -8,6 +8,7 @@ import {
   resolveIssuePlanningSessionId,
 } from "../utils/issueGroups";
 import { issueTabSessionId } from "../components/desktop/botWorkspace";
+import type { MuseApiClient } from "../muse/apiClient";
 import type { ChatState, DesktopHostProps, DesktopIssueGroup, Message } from "../types";
 
 type Transcript =
@@ -29,6 +30,7 @@ export function useIssueSessionChrome({
   setIssueTabChoice,
   paneIssueViewTab,
   patchPane,
+  api,
 }: {
   state: ChatState;
   host: DesktopHostProps | undefined;
@@ -43,26 +45,74 @@ export function useIssueSessionChrome({
   setIssueTabChoice: (choice: { issueId: string; tab: IssueViewTab }) => void;
   paneIssueViewTab: IssueViewTab | undefined;
   patchPane: ChatAppCore["patchPane"];
+  /** Used to load the issue transcript when it is not the active session. */
+  api: MuseApiClient;
 }) {
   const recentDiffFiles = useMemo(
     () => recentTurnDiffFiles(state.messages, effectiveWorkdir),
     [state.messages, effectiveWorkdir],
   );
+  // The issue detail may be visible without its session being the active one
+  // (e.g. Muse Bot's home). Its 本轮改动 rows must still resolve to the latest
+  // turn's snapshot diff, so read that session's transcript when needed.
+  const issueDiffSessionId = dockIssueGroup
+    ? (openIssueSessionId ?? issueTabSessionId(dockIssueGroup))
+    : undefined;
+  const [fetchedIssueDiffMessages, setFetchedIssueDiffMessages] = useState<{
+    sessionId: string;
+    messages: Message[];
+  } | null>(null);
+  const needsIssueDiffMessages =
+    Boolean(issueDiffSessionId) &&
+    state.currentSession?.id !== issueDiffSessionId &&
+    openIssueSessionId !== issueDiffSessionId &&
+    fetchedIssueDiffMessages?.sessionId !== issueDiffSessionId;
+
+  useEffect(() => {
+    if (!needsIssueDiffMessages || !issueDiffSessionId) return;
+    let cancelled = false;
+    void api
+      .getMessages(issueDiffSessionId)
+      .then(({ messages }) => {
+        if (!cancelled) {
+          setFetchedIssueDiffMessages({
+            sessionId: issueDiffSessionId,
+            messages: messages as Message[],
+          });
+        }
+      })
+      .catch(() => {
+        // The ledger fallback in DockDetail still works without snapshots.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsIssueDiffMessages, issueDiffSessionId, api]);
+
   const issueRecentDiffFiles = useMemo(() => {
-    const sessionId = dockIssueGroup ? issueTabSessionId(dockIssueGroup) : undefined;
+    const cachedTranscript =
+      fetchedIssueDiffMessages &&
+      fetchedIssueDiffMessages.sessionId === issueDiffSessionId
+        ? {
+            sessionId: fetchedIssueDiffMessages.sessionId,
+            status: "ready",
+            messages: fetchedIssueDiffMessages.messages,
+          }
+        : null;
     return recentTurnDiffFiles(
       messagesForDockIssue({
-        sessionId,
+        sessionId: issueDiffSessionId,
         liveSessionId: state.currentSession?.id,
         liveMessages: state.messages,
         shownSessionId: openIssueSessionId,
         shownMessages: shownIssueMessages,
-        cached: null,
+        cached: cachedTranscript,
       }),
       dockWorkdir ?? undefined,
     );
   }, [
-    dockIssueGroup,
+    issueDiffSessionId,
+    fetchedIssueDiffMessages,
     state.currentSession?.id,
     state.messages,
     openIssueSessionId,

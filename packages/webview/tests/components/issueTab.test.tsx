@@ -1046,42 +1046,15 @@ describe("issue tab", () => {
         "desktop-panel-tab--active",
       );
     });
-    // The issue session is not open, so the newest turn's snapshots are not
-    // loaded; the row still lands on 变更, showing the worktree diff.
+    // Even though the issue session was not the active one, the detail loads
+    // its latest snapshots and lands directly on 最近一次修改.
     expect(await within(dock).findByTestId("diff-mode-select")).toHaveTextContent(
-      "工作区改动",
+      "最近一次修改",
     );
-    sendExtensionMessage({
-      command: "desktopWorkspaceDiff",
-      result: {
-        kind: "ok",
-        files: [
-          {
-            path: "other.ts",
-            status: "modified",
-            additions: 1,
-            deletions: 1,
-            hunks: "@@ -1 +1 @@\n-old\n+other\n",
-            truncated: false,
-            binary: false,
-          },
-          {
-            path: "app.tsx",
-            status: "modified",
-            additions: 2,
-            deletions: 1,
-            hunks: "@@ -1 +1 @@\n-old\n+new\n",
-            truncated: false,
-            binary: false,
-          },
-        ],
-      },
+    const diffPane = await within(dock).findByTestId("diff-pane");
+    await waitFor(() => {
+      expect(diffPane).toHaveTextContent("app.tsx");
     });
-    const paths = await within(dock).findAllByTestId("diff-file-path");
-    const headerFor = (name: string) =>
-      paths.find((el) => el.textContent === name)?.closest("button");
-    expect(headerFor("app.tsx")).toHaveAttribute("aria-expanded", "true");
-    expect(headerFor("other.ts")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("switches the dock to the file tab when a diff file is opened", async () => {

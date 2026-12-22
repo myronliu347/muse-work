@@ -1355,17 +1355,25 @@ export function DockDetail({
     displayUpdates.find((update) => update.kind === "assistant" && update.next)
       ?.next ??
     issue.items.find((item) => item.status !== "done")?.content;
+  // 「本轮改动」必须只属于最新一轮。旧做法把全部历史 update 的
+  // changedFiles 并起来，会累积前几轮的文件，和「最近一次修改」对不上。
+  // 优先使用最新一轮的 snapshot 文件（与变更面板的 最近一次修改 同源），
+  // 快照不在时再退回最新 turn 的账本记录；没有 turn 的测试/旧数据兼容
+  // 最近一条带 changedFiles 的 update。
+  const latestTurn = updates.find((update) => update.kind === "turn");
   const ledgerChangedFiles = uniquePaths(
-    updates.flatMap((update) => update.changedFiles ?? []),
+    latestTurn
+      ? (latestTurn.changedFiles ?? [])
+      : (updates.find((update) => (update.changedFiles?.length ?? 0) > 0)
+          ?.changedFiles ?? []),
   );
-  // A turn update written before changed files were captured (or compacted out
-  // of the visible window) leaves the ledger empty while the chat still holds
-  // the newest turn's snapshots. Fall back to those; a closed-issue preview and
-  // a different issue's session cannot leak files here.
+  const snapshotChangedFiles = previewIssue
+    ? []
+    : uniquePaths(recentChangedFiles);
   const changedFiles =
-    ledgerChangedFiles.length > 0 || previewIssue
-      ? ledgerChangedFiles
-      : uniquePaths(recentChangedFiles);
+    snapshotChangedFiles.length > 0
+      ? snapshotChangedFiles
+      : ledgerChangedFiles;
   const changedFileDuplicateNames = duplicateFileNames(changedFiles);
   // 产物累计去重。updates 已按时间倒序（见 mergeUpdates），所以最新一轮的
   // 附件天然排在最前，被替代的旧截图跟在后面，不再盖住这一轮的结果。

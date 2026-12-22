@@ -413,6 +413,9 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   // File to expand once the next workspace-diff response arrives (set when a
   // diffView target comes from outside the pane, e.g. 本轮改动).
   const pendingSelectRef = useRef<string | null>(null);
+  // 本轮改动 can be clicked before its session transcript/snapshots have
+  // landed. Keep the recent-mode target until recentFiles contains it.
+  const pendingRecentSelectRef = useRef<string | null>(null);
   // Tree view splits the panel into a selected-file diff (left) and a
   // directory-organized change tree (right). It starts open when there are
   // files and the pane can fit the column. An empty diff or a pane that is
@@ -1004,6 +1007,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     const initial = prevDiffViewRef.current === null && diffView === initialDiffViewRef.current;
     prevDiffViewRef.current = diffView;
     if (diffView.mode === "unstaged") {
+      pendingRecentSelectRef.current = null;
       setMode("unstaged");
       modeRef.current = "unstaged";
       if (diffView.file?.path) {
@@ -1022,15 +1026,36 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
           matchesDiffPath(f.path, diffView.file!.path, workdir),
         );
         if (hit) {
+          pendingRecentSelectRef.current = null;
           setExpandedPath(hit.path);
           setTreeSelected(hit.path);
+        } else {
+          pendingRecentSelectRef.current = diffView.file.path;
         }
+      } else {
+        pendingRecentSelectRef.current = null;
       }
     }
   }, [diffView, refresh, recentFiles, workdir]);
 
+  // The target can arrive before its snapshot files do (the issue detail
+  // may need to load its transcript first). Expand it once the files land.
+  useEffect(() => {
+    if (mode !== "recent") return;
+    const target = pendingRecentSelectRef.current;
+    if (!target) return;
+    const hit = (recentFiles ?? []).find((file) =>
+      matchesDiffPath(file.path, target, workdir),
+    );
+    if (!hit) return;
+    pendingRecentSelectRef.current = null;
+    setExpandedPath(hit.path);
+    setTreeSelected(hit.path);
+  }, [recentFiles, mode, workdir]);
+
   const switchMode = (next: DiffMode) => {
     if (next === mode) return;
+    pendingRecentSelectRef.current = null;
     setMode(next);
     modeRef.current = next;
     setSearchOpen(false);
