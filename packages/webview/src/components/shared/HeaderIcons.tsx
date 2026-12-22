@@ -278,7 +278,7 @@ export const PermModeBypassIcon: React.FC<IconProps> = ({
   </svg>
 );
 
-/** 桌面：左侧栏显隐（左 pane 实心）。 */
+/** 桌面：左侧栏显隐（描边 + 左侧分隔线）。 */
 export const LayoutSidebarLeftIcon: React.FC<IconProps> = ({
   className = "header-icon",
 }) => (
@@ -295,22 +295,20 @@ export const LayoutSidebarLeftIcon: React.FC<IconProps> = ({
       y="2"
       width="12"
       height="12"
-      rx="1.25"
+      rx="2.5"
       stroke="currentColor"
       strokeWidth="1.25"
     />
-    <rect
-      x="3.125"
-      y="3.125"
-      width="4"
-      height="9.75"
-      rx="0.75"
-      fill="currentColor"
+    <path
+      d="M5.75 2v12"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
     />
   </svg>
 );
 
-/** 桌面：右侧面板 dock（右 pane 实心）。 */
+/** 桌面：右侧面板 dock（描边 + 右侧分隔线）。 */
 export const LayoutSidebarRightIcon: React.FC<IconProps> = ({
   className = "header-icon",
 }) => (
@@ -327,17 +325,15 @@ export const LayoutSidebarRightIcon: React.FC<IconProps> = ({
       y="2"
       width="12"
       height="12"
-      rx="1.25"
+      rx="2.5"
       stroke="currentColor"
       strokeWidth="1.25"
     />
-    <rect
-      x="8.875"
-      y="3.125"
-      width="4"
-      height="9.75"
-      rx="0.75"
-      fill="currentColor"
+    <path
+      d="M10.25 2v12"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
     />
   </svg>
 );

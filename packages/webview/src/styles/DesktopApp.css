@@ -201,7 +201,9 @@ html:has(.desktop-layout) {
 .desktop-shell-chrome {
   position: absolute;
   top: 0;
-  left: var(--desktop-shell-chrome-left);
+  /* Sit at the right edge of the open sidebar; when collapsed, fall back
+     beside the traffic lights so the control stays reachable. */
+  left: calc(var(--desktop-sidebar-width) - 36px);
   z-index: 20;
   width: 28px;
   height: var(--desktop-shell-titlebar-height);
@@ -210,6 +212,10 @@ html:has(.desktop-layout) {
   justify-content: center;
   pointer-events: auto;
   -webkit-app-region: no-drag;
+}
+
+.desktop-layout[data-sidebar-collapsed="true"] .desktop-shell-chrome {
+  left: var(--desktop-shell-chrome-left);
 }
 
 .desktop-sidebar-toggle {
