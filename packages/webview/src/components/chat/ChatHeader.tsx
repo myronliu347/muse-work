@@ -3,7 +3,6 @@ import { Tooltip } from "../shared/Tooltip";
 import { WorktreeInfoCard } from "../shared/WorktreeInfoCard";
 import { NewSessionIcon, MoreIcon } from "../shared/HeaderIcons";
 import { MoreMenu } from "../shared/MoreMenu";
-import { CommandsMenu } from "../shared/CommandsMenu";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { getSessionTitle } from "../../utils/session";
 import type { ChatHeaderProps } from "../../types";
@@ -23,7 +22,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   hideTitle = false,
   panelToggle,
   gitContext,
-  commandMenuItems,
 }) => {
   const title = getSessionTitle(currentSession, messages);
 
@@ -59,22 +57,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         </div>
       ) : null}
       <div className="header-buttons">
-        {commandMenuItems && commandMenuItems.length > 0 && (
-          <Tooltip text="会话指令" position="bottom">
-            <CommandsMenu
-              items={commandMenuItems}
-              trigger={
-                <button
-                  className="header-button header-command-menu-btn"
-                  data-testid="header-command-menu-btn"
-                  aria-label="会话指令"
-                >
-                  <i className="codicon codicon-ellipsis"></i>
-                </button>
-              }
-            />
-          </Tooltip>
-        )}
         {!hideSessionButtons && (
           <>
             <Tooltip text="新建对话" position="bottom">

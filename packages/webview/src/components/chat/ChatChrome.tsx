@@ -1,7 +1,5 @@
 import React, { forwardRef, type Dispatch } from "react";
 import { ChatHeader } from "./ChatHeader";
-import { Tooltip } from "../shared/Tooltip";
-import { CommandsMenu } from "../shared/CommandsMenu";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { ChatBody, type ChatBodyProps } from "./ChatBody";
 import type {
@@ -37,8 +35,8 @@ export interface ChatChromeProps extends ChatBodyProps {
 }
 
 /**
- * Conversation chrome: the header (incl. the command menu items and the dock
- * panel-toggle hint) above the chat body. headerGitContext is re-derived here
+ * Conversation chrome: the header (incl. the dock panel-toggle hint) above
+ * the chat body. headerGitContext is re-derived here
  * from the branch/workdir props instead of being passed down.
  */
 export const ChatChrome = forwardRef<
@@ -54,9 +52,6 @@ export const ChatChrome = forwardRef<
     onLogin,
     onLogout,
     isAuthenticated,
-    postToHost,
-    patchPane,
-    dispatch,
     gitBranches,
     isDraftSession,
     effectiveWorkdir,
@@ -82,56 +77,6 @@ export const ChatChrome = forwardRef<
         }
       : undefined;
 
-  const commandMenuItems = [
-          {
-            id: "compact",
-            label: "压缩会话",
-            icon: "codicon-fold",
-            onClick: () => postToHost({ command: "compactChat" }),
-          },
-          {
-            id: "clear",
-            label: "清空会话",
-            icon: "codicon-trash",
-            onClick: onNewSession,
-          },
-          {
-            id: "rewind",
-            label: "回滚到检查点",
-            icon: "codicon-history",
-            onClick: () => {
-              patchPane({
-                rewindPopupOpen: true,
-                rewindCheckpointsLoading: true,
-              });
-              postToHost({ command: "listRewindCheckpoints" });
-            },
-          },
-          {
-            id: "mcp",
-            label: "MCP 服务器",
-            icon: "codicon-plug",
-            onClick: () =>
-              dispatch({ type: "SHOW_DIALOG", payload: { type: "mcp" } }),
-          },
-          {
-            id: "status",
-            label: "会话状态",
-            icon: "codicon-info",
-            onClick: () =>
-              dispatch({ type: "SHOW_DIALOG", payload: { type: "status" } }),
-          },
-          {
-            id: "workflows",
-            label: "工作流",
-            icon: "codicon-type-hierarchy",
-            onClick: () =>
-              dispatch({
-                type: "SHOW_DIALOG",
-                payload: { type: "workflows" },
-              }),
-          },
-        ];
   const panelToggle =
     checkedPanels.length === 0
       ? {
@@ -140,22 +85,6 @@ export const ChatChrome = forwardRef<
       : undefined;
   const issueHeaderToolbar = (
     <div className="header-buttons">
-      {commandMenuItems.length > 0 ? (
-        <Tooltip text="会话指令" position="bottom">
-          <CommandsMenu
-            items={commandMenuItems}
-            trigger={
-              <button
-                className="header-button header-command-menu-btn"
-                data-testid="header-command-menu-btn"
-                aria-label="会话指令"
-              >
-                <i className="codicon codicon-ellipsis" />
-              </button>
-            }
-          />
-        </Tooltip>
-      ) : null}
       {panelToggle ? <PanelToggleControl {...panelToggle} /> : null}
     </div>
   );
@@ -185,7 +114,6 @@ export const ChatChrome = forwardRef<
           hideSessionButtons
           hideMoreButton
           gitContext={headerGitContext}
-          commandMenuItems={commandMenuItems}
           panelToggle={panelToggle}
         />
       ) : null}

@@ -288,6 +288,9 @@ describe("SlashCommandManager", () => {
       );
 
       expect(slashCommandManager.hasCommand("test-skill")).toBe(true);
+      expect(
+        slashCommandManager.getCommand("test-skill")?.description,
+      ).toBe("Test skill description");
 
       const cmd = slashCommandManager.getCommand("test-skill");
       await cmd?.handler("test args");

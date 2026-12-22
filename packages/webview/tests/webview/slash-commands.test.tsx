@@ -74,8 +74,9 @@ describe("Slash Commands", () => {
     await waitFor(() => {
       expect(screen.getByTestId("slash-commands-popup")).toBeInTheDocument();
     });
-    expect(screen.getAllByTestId(/slash-command-/)).toHaveLength(3);
-
+    // 7 local session commands + init/help (the backend's duplicate `clear`
+    // is replaced by the local definition).
+    expect(screen.getAllByTestId(/slash-command-/)).toHaveLength(9);
     // 继续输入 "in" → 只保留 name 匹配的命令
     await typeInInput("in");
     await waitFor(() => {
@@ -91,20 +92,40 @@ describe("Slash Commands", () => {
         screen.queryByTestId("slash-commands-popup"),
       ).not.toBeInTheDocument();
     });
-  });
 
-  it("does not show a slash toolbar button (commands are typed with /)", () => {
-    renderChatApp();
-    sendCommand("updateCurrentSession", {
-      session: {
-        id: "sess-1",
-        title: "已有对话",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      },
+    // Local session commands are always present — even without a fresh SDK
+    // command response — and 添加文件 posts the native file picker action.
+    input.textContent = "";
+    await typeInInput("/");
+    await waitFor(() => {
+      expect(screen.getByTestId("slash-commands-popup")).toBeInTheDocument();
     });
+    for (const id of [
+      "compact",
+      "clear",
+      "rewind",
+      "mcp",
+      "status",
+      "workflows",
+      "file",
+    ]) {
+      expect(screen.getByTestId(`slash-command-${id}`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("slash-command-file")).toHaveTextContent(
+      "添加文件",
+    );
 
-    expect(screen.queryByLabelText("快捷指令")).not.toBeInTheDocument();
+    vscode.postMessage.mockClear();
+    fireEvent.mouseDown(screen.getByTestId("slash-command-file"));
+    await waitFor(() => {
+      expect(vscode.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ command: "desktopSelectFiles" }),
+      );
+    });
+    expect(
+      screen.queryByTestId("slash-commands-popup"),
+    ).not.toBeInTheDocument();
   });
+
 
 });

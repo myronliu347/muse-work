@@ -133,6 +133,7 @@ export const ChatComposer = forwardRef<
         (host?.type === "desktop" && !effectiveWorkdir && !isDraftSession)
       }
       placeholder={closed ? "这条 Issue 已关闭，不能再发消息" : undefined}
+      hideSessionCommands={isDraftSession}
       modelId={modelId}
       onModelChange={onModelChange}
       workdir={effectiveWorkdir ?? panelWorkdir}

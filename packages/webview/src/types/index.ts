@@ -567,6 +567,8 @@ export interface MessageInputProps {
   workdir?: string;
   /** When set, @ in this composer also lists these issues. */
   mentionIssues?: Array<{ id: string; title: string }>;
+  /** Draft new-session and assistant composers only offer 添加 + 技能. */
+  hideSessionCommands?: boolean;
   /**
    * List only `mentionIssues` under @ and never request @ file suggestions.
    * The assistant composer talks about issues, not workspace files.
@@ -744,14 +746,6 @@ export interface ChatHeaderProps {
   hideTitle?: boolean;
   /** Desktop: read-only branch / worktree badge in the title bar. */
   gitContext?: { branch?: string; worktreeName?: string; workdir?: string };
-  /** 会话标题后的指令下拉菜单项（压缩/清空/回滚/MCP/状态/工作流）。 */
-  commandMenuItems?: Array<{
-    id: string;
-    label: string;
-    /** codicon 图标类名（如 "codicon-trash"）。 */
-    icon?: string;
-    onClick: () => void;
-  }>;
 }
 
 // Matches @muse-work/agent's QueuedMessage type

@@ -30,7 +30,11 @@ import type {
   PermissionMode,
 } from "../../types";
 import { FileSuggestionDropdown } from "../shared/FileSuggestionDropdown";
-import { SlashCommandsPopup, orderSlashCommands } from "../dialogs/SlashCommandsPopup";
+import {
+  SlashCommandsPopup,
+  isSessionInstructionCommand,
+  orderSlashCommands,
+} from "../dialogs/SlashCommandsPopup";
 import { AttachedImages } from "../shared/AttachedImages";
 import {
   dirFromRelativePath,
@@ -129,6 +133,16 @@ const permissionModeDescription = (m?: PermissionMode): string =>
     ? "当前为完全访问，助手可在较少确认的情况下执行操作。请仅在信任当前任务时开启。"
     : "当前为默认权限，所有操作都会在安全沙箱约束内进行，超出范围会请求你的允许。";
 
+const LOCAL_SLASH_COMMANDS: SlashCommand[] = [
+  { id: "compact", name: "compact", description: "压缩以上对话内容" },
+  { id: "clear", name: "clear", description: "清空当前会话" },
+  { id: "rewind", name: "rewind", description: "回滚到历史检查点" },
+  { id: "mcp", name: "mcp", description: "管理 MCP 服务器" },
+  { id: "status", name: "status", description: "查看当前会话状态" },
+  { id: "workflows", name: "workflows", description: "查看工作流" },
+  { id: "file", name: "file", description: "添加文件" },
+];
+
 export interface MessageInputHandle {
   focus: () => void;
   appendText: (text: string) => void;
@@ -174,6 +188,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       workdir,
       mentionIssues,
       mentionIssuesOnly,
+      hideSessionCommands = false,
       onPersistDraft,
     } = props;
     const onPersistDraftRef = useRef(onPersistDraft);
@@ -231,14 +246,39 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [selectedSlashIndex, setSelectedSlashIndex] = useState(0);
 
+    // Session commands live in the composer too, alongside SDK/skill commands.
+    // A backend command with the same name loses to this local definition so
+    // the palette keeps one consistent label/description.
+    const localSlashCommands = useMemo(
+      () => {
+        const local = getHostCapabilities().nativeDialogs
+          ? LOCAL_SLASH_COMMANDS
+          : LOCAL_SLASH_COMMANDS.filter((command) => command.name !== "file");
+        return hideSessionCommands
+          ? local.filter((command) => command.name === "file")
+          : local;
+      },
+      [hideSessionCommands],
+    );
+    const allSlashCommands = useMemo(() => {
+      const localNames = new Set(localSlashCommands.map((c) => c.name));
+      const merged = [
+        ...localSlashCommands,
+        ...slashCommands.filter((c) => !localNames.has(c.name)),
+      ];
+      return hideSessionCommands
+        ? merged.filter((c) => !isSessionInstructionCommand(c.name))
+        : merged;
+    }, [localSlashCommands, slashCommands, hideSessionCommands]);
+
     // "/" 后继续输入时按命令 name 过滤（不重新请求，本地过滤）
     const filteredSlashCommands = useMemo(() => {
       const q = slashCommand.filterText.trim().toLowerCase();
-      if (!q) return slashCommands;
-      return slashCommands.filter((c) =>
+      if (!q) return allSlashCommands;
+      return allSlashCommands.filter((c) =>
         c.name.toLowerCase().includes(q),
       );
-    }, [slashCommands, slashCommand.filterText]);
+    }, [allSlashCommands, slashCommand.filterText]);
 
     // 过滤条件变化时重置选中项到第一个匹配
     useEffect(() => {
@@ -266,6 +306,9 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     const inputContentTimerRef = useRef<NodeJS.Timeout | null>(null);
     const selectionChangeTimerRef = useRef<NodeJS.Timeout | null>(null);
     const lastSelectionChangePosRef = useRef<number>(0);
+    // While the command menu is opened from the + button, whatever is typed
+    // after this offset filters the menu instead of being parsed as /command.
+    const slashMenuAnchorRef = useRef<number | null>(null);
 
     // Expose focus method to parent component
     useImperativeHandle(ref, () => ({
@@ -494,6 +537,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
     }, []);
 
     const closeSlashCommandPopup = useCallback(() => {
+      slashMenuAnchorRef.current = null;
       setSlashCommand({
         isActive: false,
         filterText: "",
@@ -707,6 +751,55 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       },
       [vscode],
     );
+
+    // The + button opens the same command palette as typing "/". It reads the
+    // current caret as an anchor so a skill picked from the menu is inserted
+    // there, and subsequent typing filters the palette.
+    const openSlashCommandsFromButton = useCallback(() => {
+      const input = textareaRef.current;
+      if (!input) return;
+
+      closeDropdown();
+
+      let cursorPos = readEditableText(input, "").length;
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        if (input.contains(range.endContainer)) {
+          const pre = range.cloneRange();
+          pre.selectNodeContents(input);
+          pre.setEnd(range.endContainer, range.endOffset);
+          cursorPos = pre.toString().length;
+        }
+      }
+
+      slashMenuAnchorRef.current = cursorPos;
+      setSlashCommand({
+        isActive: true,
+        filterText: "",
+        startPos: cursorPos,
+        endPos: cursorPos,
+      });
+      setSelectedSlashIndex(0);
+      requestSlashCommands("");
+
+      input.focus();
+      lastSelectionChangePosRef.current = cursorPos;
+
+      // Keep typing at the anchor; focusing from a button otherwise lets the
+      // browser place the caret somewhere else in the editor.
+      const point = findTextOffset(input, cursorPos);
+      const range = document.createRange();
+      if (point) {
+        range.setStart(point.node, point.offset);
+      } else {
+        range.selectNodeContents(input);
+      }
+      range.collapse(true);
+      const nextSelection = window.getSelection();
+      nextSelection?.removeAllRanges();
+      nextSelection?.addRange(range);
+    }, [closeDropdown, requestSlashCommands]);
 
     // Handle inserting selection tags into the input
     const insertSelectionTag = useCallback(
@@ -1066,6 +1159,21 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       (command: SlashCommand) => {
         if (!textareaRef.current) return;
 
+        if (command.name === "file") {
+          unmountEditorHostsIn(textareaRef.current);
+          textareaRef.current.innerHTML = "";
+          lastSelectionChangePosRef.current = 0;
+          setMessage("");
+          saveDraft(sessionId, "");
+          vscode.postMessage({ command: "updateInputContent", content: "" });
+          closeSlashCommandPopup();
+          vscode.postMessage({
+            command: "desktopSelectFiles",
+            ...(workdir ? { workdir } : {}),
+          });
+          return;
+        }
+
         const localCommands = [
           "config",
           "mcp",
@@ -1081,6 +1189,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         if (localCommands.includes(command.name)) {
           unmountEditorHostsIn(textareaRef.current);
           textareaRef.current.innerHTML = "";
+          lastSelectionChangePosRef.current = 0;
           setMessage("");
           saveDraft(sessionId, "");
           vscode.postMessage({ command: "updateInputContent", content: "" });
@@ -1113,11 +1222,34 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
           const inputEvent = new Event("input", { bubbles: true });
           textareaRef.current.dispatchEvent(inputEvent);
+        } else {
+          // A +-opened palette can pick a skill while the editor is empty.
+          // There is no text node to anchor a range to, so seed the editor
+          // with the command text and put the caret after it.
+          const commandText = `/${command.name} `;
+          writeEditableText(textareaRef.current, commandText);
+          const range = document.createRange();
+          range.selectNodeContents(textareaRef.current);
+          range.collapse(false);
+          const selection = window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          textareaRef.current.dispatchEvent(
+            new Event("input", { bubbles: true }),
+          );
         }
 
         closeSlashCommandPopup();
       },
-      [closeSlashCommandPopup, onSendMessage, vscode, slashCommand, saveDraft],
+      [
+        closeSlashCommandPopup,
+        onSendMessage,
+        vscode,
+        slashCommand,
+        saveDraft,
+        sessionId,
+        workdir,
+      ],
     );
 
     const handleSend = useCallback(() => {
@@ -1151,6 +1283,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         unmountEditorHostsIn(textareaRef.current);
         textareaRef.current.innerHTML = "";
         writeEditableText(textareaRef.current, "");
+        lastSelectionChangePosRef.current = 0;
         setMessage("");
         messageRef.current = "";
         attachedImagesRef.current = [];
@@ -1376,9 +1509,30 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
           textBeforeCursor,
           textBeforeCursor.length,
         );
-        if (!slashCommandState.isActive) {
+        const manualAnchor = slashMenuAnchorRef.current;
+        if (!slashCommandState.isActive && manualAnchor !== null) {
+          // A +-opened palette filters on the text typed after its anchor.
+          const filterText = textBeforeCursor.slice(manualAnchor);
+          if (
+            textBeforeCursor.length < manualAnchor ||
+            /\s/.test(filterText)
+          ) {
+            slashMenuAnchorRef.current = null;
+            closeSlashCommandPopup();
+          } else {
+            setSlashCommand({
+              isActive: true,
+              filterText,
+              startPos: manualAnchor,
+              endPos: textBeforeCursor.length,
+            });
+            requestSlashCommands(filterText);
+          }
+        } else if (!slashCommandState.isActive) {
+          slashMenuAnchorRef.current = null;
           closeSlashCommandPopup();
         } else {
+          slashMenuAnchorRef.current = null;
           setSlashCommand(slashCommandState);
           requestSlashCommands(slashCommandState.filterText);
         }
@@ -1778,19 +1932,15 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
             <div className="input-buttons-row">
               {getHostCapabilities().nativeDialogs ? (
-                <Tooltip text="添加文件" position="top">
+                <Tooltip text="快捷指令" position="top">
                   <button
                     type="button"
                     className="toolbar-icon-button"
                     data-testid="add-local-file-btn"
-                    aria-label="添加文件"
+                    aria-label="快捷指令"
                     disabled={disabled}
-                    onClick={() =>
-                      vscode.postMessage({
-                        command: "desktopSelectFiles",
-                        ...(workdir ? { workdir } : {}),
-                      })
-                    }
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={openSlashCommandsFromButton}
                   >
                     <i className="codicon codicon-add" />
                   </button>

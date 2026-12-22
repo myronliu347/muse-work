@@ -130,6 +130,10 @@ describe("MessageInput local file pick", () => {
       />,
     );
     fireEvent.click(screen.getByTestId("add-local-file-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("slash-command-file")).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(screen.getByTestId("slash-command-file"));
     expect(vscode.postMessage).toHaveBeenCalledWith({
       command: "desktopSelectFiles",
       workdir: "/proj",

@@ -125,10 +125,19 @@ export function useChatSend({
       }
 
       const slashMatch = trimmedText.match(
-        /^\/(clear|compact|rewind|mcp|status|tasks|workflows|plugin|config|agents)(\s|$)/,
+        /^\/(clear|compact|rewind|mcp|status|tasks|workflows|plugin|config|agents|file)(\s|$)/,
       );
       if (slashMatch) {
         const name = slashMatch[1];
+        if (name === "file") {
+          vscode.postMessage({
+            command: "desktopSelectFiles",
+            ...(effectiveWorkdirRef.current
+              ? { workdir: effectiveWorkdirRef.current }
+              : {}),
+          });
+          return;
+        }
         if (name === "clear") {
           handleClearChat();
           return;

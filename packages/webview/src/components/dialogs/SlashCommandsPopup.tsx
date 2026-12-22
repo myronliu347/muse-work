@@ -26,7 +26,28 @@ const SYSTEM_COMMANDS = [
   "compact",
   "rewind",
   "model",
+  "file",
 ];
+
+export const isSessionInstructionCommand = (name: string): boolean =>
+  name !== "file" && SYSTEM_COMMANDS.includes(name);
+
+const COMMAND_META: Record<
+  string,
+  { label: string; icon: string }
+> = {
+  compact: { label: "压缩", icon: "codicon-fold" },
+  clear: { label: "清空", icon: "codicon-trash" },
+  rewind: { label: "回滚", icon: "codicon-history" },
+  mcp: { label: "MCP 服务器", icon: "codicon-plug" },
+  status: { label: "会话状态", icon: "codicon-info" },
+  workflows: { label: "工作流", icon: "codicon-type-hierarchy" },
+  file: { label: "文件", icon: "codicon-file-add" },
+  config: { label: "配置", icon: "codicon-settings-gear" },
+  tasks: { label: "任务", icon: "codicon-checklist" },
+  agents: { label: "代理", icon: "codicon-organization" },
+  model: { label: "模型", icon: "codicon-database" },
+};
 
 interface CommandGroup {
   title: string;
@@ -39,11 +60,14 @@ interface CommandGroup {
 export const groupSlashCommands = (
   commands: SlashCommand[],
 ): CommandGroup[] => {
+  const addCommands: SlashCommand[] = [];
   const systemCommands: SlashCommand[] = [];
   const skillCommands: SlashCommand[] = [];
 
   commands.forEach((command) => {
-    if (SYSTEM_COMMANDS.includes(command.name)) {
+    if (command.name === "file") {
+      addCommands.push(command);
+    } else if (SYSTEM_COMMANDS.includes(command.name)) {
       systemCommands.push(command);
     } else {
       skillCommands.push(command);
@@ -51,7 +75,8 @@ export const groupSlashCommands = (
   });
 
   return [
-    { title: "系统指令", commands: systemCommands },
+    { title: "添加", commands: addCommands },
+    { title: "指令", commands: systemCommands },
     { title: "技能", commands: skillCommands },
   ];
 };
@@ -140,6 +165,7 @@ export const SlashCommandsPopup: React.FC<SlashCommandsPopupProps> = ({
                 {group.commands.map((command) => {
                   displayIndex += 1;
                   const isSelected = displayIndex === selectedIndex;
+                  const meta = COMMAND_META[command.name];
                   return (
                     <li
                       key={command.id}
@@ -150,11 +176,24 @@ export const SlashCommandsPopup: React.FC<SlashCommandsPopupProps> = ({
                       }}
                       data-testid={`slash-command-${command.id}`}
                     >
-                      <div className="slash-command-name">/{command.name}</div>
+                      {meta && (
+                        <span
+                          className={`codicon ${meta.icon} slash-command-icon`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="slash-command-name">
+                        {meta ? meta.label : command.name}
+                      </span>
+                      {meta && (
+                        <span className="slash-command-token">
+                          {command.name}
+                        </span>
+                      )}
                       {command.description && (
-                        <div className="slash-command-description">
+                        <span className="slash-command-description">
                           {command.description}
-                        </div>
+                        </span>
                       )}
                     </li>
                   );

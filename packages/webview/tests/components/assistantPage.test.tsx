@@ -99,6 +99,24 @@ describe("AssistantPage", () => {
     );
   });
 
+  it("hides session instructions in the assistant + command palette", async () => {
+    const api = {
+      listAssistantMessages: vi
+        .fn()
+        .mockResolvedValue({ messages: [], hasMore: false }),
+    };
+    render(<AssistantPage api={api as never} />);
+
+    fireEvent.click(screen.getByTestId("add-local-file-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("slash-commands-popup")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("slash-command-file")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("slash-command-compact"),
+    ).not.toBeInTheDocument();
+  });
+
   it("sizes the transcript spacer by display rows, not raw assistant lines", async () => {
     // A turn whose per-Issue replies are folded into one 本轮结果 row: three
     // chat lines become two display rows. Sizing the virtualizer by lines used

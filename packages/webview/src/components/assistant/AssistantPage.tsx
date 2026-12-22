@@ -546,6 +546,7 @@ function AssistantComposer({
       workdir={workdir}
       mentionIssues={mentionIssues}
       mentionIssuesOnly
+      hideSessionCommands
       placeholder="想让我做的事，写在这里"
       inputContent={initialDraft.text || undefined}
       initialAttachedImages={

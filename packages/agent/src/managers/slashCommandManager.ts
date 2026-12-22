@@ -173,7 +173,7 @@ export class SlashCommandManager {
       this.registerCommand({
         id: commandId,
         name: skill.name,
-        description: `Skill: ${skill.description}`,
+        description: skill.description,
         // UI source tag: plugin skills carry pluginName; personal → 用户
         skillSource: skillSourceFor(skill),
         handler: async (args?: string, signal?: AbortSignal) => {

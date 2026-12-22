@@ -49,19 +49,19 @@ describe("SlashCommandsPopup grouping", () => {
 
     renderPopup(commands);
 
-    // Display groups are 系统指令 then 技能. plugin is not its own group.
+    // Display groups are 指令 then 技能. plugin is not its own group.
     expect(
       screen.queryByText("插件管理", { selector: ".slash-group-title" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText("系统指令", { selector: ".slash-group-title" }),
+      screen.getByText("指令", { selector: ".slash-group-title" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText("技能", { selector: ".slash-group-title" }),
     ).toBeInTheDocument();
 
-    // config/mcp/status/clear/compact -> 系统指令
-    const systemGroup = getGroup("系统指令");
+    // config/mcp/status/clear/compact -> 指令
+    const systemGroup = getGroup("指令");
     for (const id of ["config", "mcp", "status", "clear", "compact"]) {
       expect(
         within(systemGroup).getByTestId(`slash-command-${id}`),
@@ -86,7 +86,7 @@ describe("SlashCommandsPopup grouping", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders groups in a fixed order: 系统指令 -> 技能", () => {
+  it("renders groups in a fixed order: 指令 -> 技能", () => {
     const commands: Command[] = [
       { id: "settings", name: "settings", description: "设置技能" },
       { id: "config", name: "config", description: "配置" },
@@ -98,7 +98,7 @@ describe("SlashCommandsPopup grouping", () => {
     const titles = Array.from(
       container.querySelectorAll(".slash-group-title"),
     ).map((el) => el.textContent);
-    expect(titles).toEqual(["系统指令", "技能"]);
+    expect(titles).toEqual(["指令", "技能"]);
   });
 
   it("does not render empty group titles when only SDK/skill commands are present", () => {
@@ -114,7 +114,7 @@ describe("SlashCommandsPopup grouping", () => {
       screen.queryByText("插件管理", { selector: ".slash-group-title" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("系统指令", { selector: ".slash-group-title" }),
+      screen.queryByText("指令", { selector: ".slash-group-title" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByText("技能", { selector: ".slash-group-title" }),
@@ -123,7 +123,7 @@ describe("SlashCommandsPopup grouping", () => {
 
   it("selectedIndex follows display (grouped) order, not the raw backend array order", () => {
     // Backend array is NOT in group order: a skill sits at raw index 0.
-    // Display order is: 0 config(系统指令), then skills in encounter order.
+    // Display order is: 0 config(指令), then skills in encounter order.
     // selectedIndex must index into THAT order.
     const commands: Command[] = [
       { id: "code-review", name: "code-review", description: "代码审查" },
@@ -141,7 +141,7 @@ describe("SlashCommandsPopup grouping", () => {
   });
 
   it("applies .selected to the item at the flat selectedIndex, including across groups", () => {
-    // Flat order: 0 plugin(插件管理), 1 config(系统指令), 2 mcp(系统指令),
+    // Flat order: 0 plugin(插件管理), 1 config(指令), 2 mcp(指令),
     //             3 settings(技能), 4 loop(技能)
     const commands: Command[] = [
       { id: "plugin", name: "plugin", description: "插件管理" },
@@ -177,7 +177,27 @@ describe("SlashCommandsPopup grouping", () => {
     );
   });
 
-  it("renders the command name with a leading slash and its description", () => {
+  it("puts file in the 添加 group ahead of 指令 and 技能", () => {
+    const commands: Command[] = [
+      { id: "file", name: "file", description: "添加文件" },
+      { id: "config", name: "config", description: "配置" },
+      { id: "settings", name: "settings", description: "设置技能" },
+    ];
+
+    const { container } = renderPopup(commands);
+
+    const titles = Array.from(
+      container.querySelectorAll(".slash-group-title"),
+    ).map((el) => el.textContent);
+    expect(titles).toEqual(["添加", "指令", "技能"]);
+    const addGroup = getGroup("添加");
+    expect(within(addGroup).getByTestId("slash-command-file")).toBeInTheDocument();
+    expect(
+      within(addGroup).queryByTestId("slash-command-config"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders the command name and its description", () => {
     const commands: Command[] = [
       { id: "settings", name: "settings", description: "打开设置" },
     ];
@@ -186,7 +206,7 @@ describe("SlashCommandsPopup grouping", () => {
 
     const item = screen.getByTestId("slash-command-settings");
     expect(
-      within(item).getByText("/settings", { selector: ".slash-command-name" }),
+      within(item).getByText("settings", { selector: ".slash-command-name" }),
     ).toBeInTheDocument();
     expect(
       within(item).getByText("打开设置", {
@@ -197,7 +217,7 @@ describe("SlashCommandsPopup grouping", () => {
 });
 
 describe("orderSlashCommands", () => {
-  it("reorders a raw backend list into 系统指令 -> 技能 display order", () => {
+  it("reorders a raw backend list into 指令 -> 技能 display order", () => {
     const commands: Command[] = [
       { id: "code-review", name: "code-review", description: "代码审查" },
       { id: "config", name: "config", description: "配置" },
