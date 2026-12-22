@@ -1347,7 +1347,7 @@ html:has(.desktop-layout) {
   visibility: hidden;
   pointer-events: none;
   align-items: center;
-  gap: var(--space-1);
+  gap: 0;
   padding-left: var(--space-2);
   /* Match the row's own state so the time underneath is fully covered
      without showing a lighter pill on the active row. */
@@ -1391,6 +1391,19 @@ html:has(.desktop-layout) {
   font-size: var(--font-size-2);
   line-height: 1;
   border-radius: var(--radius-2);
+}
+
+.desktop-session-delete-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+/* The font-drawn pin has a lighter visual weight than an SVG stroke of the
+   same color; use the secondary text token for the trash so the pair reads
+   with the same contrast. */
+.desktop-session-delete {
+  color: var(--text-secondary);
 }
 
 .desktop-session-pin--active {

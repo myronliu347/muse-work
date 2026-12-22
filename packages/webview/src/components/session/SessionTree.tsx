@@ -15,6 +15,7 @@ import { bodyPortal } from "../../utils/bodyPortal";
 import { issueSidebarStatusLabel } from "../../utils/issueStatusLabel";
 import { displayHomePath } from "../../utils/filePathDisplay";
 import { SessionStatusGlyph } from "./SessionStatusGlyph";
+import { TrashIcon } from "../shared/HeaderIcons";
 
 /** dataTransfer MIME carrying { workdir, sessionId } while a sidebar session drags. */
 export const SESSION_DRAG_MIME = "application/x-muse-session";
@@ -499,7 +500,7 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
                 data-testid={`desktop-session-delete-${session.sessionId}`}
                 aria-label="删除会话"
               >
-                <span className="codicon codicon-trash"></span>
+                <TrashIcon className="desktop-session-delete-icon" />
               </button>
             </Tooltip>
           </span>

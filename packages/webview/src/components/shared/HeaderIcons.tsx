@@ -338,6 +338,42 @@ export const LayoutSidebarRightIcon: React.FC<IconProps> = ({
   </svg>
 );
 
+/** Sidebar session delete: a light 14px outline trash with the same visual
+ *  weight as the adjacent pin glyph (the codicon glyph looked oversized). */
+export const TrashIcon: React.FC<IconProps> = ({
+  className = "header-icon",
+}) => (
+  <svg
+    width={14}
+    height={14}
+    viewBox="0 0 14 14"
+    fill="none"
+    className={className}
+    aria-hidden="true"
+  >
+    <path
+      d="M2.4 3.75h9.2M5.25 3.75V2.9c0-.33.27-.6.6-.6h2.3c.33 0 .6.27.6.6v.85"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M3.65 3.75l.46 7.35c.04.56.5.99 1.06.99h3.66c.56 0 1.02-.43 1.06-.99l.46-7.35"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M5.75 6.2v3.15M8.25 6.2v3.15"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 // Queue item action: delete (trash) — Figma 12.4329 x 13 glyph centered in a 16x16 box.
 export const QueueTrashIcon: React.FC<IconProps> = ({
   className = "header-icon",

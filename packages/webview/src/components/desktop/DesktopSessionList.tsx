@@ -120,8 +120,19 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
     meta: { isUserInteraction?: boolean },
   ) => {
     endPanelDrag();
-    if (!meta.isUserInteraction || !onWidthChange) return;
     const current = panelRef.current?.getSize().inPixels ?? 0;
+    if (!meta.isUserInteraction || !onWidthChange) {
+      // A window resize can fire a transient group layout (often a relative
+      // size) before the panel settles. The persisted pixel width remains the
+      // source of truth, so restore both the panel and the CSS inset instead
+      // of leaving the message column shifted by a stale `--desktop-sidebar-width`.
+      setLayoutInset(clampedWidth);
+      if (current > 0 && Math.abs(current - clampedWidth) > 0.5) {
+        panelRef.current?.resize(clampedWidth);
+      }
+      return;
+    }
+    if (!onWidthChange) return;
     if (!(current > 0)) return;
     const next = clampSidebarWidth(Math.round(current));
     setLayoutInset(next);
