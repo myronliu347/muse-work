@@ -21,14 +21,15 @@ export type ConfirmationResponseMsg = {
 
 export interface ConfirmModule {
   handleConfirmationResponse: (msg: ConfirmationResponseMsg) => Promise<void>;
-  showPermissionConfirmation: (pending: PendingPermission) => void;
+  showPermissionConfirmation: (sessionId: string, pending: PendingPermission) => void;
   clearPendingPermission: (id: string) => void;
 }
 
 export function createConfirmModule(ctx: BridgeCtx): ConfirmModule {
-  const showPermissionConfirmation = (pending: PendingPermission) => {
+  const showPermissionConfirmation = (sessionId: string, pending: PendingPermission) => {
     postToWebview({
       command: "showConfirmation",
+      sessionId,
       confirmationId: pending.permissionId,
       toolName: pending.toolName,
       confirmationType: confirmationTypeForTool(pending.toolName),

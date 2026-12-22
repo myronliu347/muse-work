@@ -293,7 +293,7 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
     await restoreRuntimeState(session.id);
     const pending = ctx.pendingPermissions.get(session.id);
     if (pending) {
-      ctx.showPermissionConfirmation(pending);
+      ctx.showPermissionConfirmation(session.id, pending);
     }
     return session;
   };

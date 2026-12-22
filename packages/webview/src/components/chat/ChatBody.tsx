@@ -163,6 +163,14 @@ export const ChatBody = forwardRef<
   const hasDirectConnectConfig = !!(
     configurationData?.apiKey && configurationData?.baseURL
   );
+  // Confirmations are session-scoped. Older host payloads do not tag them,
+  // so keep accepting those; a tagged one from a switched-away session must
+  // never replace the current composer or dialog.
+  const visiblePendingConfirmations = pendingConfirmations.filter(
+    (confirmation) =>
+      !confirmation.sessionId ||
+      confirmation.sessionId === currentSession?.id,
+  );
 
   if (newSessionPage) {
     return (
@@ -252,12 +260,13 @@ export const ChatBody = forwardRef<
       )}
 
       <div
-        className={`input-area-container${pendingConfirmations.length > 0 ? " input-area-container--confirm" : ""}`}
+        className={`input-area-container${visiblePendingConfirmations.length > 0 ? " input-area-container--confirm" : ""}`}
       >
         <div
           className="composer-surface"
           style={{
-            display: pendingConfirmations.length === 0 ? undefined : "none",
+            display:
+              visiblePendingConfirmations.length === 0 ? undefined : "none",
           }}
         >
           <div className="composer-lead">
@@ -293,11 +302,13 @@ export const ChatBody = forwardRef<
           <div onFocus={onComposerFocus}>{composer}</div>
         </div>
 
-        {pendingConfirmations.length > 0 && (
+        {visiblePendingConfirmations.length > 0 && (
           <ConfirmationDialog
-            key={pendingConfirmations[0].confirmationId}
-            data-confirmation-id={pendingConfirmations[0].confirmationId}
-            confirmation={pendingConfirmations[0]}
+            key={visiblePendingConfirmations[0].confirmationId}
+            data-confirmation-id={
+              visiblePendingConfirmations[0].confirmationId
+            }
+            confirmation={visiblePendingConfirmations[0]}
             onConfirm={onConfirm}
             onReject={onReject}
           />

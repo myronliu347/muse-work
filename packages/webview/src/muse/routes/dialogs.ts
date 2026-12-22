@@ -18,6 +18,10 @@ export function routeDialogs(message: any, ctx: MessageRouteContext): boolean {
           type: "SHOW_CONFIRMATION",
           payload: {
             confirmationId: message.confirmationId,
+            sessionId:
+              typeof message.sessionId === "string"
+                ? message.sessionId
+                : undefined,
             toolName: message.toolName,
             confirmationType: message.confirmationType,
             toolInput: message.toolInput,

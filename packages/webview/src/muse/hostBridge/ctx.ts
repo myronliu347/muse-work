@@ -165,7 +165,7 @@ export interface BridgeCtx {
   normalizeOutboundImages: (raw: unknown) => Array<{ data: string; mediaType: string }>;
   pushSessionControlState: (id: string) => Promise<void>;
   setRunningWork: (id: string, kind: "tasks" | "workflows", items: unknown) => void;
-  showPermissionConfirmation: (pending: PendingPermission) => void;
+  showPermissionConfirmation: (sessionId: string, pending: PendingPermission) => void;
   clearPendingPermission: (id: string) => void;
   resyncAfterReconnect: () => Promise<void>;
 }

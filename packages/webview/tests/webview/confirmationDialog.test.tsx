@@ -632,4 +632,50 @@ describe("Confirmation Dialog", () => {
   });
 
 
+  it("only shows a permission confirmation for the current session, and clears it on switch", async () => {
+    renderChatApp();
+
+    await act(async () => {
+      sendCommand("showConfirmation", {
+        confirmationId: "perm-other-session",
+        sessionId: "sess-other",
+        toolName: EDIT_TOOL_NAME,
+        confirmationType: "代码修改待确认",
+        toolInput: { file_path: "other.ts" },
+      });
+    });
+    expect(document.querySelector(".confirmation-dialog")).toBeNull();
+
+    await act(async () => {
+      sendCommand("showConfirmation", {
+        confirmationId: "perm-current-session",
+        sessionId: "sess-mock",
+        toolName: EDIT_TOOL_NAME,
+        confirmationType: "代码修改待确认",
+        toolInput: { file_path: "current.ts" },
+      });
+    });
+    expect(document.querySelector(".confirmation-dialog")).toBeInTheDocument();
+
+    // Switching sessions drops A's pending confirmation; the host re-sends
+    // the new session's pending permission after activation.
+    await act(async () => {
+      sendCommand("updateCurrentSession", {
+        session: { id: "sess-other", workdir: "/mock/workdir" },
+      });
+    });
+    expect(document.querySelector(".confirmation-dialog")).toBeNull();
+
+    // A delayed showConfirmation from the previous session must not leak in.
+    await act(async () => {
+      sendCommand("showConfirmation", {
+        confirmationId: "perm-stale",
+        sessionId: "sess-mock",
+        toolName: EDIT_TOOL_NAME,
+        confirmationType: "代码修改待确认",
+        toolInput: { file_path: "stale.ts" },
+      });
+    });
+    expect(document.querySelector(".confirmation-dialog")).toBeNull();
+  });
 });

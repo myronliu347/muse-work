@@ -268,7 +268,7 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
         running: true,
       });
       if (event.sessionId === ctx.sessionId) {
-        ctx.showPermissionConfirmation(pending);
+        ctx.showPermissionConfirmation(event.sessionId, pending);
       }
       return;
     }

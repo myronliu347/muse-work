@@ -848,6 +848,8 @@ export interface ChatState {
 
 export interface ConfirmationRequest {
   confirmationId: string;
+  /** Session that asked for this permission; old/host-less payloads omit it. */
+  sessionId?: string;
   toolName: string;
   confirmationType: string;
   toolInput?: Record<string, unknown>;

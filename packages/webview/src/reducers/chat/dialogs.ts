@@ -5,6 +5,14 @@ type Action = Extract<ChatAction, { type: "SHOW_CONFIRMATION" | "HIDE_CONFIRMATI
 export function reduceDialogs(state: ChatState, action: Action): ChatState {
   switch (action.type) {
     case "SHOW_CONFIRMATION":
+      // A late confirmation from a session we already switched away from
+      // must not enter this pane's state (and hide/disable its composer).
+      if (
+        action.payload.sessionId &&
+        action.payload.sessionId !== state.currentSession?.id
+      ) {
+        return state;
+      }
       return {
         ...state,
         pendingConfirmations: [...state.pendingConfirmations, action.payload],

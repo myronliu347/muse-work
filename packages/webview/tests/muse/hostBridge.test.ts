@@ -2063,6 +2063,7 @@ describe("createHostBridge desktop workdir bootstrap", () => {
 
     expect(messages).toContainEqual({
       command: "showConfirmation",
+      sessionId: "sess-other",
       confirmationId: "perm-bg",
       toolName: "Bash",
       confirmationType: "Bash 命令执行确认",

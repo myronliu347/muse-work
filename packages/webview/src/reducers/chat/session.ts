@@ -22,6 +22,7 @@ export function reduceSession(state: ChatState, action: Action): ChatState {
           backgroundTasks: [],
           workflowRuns: [],
           tasks: [],
+          pendingConfirmations: [],
           activeDialog: dialogAfterSessionSwitch(state.activeDialog),
           isCompacting: false,
         };
@@ -62,6 +63,7 @@ export function reduceSession(state: ChatState, action: Action): ChatState {
               backgroundTasks: [],
               workflowRuns: [],
               tasks: [],
+              pendingConfirmations: [],
               activeDialog: dialogAfterSessionSwitch(state.activeDialog),
               isCompacting: false,
               // rewind 等流程通过 setInitialState 塞过 inputContent 预填输入框；
