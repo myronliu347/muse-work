@@ -226,6 +226,7 @@ describe("AssistantPage", () => {
 
   it("renders issue / automation records as cards and merges repeated turns", async () => {
     const onSelectIssue = vi.fn();
+    const onOpenIssue = vi.fn();
     const api = {
       listAssistantMessages: vi.fn().mockResolvedValue({
         messages: [
@@ -298,7 +299,13 @@ describe("AssistantPage", () => {
         hasMore: false,
       }),
     };
-    render(<AssistantPage api={api as never} onSelectIssue={onSelectIssue} />);
+    render(
+      <AssistantPage
+        api={api as never}
+        onSelectIssue={onSelectIssue}
+        onOpenIssue={onOpenIssue}
+      />,
+    );
 
     await screen.findAllByTestId("assistant-event");
     // 事件是记录：不套气泡，只有最后那条真正的消息是气泡。
@@ -326,7 +333,7 @@ describe("AssistantPage", () => {
     );
     expect(actions).toEqual(["看事项", "看总结"]);
     fireEvent.click(screen.getByText("看事项"));
-    expect(onSelectIssue).toHaveBeenCalledWith("i1");
+    expect(onOpenIssue).toHaveBeenCalledWith("i1");
     // 事件卡带时间，右侧不再空着。
     expect(document.querySelectorAll(".assistant-event-time")).toHaveLength(3);
   });

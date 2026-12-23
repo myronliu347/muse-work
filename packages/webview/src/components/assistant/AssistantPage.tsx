@@ -1744,7 +1744,7 @@ export const AssistantPage: React.FC<{
                       closedFilePaths={closedFilePaths}
                       onLinkClick={handleLinkClick}
                       onOpenAttachment={openHref}
-                      onSelectIssue={onSelectIssue}
+                      onSelectIssue={onOpenIssue ?? onSelectIssue}
                       onPreviewImage={previewImage}
                     />
                   </div>
@@ -1765,7 +1765,7 @@ export const AssistantPage: React.FC<{
                 ) : row.kind === "receipt" ? (
                   <AssistantTurnReceipt
                     row={row}
-                    onSelectIssue={onSelectIssue}
+                    onSelectIssue={onOpenIssue ?? onSelectIssue}
                     titleFor={(issueId) =>
                       mentionIssues?.find((issue) => issue.id === issueId)?.title ??
                       issueId
@@ -1784,7 +1784,7 @@ export const AssistantPage: React.FC<{
                   <AssistantEventRow
                     event={row.line.event}
                     at={row.line.at}
-                    onSelectIssue={onSelectIssue}
+                    onSelectIssue={onOpenIssue ?? onSelectIssue}
                   />
                 ) : (
                   renderAssistantLine(row.line)
