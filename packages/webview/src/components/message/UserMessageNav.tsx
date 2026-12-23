@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import type { Message } from "@muse-work/agent";
 import { bodyPortal } from "../../utils/bodyPortal";
-import { stripImageSourceMarkers } from "../../utils/messageUtils";
+import { parseMentions } from "../../utils/messageUtils";
 import "../../styles/UserMessageNav.css";
 
 export type UserMessageNavEntry = {
@@ -18,12 +18,24 @@ export function navEntriesFromMessages(
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     if (message.role !== "user" || message.isMeta) continue;
-    const text = stripImageSourceMarkers(
-      (message.blocks ?? [])
-        .filter((b) => b.type === "text" || b.type === "compact")
-        .map((b) => b.content || "")
-        .join(""),
-    ).trim();
+    const raw = (message.blocks ?? [])
+      .filter((b) => b.type === "text" || b.type === "compact")
+      .map((b) => b.content || "")
+      .join("");
+    // Parse here too: labels / previews should say "@ foo.png", not a raw
+    // `[@file:…]` token or an image-source path.
+    const text = parseMentions(raw)
+      .map((part) => {
+        if (part.issueId) return `@${part.fileName || part.issueId}`;
+        if (part.type === "selection") return `@${part.fileName || "选区"}`;
+        if (part.type === "mention" && part.path) {
+          return `@${part.path.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || part.path}`;
+        }
+        return part.content;
+      })
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!text || !message.id) continue;
 
     let reply = "";

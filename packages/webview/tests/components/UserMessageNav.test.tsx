@@ -39,6 +39,17 @@ describe("navEntriesFromMessages", () => {
     ]);
   });
 
+  it("shows readable mention text instead of raw tokens", () => {
+    expect(
+      navEntriesFromMessages([
+        userMsg(
+          "u1",
+          "看 [@file:/work/shots/a.png] 和 [@issue:abc 登录失败] 还有 [Selection: src/a.ts|little.ts#2-5]",
+        ),
+      ])[0].text,
+    ).toBe("看 @a.png 和 @登录失败 还有 @little.ts");
+  });
+
   it("looks past a meta user row for the final assistant text", () => {
     const assistant = (
       id: string,
