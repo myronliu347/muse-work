@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { getMuseHomeDir } from "@muse-work/provider";
 import type { WsBroadcastEvent } from "../wsHub.js";
 import { closeAgentLogger } from "../../utils/logger.js";
 import { mapSdkMessages } from "../../utils/messageMapper.js";
@@ -23,6 +26,54 @@ import type {
   SessionRunner,
 } from "./ctx.js";
 
+/** Task file name order matches TaskManager.listTasks(): numeric id first. */
+function byTaskId(a: unknown, b: unknown): number {
+  const idOf = (task: unknown) =>
+    task && typeof task === "object" && "id" in task
+      ? String((task as { id?: unknown }).id ?? "")
+      : "";
+  const an = parseInt(idOf(a), 10);
+  const bn = parseInt(idOf(b), 10);
+  if (!Number.isNaN(an) && !Number.isNaN(bn)) return an - bn;
+  return idOf(a).localeCompare(idOf(b));
+}
+
+/**
+ * Tasks live in `~/.muse-work/tasks/<sdk session id>/<id>.json` and outlive
+ * the live agent runtime. The sender's task list must keep showing them once
+ * the turn is over / the session is idle, so fall back to those files when the
+ * in-memory `latestTasks` snapshot is gone (process restart, idle dispose).
+ */
+async function readPersistedTasks(
+  home: string,
+  diskIds: Array<string | undefined>,
+): Promise<unknown[]> {
+  for (const id of new Set(diskIds)) {
+    if (!id) continue;
+    const dir = path.join(getMuseHomeDir(home), "tasks", id);
+    let files: string[];
+    try {
+      files = await fs.promises.readdir(dir);
+    } catch {
+      continue;
+    }
+    const taskFiles = files.filter((file) => file.endsWith(".json"));
+    if (taskFiles.length === 0) continue;
+    const tasks: unknown[] = [];
+    for (const file of taskFiles) {
+      try {
+        tasks.push(
+          JSON.parse(await fs.promises.readFile(path.join(dir, file), "utf8")),
+        );
+      } catch {
+        // A half-written / corrupt task file must not hide the rest.
+      }
+    }
+    if (tasks.length > 0) return tasks.sort(byTaskId);
+  }
+  return [];
+}
+
 function toSdkImages(images?: OutboundImage[]): SessionImage[] | undefined {
   if (!images || images.length === 0) return undefined;
   return images.map((img) => ({
@@ -39,6 +90,7 @@ export function createActions(ctx: RunnerContext): SessionRunner {
   const {
     store,
     hub,
+    home,
     agents,
     agentLastUsed,
     agentIdentities,
@@ -664,8 +716,8 @@ const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
       return agent.reconcileBackgroundTasks(sessionId);
     },
 
-    // 任务列表只在会话执行中展示：idle 会话返回空，避免切换回已结束的会话时
-    // 展示历史遗留任务。活跃判断与 snapshotEvents 保持一致。
+    // 只要有任务就返回：运行中优先读最新的内存快照；空闲 / 重启后再从
+    // tasks 目录把持久化的任务读回来，不再用会话状态把它藏起来。
     async getTasks(sessionId) {
       const session = store.get(sessionId);
       if (!session) {
@@ -673,14 +725,9 @@ const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
           statusCode: 404,
         });
       }
-      const loadingNow = agentLoading.get(sessionId) === true;
-      const pendingReq = [...pending.values()].some(
-        (entry) => entry.sessionId === sessionId,
-      );
-      if (session.status === "idle" && !loadingNow && !pendingReq) {
-        return [];
-      }
-      return latestTasks.get(sessionId) ?? [];
+      const cached = latestTasks.get(sessionId);
+      if (cached) return cached;
+      return readPersistedTasks(home, [session.museSessionId, session.id]);
     },
 
     async stopBackgroundTask(sessionId, taskId) {

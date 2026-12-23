@@ -116,9 +116,7 @@ export function createCore(ctx: RunnerContext): CoreLayer {
       agents.get(sessionId)?.abortMessage?.();
       agentLoading.set(sessionId, false);
       hub.broadcast(sessionId, { type: "loading", loading: false });
-      // 中断（abort/权限拒绝）时清空 sender 任务列表：任务进度只在
-      // 会话执行中展示。不删除 latestTasks 缓存，后续轮次仍可复用。
-      hub.broadcast(sessionId, { type: "tasks:update", tasks: [] });
+      // 中断不清任务列表：任务还在，sender 就继续展示它。
       if (!turnEnded.get(sessionId)) {
         hub.broadcast(sessionId, { type: "message:completed" });
         turnEnded.set(sessionId, true);
@@ -177,10 +175,10 @@ export function createCore(ctx: RunnerContext): CoreLayer {
     agentLoading.delete(sessionId);
     loadingSeen.delete(sessionId);
     titleGenerating.delete(sessionId);
-    // UI caches: latestTasks is only read while a session is running (getTasks
-    // returns [] when idle) and the rest are lazily rebuilt from the SDK on the
-    // next ensureAgent. agentToolBinds & friends are kept so history view can
-    // still resolve subagent transcripts from disk (cleared on disposeSession).
+    // UI caches: latestTasks is served from disk when this cache is gone (so
+    // idle sessions keep their task list); the rest are lazily rebuilt from the
+    // SDK on the next ensureAgent. agentToolBinds & friends are kept so history
+    // view can still resolve subagent transcripts from disk (cleared on disposeSession).
     latestTokens.delete(sessionId);
     latestTasks.delete(sessionId);
     latestBackgroundTasks.delete(sessionId);

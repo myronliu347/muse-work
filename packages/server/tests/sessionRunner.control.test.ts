@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   createProviderRegistry,
+  getMuseHomeDir,
   loadProvidersConfig,
   saveProvidersConfig,
   type AiProvider,
@@ -429,7 +430,7 @@ describe("sessionRunner control plane", () => {
     ]);
   });
 
-  it("getTasks returns the cached task list only while the session is active", async () => {
+  it("getTasks keeps returning tasks whenever the session has them", async () => {
     const { store, hub, registry, home: dir } = setup();
     let captured: {
       callbacks?: {
@@ -452,15 +453,15 @@ describe("sessionRunner control plane", () => {
     await runner.sendMessage(session.id, "hi");
     await expect.poll(() => captured).toBeTruthy();
 
-    // 从未执行过 → 无任务缓存
+    // 从未执行过 → 无任务
     expect(await runner.getTasks(session.id)).toEqual([]);
 
-    // 任务变更回调写入缓存，但会话仍 idle → 保持不展示（只在执行中展示）
+    // 任务变更回调写入缓存：即使会话已经 idle，也照样返回任务
     const tasks = [{ id: "1", subject: "do it", status: "pending" }];
     captured!.callbacks!.onTasksChange!(tasks);
-    expect(await runner.getTasks(session.id)).toEqual([]);
+    expect(await runner.getTasks(session.id)).toEqual(tasks);
 
-    // 会话进入执行中（loading）→ 返回缓存任务
+    // 会话进入执行中（loading）→ 仍返回缓存任务
     captured!.callbacks!.onLoadingChange!(true);
     expect(await runner.getTasks(session.id)).toEqual(tasks);
 
@@ -470,7 +471,36 @@ describe("sessionRunner control plane", () => {
     });
   });
 
-  it("abortMessage broadcasts tasks:update [] to hide the sender task list", async () => {
+  it("getTasks falls back to persisted task files when the cache is gone", async () => {
+    const { store, hub, registry, home: dir } = setup();
+    const runner = createSessionRunner({
+      store,
+      hub,
+      registry,
+      home: dir,
+      createAgent: async () => stubAgent(),
+    });
+    const session = store.create({ workdir: dir, model: "m1" });
+    store.setMuseSessionId(session.id, "sdk-task-list-id");
+    const taskDir = path.join(getMuseHomeDir(dir), "tasks", "sdk-task-list-id");
+    fs.mkdirSync(taskDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(taskDir, "2.json"),
+      JSON.stringify({ id: "2", subject: "second", status: "pending" }),
+    );
+    fs.writeFileSync(
+      path.join(taskDir, "1.json"),
+      JSON.stringify({ id: "1", subject: "first", status: "completed" }),
+    );
+    fs.writeFileSync(path.join(taskDir, "broken.json"), "{oops");
+
+    expect(await runner.getTasks(session.id)).toEqual([
+      { id: "1", subject: "first", status: "completed" },
+      { id: "2", subject: "second", status: "pending" },
+    ]);
+  });
+
+  it("abortMessage keeps the sender task list instead of clearing it", async () => {
     const { store, hub, registry, home: dir } = setup();
     const broadcasts: Array<{ type?: string; tasks?: unknown }> = [];
     const orig = hub.broadcast.bind(hub);
@@ -504,7 +534,7 @@ describe("sessionRunner control plane", () => {
     captured!.callbacks!.onLoadingChange!(true);
     expect(await runner.getTasks(session.id)).toEqual(tasks);
 
-    // 取消会话 → 广播 tasks:update [] 隐藏 sender 任务列表
+    // 取消失去的是执行，不是任务；不能广播空任务把列表藏起来
     await runner.abortMessage(session.id);
     expect(
       broadcasts.some(
@@ -513,7 +543,8 @@ describe("sessionRunner control plane", () => {
           Array.isArray(e.tasks) &&
           e.tasks.length === 0,
       ),
-    ).toBe(true);
+    ).toBe(false);
+    expect(await runner.getTasks(session.id)).toEqual(tasks);
   });
 
   it("getMessages serves disk history without creating an agent", async () => {
