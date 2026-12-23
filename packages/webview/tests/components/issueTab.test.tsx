@@ -1082,6 +1082,61 @@ describe("issue tab", () => {
     });
   });
 
+  it("falls back to 工作区改动 when 本轮改动 has no snapshot for the clicked file", async () => {
+    resetWebviewStores();
+    stubAssistant([]);
+    stubWideViewport();
+    const vscode = createMockVscode();
+    const getMessages = vi
+      .spyOn(MuseApiClient.prototype, "getMessages")
+      .mockResolvedValue({
+        messages: [textMessage("u1", "改一下圆角")],
+        hasMore: false,
+      });
+    const issueWithOnlyLedger = {
+      ...RADII_ISSUE,
+      updates: [
+        {
+          id: "turn-1",
+          at: Date.now(),
+          kind: "turn" as const,
+          summary: "回合结束",
+          changedFiles: ["/work/radii/app.tsx"],
+        },
+      ],
+      updateCount: 1,
+    };
+    const user = userEvent.setup();
+    render(
+      <MuseTheme>
+        <ChatApp
+          vscode={vscode}
+          host={createMockDesktopHost({ issueGroups: [issueWithOnlyLedger] })}
+        />
+      </MuseTheme>,
+    );
+
+    const frame = await screen.findByTestId("assistant-frame");
+    const dock = await ensureAssistantDock(frame, user);
+    const changes = await within(frame).findByTestId("dock-detail-changes");
+    await waitFor(() => expect(getMessages).toHaveBeenCalledWith("plan-radii"));
+    await user.click(within(changes).getByText("app.tsx"));
+
+    await waitFor(() => {
+      expect(within(dock).getByTestId("desktop-panel-tab-diff")).toHaveClass(
+        "desktop-panel-tab--active",
+      );
+    });
+    expect(await within(dock).findByTestId("diff-mode-select")).toHaveTextContent(
+      "工作区改动",
+    );
+    await waitFor(() => {
+      expect(vscode.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ command: "desktopGetWorkspaceDiff" }),
+      );
+    });
+  });
+
   it("switches the dock to the file tab when a diff file is opened", async () => {
     resetWebviewStores();
     stubAssistant([]);

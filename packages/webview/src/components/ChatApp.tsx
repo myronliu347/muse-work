@@ -668,6 +668,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     openMessageFile,
     openIssueMessageFile,
     openFileHistoryDiff,
+    openWorkspaceDiff,
     selectShownFileTab,
     closeShownFileTab,
     pinShownFileTab,
@@ -825,6 +826,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   const {
     recentDiffFiles,
     issueRecentDiffFiles,
+    issueDiffLoading,
     activeIssueGroup,
     issueClosed,
     issueViewTab,
@@ -1060,10 +1062,21 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     handleOpenFile,
     handleOpenFilePin,
     openChangedFile: (path) => {
-      // 本轮改动 always targets the newest snapshot diff. Its transcript may
-      // still be loading, so the pane keeps the target until recent files
-      // arrive; fall back to the source file only when no diff pane can open.
-      if (openFileHistoryDiff(path)) return;
+      // While the issue transcript is still loading, keep the target in
+      // recent mode so the snapshot can select it when it arrives. Once it
+      // has settled without a snapshot for this file, fall back to the
+      // worktree diff instead of showing an empty 最近一次修改 pane.
+      const known = [...issueRecentDiffFiles, ...recentDiffFiles].some(
+        (file) =>
+          file.path === path ||
+          file.path.endsWith(`/${path}`) ||
+          path.endsWith(`/${file.path}`),
+      );
+      if (known || issueDiffLoading) {
+        openFileHistoryDiff(path);
+        return;
+      }
+      if (openWorkspaceDiff(path)) return;
       handleOpenFile(path);
     },
     onOpenPlanning: setPlanningIssueId,

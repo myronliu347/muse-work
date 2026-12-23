@@ -62,6 +62,9 @@ export function useIssueSessionChrome({
     sessionId: string;
     messages: Message[];
   } | null>(null);
+  // Distinguish "still fetching the issue transcript" from "fetched, and it
+  // has no recent snapshots". The latter needs the workspace-diff fallback.
+  const [issueDiffSettledId, setIssueDiffSettledId] = useState<string | null>(null);
   const needsIssueDiffMessages =
     Boolean(issueDiffSessionId) &&
     state.currentSession?.id !== issueDiffSessionId &&
@@ -74,20 +77,24 @@ export function useIssueSessionChrome({
     void api
       .getMessages(issueDiffSessionId)
       .then(({ messages }) => {
-        if (!cancelled) {
-          setFetchedIssueDiffMessages({
-            sessionId: issueDiffSessionId,
-            messages: messages as Message[],
-          });
-        }
+        if (cancelled) return;
+        setFetchedIssueDiffMessages({
+          sessionId: issueDiffSessionId,
+          messages: messages as Message[],
+        });
+        setIssueDiffSettledId(issueDiffSessionId);
       })
       .catch(() => {
         // The ledger fallback in DockDetail still works without snapshots.
+        if (!cancelled) setIssueDiffSettledId(issueDiffSessionId);
       });
     return () => {
       cancelled = true;
     };
   }, [needsIssueDiffMessages, issueDiffSessionId, api]);
+
+  const issueDiffLoading =
+    needsIssueDiffMessages && issueDiffSettledId !== issueDiffSessionId;
 
   const issueRecentDiffFiles = useMemo(() => {
     const cachedTranscript =
@@ -206,6 +213,7 @@ export function useIssueSessionChrome({
   return {
     recentDiffFiles,
     issueRecentDiffFiles,
+    issueDiffLoading,
     activeIssueGroup,
     issueClosed,
     issueViewTab,
