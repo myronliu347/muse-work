@@ -53,18 +53,27 @@ export function useIssueSessionChrome({
     [state.messages, effectiveWorkdir],
   );
   // The issue detail may be visible without its session being the active one
-  // (e.g. Muse Bot's home). Its 本轮改动 rows must still resolve to the latest
-  // turn's snapshot diff, so read that session's transcript when needed.
-  const issueDiffSessionId = dockIssueGroup
-    ? (openIssueSessionId ?? issueTabSessionId(dockIssueGroup))
-    : undefined;
+  // (e.g. Muse Bot's home). Its 本轮改动 rows must resolve to the latest
+  // turn's snapshot diff. Prefer the sessionId recorded on that turn: a split
+  // issue has both planning and execution sessions, and the latest work may
+  // have happened in either one, regardless of which tab is open now.
+  const issueDiffSessionId = (() => {
+    if (!dockIssueGroup) return undefined;
+    const latestTurn = (dockIssueGroup.updates ?? []).find(
+      (update) => update.kind === "turn",
+    );
+    const latest = dockIssueGroup.latestUpdate;
+    return (
+      latestTurn?.sessionId ??
+      (latest?.kind === "turn" ? latest.sessionId : undefined) ??
+      openIssueSessionId ??
+      issueTabSessionId(dockIssueGroup)
+    );
+  })();
   const [fetchedIssueDiffMessages, setFetchedIssueDiffMessages] = useState<{
     sessionId: string;
     messages: Message[];
   } | null>(null);
-  // Distinguish "still fetching the issue transcript" from "fetched, and it
-  // has no recent snapshots". The latter needs the workspace-diff fallback.
-  const [issueDiffSettledId, setIssueDiffSettledId] = useState<string | null>(null);
   const needsIssueDiffMessages =
     Boolean(issueDiffSessionId) &&
     state.currentSession?.id !== issueDiffSessionId &&
@@ -82,19 +91,14 @@ export function useIssueSessionChrome({
           sessionId: issueDiffSessionId,
           messages: messages as Message[],
         });
-        setIssueDiffSettledId(issueDiffSessionId);
       })
       .catch(() => {
         // The ledger fallback in DockDetail still works without snapshots.
-        if (!cancelled) setIssueDiffSettledId(issueDiffSessionId);
       });
     return () => {
       cancelled = true;
     };
   }, [needsIssueDiffMessages, issueDiffSessionId, api]);
-
-  const issueDiffLoading =
-    needsIssueDiffMessages && issueDiffSettledId !== issueDiffSessionId;
 
   const issueRecentDiffFiles = useMemo(() => {
     const cachedTranscript =
@@ -213,7 +217,6 @@ export function useIssueSessionChrome({
   return {
     recentDiffFiles,
     issueRecentDiffFiles,
-    issueDiffLoading,
     activeIssueGroup,
     issueClosed,
     issueViewTab,

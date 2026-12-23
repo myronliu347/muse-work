@@ -1082,25 +1082,52 @@ describe("issue tab", () => {
     });
   });
 
-  it("falls back to 工作区改动 when 本轮改动 has no snapshot for the clicked file", async () => {
+  it("reads 本轮改动 snapshots from the turn's session, not the currently selected issue tab", async () => {
     resetWebviewStores();
     stubAssistant([]);
     stubWideViewport();
-    const vscode = createMockVscode();
     const getMessages = vi
       .spyOn(MuseApiClient.prototype, "getMessages")
-      .mockResolvedValue({
-        messages: [textMessage("u1", "改一下圆角")],
-        hasMore: false,
+      .mockImplementation(async (id) => {
+        if (id !== "plan-radii") return { messages: [], hasMore: false };
+        return {
+          messages: [
+            textMessage("u1", "改一下圆角"),
+            {
+              id: "a1",
+              role: "assistant",
+              timestamp: "2026-10-22T00:00:01.000Z",
+              blocks: [
+                { type: "text", content: "改好了" },
+                {
+                  type: "file_history",
+                  snapshots: [
+                    {
+                      filePath: "/work/radii/app.tsx",
+                      operation: "modify",
+                      additions: 2,
+                      deletions: 1,
+                      hunks: "@@ -1 +1 @@\n-old\n+new\n",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          hasMore: false,
+        };
       });
-    const issueWithOnlyLedger = {
+    const issueWithTurnSession = {
       ...RADII_ISSUE,
+      // The visible/default issue tab is execution, but this turn ran in planning.
+      executionSessionId: "exec-radii",
       updates: [
         {
           id: "turn-1",
           at: Date.now(),
           kind: "turn" as const,
           summary: "回合结束",
+          sessionId: "plan-radii",
           changedFiles: ["/work/radii/app.tsx"],
         },
       ],
@@ -1110,8 +1137,8 @@ describe("issue tab", () => {
     render(
       <MuseTheme>
         <ChatApp
-          vscode={vscode}
-          host={createMockDesktopHost({ issueGroups: [issueWithOnlyLedger] })}
+          vscode={createMockVscode()}
+          host={createMockDesktopHost({ issueGroups: [issueWithTurnSession] })}
         />
       </MuseTheme>,
     );
@@ -1119,7 +1146,9 @@ describe("issue tab", () => {
     const frame = await screen.findByTestId("assistant-frame");
     const dock = await ensureAssistantDock(frame, user);
     const changes = await within(frame).findByTestId("dock-detail-changes");
-    await waitFor(() => expect(getMessages).toHaveBeenCalledWith("plan-radii"));
+    await waitFor(() =>
+      expect(getMessages).toHaveBeenCalledWith("plan-radii"),
+    );
     await user.click(within(changes).getByText("app.tsx"));
 
     await waitFor(() => {
@@ -1128,12 +1157,11 @@ describe("issue tab", () => {
       );
     });
     expect(await within(dock).findByTestId("diff-mode-select")).toHaveTextContent(
-      "工作区改动",
+      "最近一次修改",
     );
+    const diffPane = await within(dock).findByTestId("diff-pane");
     await waitFor(() => {
-      expect(vscode.postMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ command: "desktopGetWorkspaceDiff" }),
-      );
+      expect(diffPane).toHaveTextContent("app.tsx");
     });
   });
 
