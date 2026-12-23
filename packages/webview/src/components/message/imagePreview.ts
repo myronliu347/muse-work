@@ -29,6 +29,65 @@ export function openImagePreview(
   img.onclick = (event) => event.stopPropagation();
   let counter: HTMLDivElement | null = null;
 
+  const displayPath = (rawUrl: string): string => {
+    try {
+      const url = new URL(rawUrl, window.location.origin);
+      if (url.pathname === "/fs/image") {
+        return decodeURIComponent(url.searchParams.get("path") || "");
+      }
+    } catch {
+      // data: URLs etc. — no filesystem path to show.
+    }
+    return rawUrl.startsWith("data:") ? "" : rawUrl;
+  };
+
+  const errorBox = document.createElement("div");
+  errorBox.className = "image-preview-error";
+  errorBox.hidden = true;
+  const errorTitle = document.createElement("strong");
+  errorTitle.textContent = "图片加载失败";
+  const errorPath = document.createElement("p");
+  errorPath.className = "image-preview-error-path";
+  const errorActions = document.createElement("div");
+  errorActions.className = "image-preview-error-actions";
+  const retryBtn = document.createElement("button");
+  retryBtn.type = "button";
+  retryBtn.className = "image-preview-error-action image-preview-error-retry";
+  retryBtn.textContent = "重试";
+  retryBtn.onclick = (event) => {
+    event.stopPropagation();
+    clearError();
+    img.src = retryUrl(images[index].url);
+  };
+  const errorCloseBtn = document.createElement("button");
+  errorCloseBtn.type = "button";
+  errorCloseBtn.className = "image-preview-error-action";
+  errorCloseBtn.textContent = "关闭";
+  errorCloseBtn.onclick = (event) => {
+    event.stopPropagation();
+    close();
+  };
+  errorActions.append(retryBtn, errorCloseBtn);
+  errorBox.append(errorTitle, errorPath, errorActions);
+
+  function retryUrl(url: string): string {
+    if (url.startsWith("data:")) return url;
+    return `${url}${url.includes("?") ? "&" : "?"}_retry=${Date.now()}`;
+  }
+
+  function clearError(): void {
+    errorBox.hidden = true;
+    img.hidden = false;
+  }
+
+  img.onload = () => clearError();
+  img.onerror = () => {
+    if (closed) return;
+    img.hidden = true;
+    errorPath.textContent = displayPath(images[index].url) || images[index].alt;
+    errorBox.hidden = false;
+  };
+
   const close = () => {
     if (closed) return;
     closed = true;
@@ -39,6 +98,7 @@ export function openImagePreview(
 
   const show = (next: number) => {
     index = (next + images.length) % images.length;
+    clearError();
     img.src = images[index].url;
     img.alt = images[index].alt;
     if (counter) counter.textContent = `${index + 1} / ${images.length}`;
@@ -71,6 +131,7 @@ export function openImagePreview(
   };
 
   modal.appendChild(img);
+  modal.appendChild(errorBox);
   modal.appendChild(closeBtn);
   if (images.length > 1) {
     for (const [side, delta, label] of [

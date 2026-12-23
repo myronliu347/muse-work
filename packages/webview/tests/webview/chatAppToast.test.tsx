@@ -39,6 +39,26 @@ describe("ChatApp showToast integration", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("handles a missing-file reveal action directly from the webview", () => {
+    const { vscode } = renderChatApp();
+    sendHostMessage({
+      command: "showToast",
+      toast: {
+        id: "file-open-missing",
+        message: "文件不存在：~/work/a.png",
+        actionLabel: "在 Finder 中显示",
+        action: { type: "revealInFinder", path: "/tmp/work/a.png" },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "在 Finder 中显示" }));
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      command: "revealInFinder",
+      path: "/tmp/work/a.png",
+    });
+    expect(screen.queryByText("文件不存在：~/work/a.png")).not.toBeInTheDocument();
+  });
+
   it("dismisses a toast via its close button without echoing an action", () => {
     const { vscode } = renderChatApp();
 

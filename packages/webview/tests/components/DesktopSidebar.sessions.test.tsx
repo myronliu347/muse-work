@@ -603,6 +603,35 @@ describe("DesktopSidebar pin/recent sessions", () => {
     expect(newSession()).toBeDisabled();
   });
 
+  it("filters sessions by title and workdir, with a no-match state", async () => {
+    const user = userEvent.setup();
+    renderSidebar({
+      recentSessions: [
+        entry({ sessionId: "alpha", title: "登录缺陷排查" }),
+        entry({ sessionId: "beta", title: "发布计划", workdir: "/work/other" }),
+      ],
+    });
+    const search = screen.getByRole("searchbox", { name: "搜索会话" });
+    await user.type(search, "登录");
+    expect(screen.getByTestId("desktop-session-item-alpha")).toBeInTheDocument();
+    expect(screen.queryByTestId("desktop-session-item-beta")).toBeNull();
+    expect(screen.queryByText("还没有工作目录")).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "other");
+    expect(screen.getByTestId("desktop-session-item-beta")).toBeInTheDocument();
+    expect(screen.queryByTestId("desktop-session-item-alpha")).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "不存在");
+    expect(screen.getByTestId("desktop-session-search-empty")).toHaveTextContent(
+      "不存在",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    expect(screen.getByTestId("desktop-session-item-alpha")).toBeInTheDocument();
+    expect(screen.getByTestId("desktop-session-item-beta")).toBeInTheDocument();
+  });
+
   it("selects using the session workdir, not section key", () => {
     const onSelectSession = vi.fn();
     renderSidebar({

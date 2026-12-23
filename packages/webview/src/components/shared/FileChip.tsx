@@ -14,7 +14,10 @@ export function FileChip({
   onOpen,
 }: {
   path: string;
-  /** The file is gone: show it greyed out and inert. */
+  /**
+   * The file is gone. Still clickable: `onOpen` turns the click into a clear
+   * "file missing" explanation instead of silently doing nothing.
+   */
   closed?: boolean;
   onOpen: (path: string) => void;
 }): React.ReactElement {
@@ -23,10 +26,19 @@ export function FileChip({
   const icon = <FileIcon name={name} className="file-chip-icon" />;
   if (closed) {
     return (
-      <span className="file-chip file-chip-closed" title={displayHomePath(path)}>
-        {icon}
+      <button
+        type="button"
+        className="file-chip file-chip-closed"
+        data-testid="file-chip"
+        data-path={path}
+        title={displayHomePath(path)}
+        aria-label={`文件已失效：${name}`}
+        onClick={() => onOpen(path)}
+      >
+        <i className="codicon codicon-warning file-chip-icon" aria-hidden="true" />
         <span className="file-chip-name">{name}</span>
-      </span>
+        <span className="file-chip-missing-tag">已失效</span>
+      </button>
     );
   }
   const label =

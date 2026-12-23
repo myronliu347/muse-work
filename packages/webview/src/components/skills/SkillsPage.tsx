@@ -447,6 +447,7 @@ export const SkillsPage: React.FC<{
                       <button
                         type="button"
                         className="skills-row-open"
+                        title={skill.description || undefined}
                         onClick={() =>
                           openSelection({ kind: "installed", skill })
                         }
@@ -521,6 +522,7 @@ export const SkillsPage: React.FC<{
                           type="button"
                           className="skills-card-open"
                           aria-label={skill.name}
+                          title={descriptions[key] || undefined}
                           onClick={() =>
                             openSelection({ kind: "market", skill })
                           }

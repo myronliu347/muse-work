@@ -139,6 +139,31 @@
   overflow-y: auto;
 }
 
+/* Sticky bar chips: keep the inline @ tags and the attachment count compact
+   so the transcript still starts within the 50px preview. */
+.sticky-user-content .context-tag {
+  margin: 0 3px;
+  padding: 0 6px;
+  max-width: 240px;
+  line-height: 20px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+.sticky-attachment-count {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--selection-indicator) 14%, transparent);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
 /* Virtualized list: the spacer carries the total height; rows are absolute. */
 .messages-container--virtual .messages-column {
   gap: 0;

@@ -74,6 +74,7 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
   const { collapsed } = useDesktopSidebarCollapsed();
   const resizable = Boolean(onWidthChange) && !collapsed;
   const [measured, setMeasured] = useState(false);
+  const [query, setQuery] = useState("");
 
   useLayoutEffect(() => {
     const el = groupRef.current;
@@ -139,6 +140,26 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
     onWidthChange(next);
   };
 
+  const resolved = resolveSidebarSessions({
+    sessionTree,
+    pinnedSessions,
+    recentSessions,
+  });
+  const q = query.trim().toLocaleLowerCase();
+  const match = (session: { title?: string; workdir?: string }) =>
+    !q ||
+    [session.title ?? "", session.workdir ?? ""].some((value) =>
+      value.toLocaleLowerCase().includes(q),
+    );
+  const filteredPinned = q
+    ? resolved.pinnedSessions.filter(match)
+    : resolved.pinnedSessions;
+  const filteredRecent = q
+    ? resolved.recentSessions.filter(match)
+    : resolved.recentSessions;
+  const noMatches =
+    Boolean(q) && filteredPinned.length === 0 && filteredRecent.length === 0;
+
   return (
     <Group
       className="desktop-session-list-shell"
@@ -180,25 +201,59 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
         <NewSessionIcon className="app-menu-icon" />
         新对话
       </button>
-      <SessionTree
-        {...resolveSidebarSessions({
-          sessionTree,
-          pinnedSessions,
-          recentSessions,
-        })}
-        currentSessionId={currentSessionId}
-        visibleSessionIds={visibleSessionIds}
-        isStreaming={isStreaming}
-        onSelectSession={onSelectSession}
-        onOpenPane={onOpenPane}
-        onDeleteSession={onDeleteSession}
-        onTogglePin={onTogglePin}
-        onRenameSession={onRenameSession}
-        onNewSessionInWorkdir={onNewSessionInWorkdir}
-        onOpenInEditor={onOpenInEditor}
-        onOpenInTerminal={onOpenInTerminal}
-        onRevealInFinder={onRevealInFinder}
-      />
+      <div className="desktop-session-search">
+        <i className="codicon codicon-search" aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          placeholder="搜索会话"
+          aria-label="搜索会话"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.stopPropagation();
+              setQuery("");
+            }
+          }}
+        />
+        {query ? (
+          <button
+            type="button"
+            className="desktop-session-search-clear"
+            aria-label="清除搜索"
+            onClick={() => setQuery("")}
+          >
+            <i className="codicon codicon-close" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      {noMatches ? (
+        <div
+          className="desktop-session-search-empty"
+          data-testid="desktop-session-search-empty"
+          role="status"
+        >
+          没有匹配「{query.trim()}」的会话
+        </div>
+      ) : (
+        <SessionTree
+          pinnedSessions={filteredPinned}
+          recentSessions={filteredRecent}
+          searchQuery={query}
+          currentSessionId={currentSessionId}
+          visibleSessionIds={visibleSessionIds}
+          isStreaming={isStreaming}
+          onSelectSession={onSelectSession}
+          onOpenPane={onOpenPane}
+          onDeleteSession={onDeleteSession}
+          onTogglePin={onTogglePin}
+          onRenameSession={onRenameSession}
+          onNewSessionInWorkdir={onNewSessionInWorkdir}
+          onOpenInEditor={onOpenInEditor}
+          onOpenInTerminal={onOpenInTerminal}
+          onRevealInFinder={onRevealInFinder}
+        />
+      )}
       </Panel>
       <Separator
         className="desktop-session-list-resize"

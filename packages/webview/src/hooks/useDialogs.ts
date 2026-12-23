@@ -80,6 +80,13 @@ export function useDialogs({
         });
         return;
       }
+      if (toast.action.type === "revealInFinder") {
+        postToHost({ command: "revealInFinder", path: toast.action.path });
+        patchPane((slice) => ({
+          toasts: slice.toasts.filter((t) => t.id !== toast.id),
+        }));
+        return;
+      }
       postToHost({
         command: "toastAction",
         toastId: toast.id,

@@ -148,3 +148,63 @@ export function summarizeTrigger(trigger: MuseAutomationTrigger): string {
   }
   return "定时";
 }
+
+/** Next scheduled occurrence for data the editor can express. Returns null
+ * for issue-only rules, malformed crons, fired one-shots, or cycles that do
+ * not occur in the next 8 days. */
+export function nextCronAt(expr: string, from: number): number | null {
+  const decoded = decodeCron(expr);
+  if (!decoded) return null;
+  if (decoded.mode === "interval") {
+    if (decoded.unit === "m") {
+      const step = decoded.every * 60_000;
+      return (Math.floor(from / step) + 1) * step;
+    }
+    const next = new Date(from);
+    next.setMinutes(0, 0, 0);
+    next.setHours(next.getHours() + 1);
+    while (next.getHours() % decoded.every !== 0) {
+      next.setHours(next.getHours() + 1);
+    }
+    return next.getTime();
+  }
+  const [hour, minute] = decoded.time.split(":").map(Number);
+  const now = new Date(from);
+  for (let offset = 0; offset < 8; offset += 1) {
+    const candidate = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + offset,
+      hour,
+      minute,
+      0,
+      0,
+    ).getTime();
+    if (candidate <= from) continue;
+    const dow = new Date(candidate).getDay();
+    if (decoded.cycle === "weekday") {
+      if (dow === 0 || dow === 6) continue;
+      return candidate;
+    }
+    if (decoded.cycle === "daily" || String(dow) === decoded.cycle) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+export function nextAutomationRunAt(
+  triggers: MuseAutomationTrigger[],
+  from: number,
+): number | null {
+  let next: number | null = null;
+  for (const trigger of triggers) {
+    let at: number | null = null;
+    if (trigger.type === "cron") at = nextCronAt(trigger.expr, from);
+    else if (trigger.type === "once" && !trigger.firedAt && trigger.at > from) {
+      at = trigger.at;
+    }
+    if (at !== null && (next === null || at < next)) next = at;
+  }
+  return next;
+}

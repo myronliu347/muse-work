@@ -15,6 +15,8 @@ import {
   observeElementRect,
 } from "@tanstack/react-virtual";
 import { Message } from "../message/Message";
+import { ContextTag } from "../shared/ContextTag";
+import { parseMentions } from "../../utils/messageUtils";
 import { FileHistoryCard } from "../message/FileHistoryCard";
 import { AssistantWorkSummary } from "../message/AssistantWorkSummary";
 import { ToolActivityGroup } from "../message/ToolActivityGroup";
@@ -51,6 +53,61 @@ import {
   type ListRow,
 } from "./messageListModel";
 
+/**
+ * Sticky bar content reuses the same mention parsing as the message body.
+ * Image-source markers are stripped by parseMentions, mentions become the
+ * usual @ chips, and attached image blocks get a compact count badge.
+ */
+function StickyUserContent({ message }: { message: MessageType }) {
+  const parts = parseMentions(userRowText(message));
+  let imageCount = 0;
+  for (const block of message.blocks ?? []) {
+    if (block.type !== "image") continue;
+    const urls = (block as { imageUrls?: unknown }).imageUrls;
+    if (Array.isArray(urls)) imageCount += urls.length;
+  }
+  return (
+    <div className="sticky-user-content">
+      {parts.map((part, index) => {
+        if (part.issueId) {
+          return (
+            <ContextTag
+              key={index}
+              name={part.fileName || part.issueId}
+              path={part.issueId}
+              tooltip={part.fileName || part.issueId}
+            />
+          );
+        }
+        if (part.type === "mention" && part.path) {
+          const path = part.path.replace(/[/\\]+$/, "");
+          const name = path.split(/[/\\]/).pop() || path;
+          return (
+            <ContextTag
+              key={index}
+              name={name}
+              path={part.path}
+              isImage={part.isImage}
+            />
+          );
+        }
+        if (part.type === "selection") {
+          return (
+            <ContextTag
+              key={index}
+              name={`${part.fileName || ""} (${part.startLine}-${part.endLine})`}
+              path={part.path || ""}
+            />
+          );
+        }
+        return <span key={index}>{part.content}</span>;
+      })}
+      {imageCount > 0 ? (
+        <span className="sticky-attachment-count">▣ {imageCount} 张图片</span>
+      ) : null}
+    </div>
+  );
+}
 
 export const MessageList = forwardRef<
   { scrollToBottom: (behavior?: ScrollBehavior) => void },
@@ -792,7 +849,7 @@ export const MessageList = forwardRef<
                   openHttpInBrowser={openHttpInBrowser}
                 />
               ) : (
-                <div className="sticky-user-content">{stickyMessage.text}</div>
+                <StickyUserContent message={stickyMessage.message} />
               )}
             </div>
           </div>

@@ -286,6 +286,41 @@ describe("sticky user message", () => {
     );
   });
 
+  it("cleans image-source markers and renders mention/image chips in the sticky bar", async () => {
+    renderChatApp();
+    const rich = {
+      id: "u-rich",
+      role: "user" as const,
+      timestamp: "2025-01-01T00:00:00.000Z",
+      blocks: [
+        {
+          type: "text" as const,
+          content:
+            "看看这个 [@issue:abc 登录失败]\n\n[Image source: /var/folders/x/shot.png]",
+        },
+        { type: "image" as const, imageUrls: ["/var/folders/x/shot.png"] },
+      ],
+    };
+    act(() => {
+      sendCommand("updateMessages", {
+        messages: [userMsg("第一条问题", "u1"), rich],
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("messages-container")).toBeInTheDocument(),
+    );
+    fakeGeometryAndScroll(700);
+    await waitFor(() =>
+      expect(screen.getByTestId("sticky-user-message")).toBeInTheDocument(),
+    );
+    const content = document.querySelector(".sticky-user-content")!;
+    expect(content).toBeTruthy();
+    expect(content.textContent).not.toContain("Image source");
+    expect(content.textContent).toContain("登录失败");
+    expect(content.textContent).toContain("1 张图片");
+    expect(content.querySelector(".context-tag")).toBeTruthy();
+  });
+
   it("renders sticky content with the 3-line clamp class", async () => {
     renderChatApp();
     act(() => {

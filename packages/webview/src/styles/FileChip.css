@@ -20,7 +20,30 @@
 }
 
 .file-chip-closed {
-  cursor: default;
+  cursor: pointer;
+  border-style: dashed;
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-surface);
+  color: var(--text-secondary);
+}
+
+.file-chip-closed:hover {
+  background: color-mix(in srgb, var(--status-danger-solid) 16%, transparent);
+}
+
+.file-chip-closed .file-chip-icon {
+  color: var(--status-danger-text);
+}
+
+.file-chip-missing-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--status-danger-surface);
+  color: var(--status-danger-text);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 .file-chip-icon {
@@ -43,4 +66,11 @@
 }
 .radix-themes.dark .file-chip:hover {
   background: color-mix(in srgb, var(--text-on-accent) 12%, transparent);
+}
+.radix-themes.dark .file-chip.file-chip-closed {
+  background: var(--status-danger-surface);
+  border: 1px dashed var(--status-danger-border);
+}
+.radix-themes.dark .file-chip.file-chip-closed:hover {
+  background: color-mix(in srgb, var(--status-danger-solid) 16%, transparent);
 }

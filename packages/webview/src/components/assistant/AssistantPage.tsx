@@ -38,6 +38,7 @@ import { resolveImageSrc } from "../../utils/resolveImageSrc";
 import { pathToFileUrl } from "../../utils/pathToFileUrl";
 import { isImageFileName } from "../../utils/localFileMention";
 import { fileBaseName } from "../../utils/fileLinkKind";
+import { displayHomePath } from "../../utils/filePathDisplay";
 import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import {
   readAssistantTranscriptCache,
@@ -1481,6 +1482,23 @@ export const AssistantPage: React.FC<{
     }
   }, [api, hasMore, lines]);
 
+  const showMissingFileToast = (path: string) => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          command: "showToast",
+          toast: {
+            id: "file-open-missing",
+            message: `文件不存在：${displayHomePath(path)}`,
+            actionLabel: "在 Finder 中显示",
+            action: { type: "revealInFinder", path },
+            autoDismissMs: 12000,
+          },
+        },
+      }),
+    );
+  };
+
   const openHref = (
     href: string,
     images?: { paths: string[]; index: number },
@@ -1488,8 +1506,11 @@ export const AssistantPage: React.FC<{
     const target = classifyAssistantHref(href);
     if (!target) return;
     if (target.kind === "file") {
-      if (closedFilePaths.has(target.path)) return;
       const resolved = resolveWorkspaceFilePath(target.path, agentWorkdir);
+      if (closedFilePaths.has(target.path)) {
+        showMissingFileToast(resolved);
+        return;
+      }
       // Pictures belong in the image preview, not in a text tab. A message
       // with several attachments opens as one gallery.
       if (isImageFileName(target.path)) {

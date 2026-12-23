@@ -140,6 +140,13 @@ describe("UserMessageNav", () => {
     );
     expect(screen.getByTestId("user-message-nav")).toBeInTheDocument();
     expect(screen.queryByTestId("user-message-nav-popover")).toBeNull();
+    expect(screen.getByTestId("user-message-nav-u1")).toHaveAccessibleName(
+      /跳到：.*mac 终端/,
+    );
+    expect(screen.getByTestId("user-message-nav-u3")).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
 
     fireEvent.pointerEnter(screen.getByTestId("user-message-nav-u1"));
     const popover = screen.getByTestId("user-message-nav-popover");

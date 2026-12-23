@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { Message } from "@muse-work/agent";
 import { bodyPortal } from "../../utils/bodyPortal";
+import { stripImageSourceMarkers } from "../../utils/messageUtils";
 import "../../styles/UserMessageNav.css";
 
 export type UserMessageNavEntry = {
@@ -17,11 +18,12 @@ export function navEntriesFromMessages(
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     if (message.role !== "user" || message.isMeta) continue;
-    const text = (message.blocks ?? [])
-      .filter((b) => b.type === "text" || b.type === "compact")
-      .map((b) => b.content || "")
-      .join("")
-      .trim();
+    const text = stripImageSourceMarkers(
+      (message.blocks ?? [])
+        .filter((b) => b.type === "text" || b.type === "compact")
+        .map((b) => b.content || "")
+        .join(""),
+    ).trim();
     if (!text || !message.id) continue;
 
     let reply = "";
@@ -107,6 +109,10 @@ export const UserMessageNav: React.FC<{
       >
         {entries.map((entry) => {
           const active = entry.id === activeId;
+          const preview = entry.text.replace(/\s+/g, " ").trim();
+          const label = preview
+            ? `跳到：${preview.slice(0, 40)}${preview.length > 40 ? "…" : ""}`
+            : "跳到这条用户消息";
           return (
             <button
               key={entry.id}
@@ -115,6 +121,8 @@ export const UserMessageNav: React.FC<{
                 popover?.id === entry.id ? " user-message-nav-item--hover" : ""
               }`}
               data-testid={`user-message-nav-${entry.id}`}
+              aria-label={label}
+              aria-current={active ? "true" : undefined}
               onClick={() => {
                 setPopover(null);
                 onSelect(entry.id);

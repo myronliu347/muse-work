@@ -288,6 +288,25 @@
   white-space: nowrap;
 }
 
+.automations-card-run {
+  margin-top: 3px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.automations-card-run--succeeded {
+  color: var(--status-success-text);
+}
+
+.automations-card-run--failed {
+  color: var(--status-danger-text);
+}
+
+.automations-card-run--running {
+  color: var(--accent-text);
+}
+
 .automations-pill {
   display: inline-flex;
   align-items: center;

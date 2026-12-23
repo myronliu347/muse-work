@@ -415,7 +415,8 @@ export interface ThemeState {
 export type ToastAction =
   | { type: "quitAndInstall" }
   | { type: "openDownloadPage"; url: string }
-  | { type: "undoIssueClose"; issueId: string };
+  | { type: "undoIssueClose"; issueId: string }
+  | { type: "revealInFinder"; path: string };
 
 /** A non-modal in-app toast (VS Code-style, bottom-right). Desktop host only. */
 export interface UpdateToast {

@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import type { MuseApiClient, MuseAutomation } from "../../muse/apiClient";
+import type {
+  MuseApiClient,
+  MuseAutomation,
+  MuseAutomationRun,
+} from "../../muse/apiClient";
 import { AutomationEditor } from "./AutomationEditor";
 import { blankAutomation, isNewAutomation } from "./automationDraft";
-import { summarizeTrigger } from "./scheduleUi";
+import {
+  nextAutomationRunAt,
+  summarizeTrigger,
+} from "./scheduleUi";
 import { displayHomeInText } from "../../utils/filePathDisplay";
 import "../../styles/AutomationsPage.css";
 import "../../styles/ConfirmDialog.css";
@@ -23,6 +30,24 @@ function lastMeta(automation: MuseAutomation): string {
   );
 }
 
+function formatRunTime(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const RUN_STATUS_LABEL: Record<MuseAutomationRun["status"], string> = {
+  running: "正在运行",
+  succeeded: "成功",
+  failed: "失败",
+  stopped: "已停止",
+  skipped: "已跳过",
+};
+
+function lastRunLabel(run: MuseAutomationRun): string {
+  return `上次 ${formatRunTime(run.startedAt)} ${RUN_STATUS_LABEL[run.status]}`;
+}
+
 export const AutomationsPage: React.FC<AutomationsPageProps> = ({
   api,
   postToHost,
@@ -31,10 +56,24 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
   const [automations, setAutomations] = useState<MuseAutomation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastRuns, setLastRuns] = useState<
+    Record<string, MuseAutomationRun | undefined>
+  >({});
 
   const load = useCallback(async () => {
     const res = await api.listAutomations();
     setAutomations(res.automations);
+    const entries = await Promise.all(
+      res.automations.map(async (automation) => {
+        try {
+          const runs = await api.listAutomationRuns(automation.id);
+          return [automation.id, runs.runs?.[0]] as const;
+        } catch {
+          return [automation.id, undefined] as const;
+        }
+      }),
+    );
+    setLastRuns(Object.fromEntries(entries));
   }, [api]);
 
   useEffect(() => {
@@ -182,7 +221,12 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
               </div>
             ) : (
               <div className="automations-list">
-                {automations.map((automation) => (
+                {automations.map((automation) => {
+                  const lastRun = lastRuns[automation.id];
+                  const nextAt = automation.enabled
+                    ? nextAutomationRunAt(automation.triggers, Date.now())
+                    : null;
+                  return (
                   <div
                     key={automation.id}
                     className={`automations-card${automation.enabled ? "" : " off"}`}
@@ -218,9 +262,28 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
                         </span>
                         <span>{lastMeta(automation)}</span>
                       </div>
+                      {lastRun || nextAt ? (
+                        <div
+                          className={`automations-card-run${
+                            lastRun
+                              ? ` automations-card-run--${lastRun.status}`
+                              : ""
+                          }`}
+                          data-testid={`automation-last-run-${automation.id}`}
+                          title={lastRun?.error}
+                        >
+                          {lastRun ? lastRunLabel(lastRun) : null}
+                          {nextAt ? (
+                            <span data-testid={`automation-next-run-${automation.id}`}>
+                              {lastRun ? " · " : ""}下次 {formatRunTime(nextAt)}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

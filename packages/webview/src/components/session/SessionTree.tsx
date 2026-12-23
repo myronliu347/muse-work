@@ -166,6 +166,8 @@ export interface SessionTreeProps {
   recentSessions?: DesktopSessionEntry[];
   /** Issue 分组：规划会话 + 执行会话（侧栏「待办事项」折叠展示）。 */
   issueGroups?: DesktopIssueGroup[];
+  /** Hide the empty task/workspace placeholders while a search is active. */
+  searchQuery?: string;
   currentSessionId?: string;
   visibleSessionIds?: string[];
   isStreaming: boolean;
@@ -215,6 +217,7 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
   pinnedSessions: pinnedProp,
   recentSessions: recentProp,
   issueGroups,
+  searchQuery,
   currentSessionId,
   visibleSessionIds,
   isStreaming,
@@ -824,7 +827,9 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
   };
 
   /** 任务 section：自动任务项目会话。 */
+  const searching = Boolean(searchQuery?.trim());
   const renderTasksSection = () => {
+    if (searching && taskSessions.length === 0) return null;
     const open = !collapsedSections.has("tasks");
     return (
       <div className="desktop-session-section" data-testid="desktop-session-section-tasks">
@@ -853,6 +858,7 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
   };
 
   const renderWorkspaceSection = () => {
+    if (searching && workspaceGroups.length === 0) return null;
     const open = !collapsedSections.has("workspace");
     return (
       <div

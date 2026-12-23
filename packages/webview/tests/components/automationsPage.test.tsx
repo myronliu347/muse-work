@@ -216,6 +216,84 @@ describe("automations dedicated page", () => {
     expect(screen.queryByTestId("desktop-new-session")).toBeNull();
   });
 
+  it("shows the latest run result in each automation row", async () => {
+    const api = mockApi({
+      listAutomationRuns: vi.fn().mockResolvedValue({
+        runs: [
+          {
+            id: "run-1",
+            automationId: "auto-1",
+            status: "succeeded",
+            trigger: { type: "cron", firedAt: 1 },
+            startedAt: Date.now() - 60_000,
+          },
+        ],
+      }),
+    });
+    render(
+      <MuseTheme>
+        <AutomationsPage
+          api={api}
+          postToHost={() => {}}
+          recentWorkdirs={["/work/muse"]}
+        />
+      </MuseTheme>,
+    );
+    const status = await screen.findByTestId("automation-last-run-auto-1");
+    expect(status).toHaveTextContent(/上次 .* 成功/);
+
+    cleanup();
+    const failed = mockApi({
+      listAutomationRuns: vi.fn().mockResolvedValue({
+        runs: [
+          {
+            id: "run-2",
+            automationId: "auto-1",
+            status: "failed",
+            trigger: { type: "cron", firedAt: 1 },
+            startedAt: 1,
+            error: "boom",
+          },
+        ],
+      }),
+    });
+    render(
+      <MuseTheme>
+        <AutomationsPage
+          api={failed}
+          postToHost={() => {}}
+          recentWorkdirs={["/work/muse"]}
+        />
+      </MuseTheme>,
+    );
+    const failedStatus = await screen.findByTestId(
+      "automation-last-run-auto-1",
+    );
+    expect(failedStatus).toHaveTextContent(/上次 .* 失败/);
+    expect(failedStatus).toHaveClass("automations-card-run--failed");
+    expect(failedStatus).toHaveAttribute("title", "boom");
+  });
+
+  it("shows the computed next run time for enabled rules", async () => {
+    const api = mockApi({
+      listAutomations: vi.fn().mockResolvedValue({
+        automations: [{ ...SAMPLE, enabled: true }],
+      }),
+    });
+    render(
+      <MuseTheme>
+        <AutomationsPage
+          api={api}
+          postToHost={() => {}}
+          recentWorkdirs={["/work/muse"]}
+        />
+      </MuseTheme>,
+    );
+    const next = await screen.findByTestId("automation-next-run-auto-1");
+    expect(next).toHaveTextContent(/下次 \d{2}\/\d{2} \d{2}:\d{2}/);
+    expect(api.listAutomationRuns).toHaveBeenCalledWith("auto-1");
+  });
+
   it("editor has 添加触发器, no cron textbox, and run is disabled when off", async () => {
     const user = userEvent.setup();
     render(
