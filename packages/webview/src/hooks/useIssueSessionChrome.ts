@@ -49,8 +49,8 @@ export function useIssueSessionChrome({
   api: MuseApiClient;
 }) {
   const recentDiffFiles = useMemo(
-    () => recentTurnDiffFiles(state.messages, effectiveWorkdir),
-    [state.messages, effectiveWorkdir],
+    () => recentTurnDiffFiles(state.messages),
+    [state.messages],
   );
   // The issue detail may be visible without its session being the active one
   // (e.g. Muse Bot's home). Its 本轮改动 rows must resolve to the latest
@@ -119,8 +119,6 @@ export function useIssueSessionChrome({
         shownMessages: shownIssueMessages,
         cached: cachedTranscript,
       }),
-      dockWorkdir ?? undefined,
-      true,
     );
   }, [
     issueDiffSessionId,
@@ -129,7 +127,6 @@ export function useIssueSessionChrome({
     state.messages,
     openIssueSessionId,
     shownIssueMessages,
-    dockWorkdir,
   ]);
 
   const activeIssueGroup = useMemo(() => {

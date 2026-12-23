@@ -186,8 +186,8 @@ export const MessageList = forwardRef<
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const fileHistory = useMemo(
-    () => (isStreaming ? null : latestTurnFileHistory(messages, workdir)),
-    [messages, isStreaming, workdir],
+    () => (isStreaming ? null : latestTurnFileHistory(messages)),
+    [messages, isStreaming],
   );
 
   const markProgrammaticScroll = useCallback(() => {

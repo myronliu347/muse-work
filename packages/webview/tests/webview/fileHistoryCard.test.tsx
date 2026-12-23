@@ -74,9 +74,9 @@ describe("FileHistoryCard in MessageList", () => {
     expect(screen.queryByTestId("file-history-card")).not.toBeInTheDocument();
   });
 
-  it("does not render when all snapshots fall outside the workdir", () => {
-    // 0 文件修改：file_history block 存在但快照路径不在当前 workdir 下
-    // （如内部 bookkeeping 文件），不能渲染空卡片。
+  it("includes snapshots outside the workdir, same as 最近一次修改", async () => {
+    // 本轮可能产出 /tmp、artifacts 等 worktree 外的文件。消息卡、最近一次
+    // 修改和 Issue 本轮改动必须使用同一份快照，不能在这里按 workdir 滤掉。
     renderChatApp();
     sendCommand("updateMessages", {
       messages: [
@@ -91,7 +91,7 @@ describe("FileHistoryCard in MessageList", () => {
           role: "assistant",
           timestamp: "2024-01-01T00:00:01.000Z",
           blocks: [
-            { type: "text", content: "无文件改动" },
+            { type: "text", content: "生成了报告" },
             {
               type: "file_history",
               snapshots: [
@@ -107,7 +107,12 @@ describe("FileHistoryCard in MessageList", () => {
       ],
     });
 
-    expect(screen.queryByTestId("file-history-card")).not.toBeInTheDocument();
+    expect(screen.getByTestId("file-history-card")).toHaveTextContent("out.log");
+    await screen.getByTestId("file-history-card-row").click();
+    expect(await screen.findByTestId("diff-mode-select")).toHaveTextContent(
+      "最近一次修改",
+    );
+    expect(screen.getByTestId("diff-pane")).toHaveTextContent("out.log");
   });
 
   it("renders the newest message with file_history even when the last message has none", () => {

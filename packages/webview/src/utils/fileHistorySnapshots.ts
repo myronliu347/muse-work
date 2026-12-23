@@ -29,70 +29,68 @@ export function dedupeSnapshotsByFile<T extends FileSnapshotLike>(
   return [...oldest.values()];
 }
 
+type TurnSnapshot = FileSnapshotLike & {
+  snapshotPath?: string;
+  additions?: number;
+  deletions?: number;
+  hunks?: string;
+};
+
 type TurnMessage = {
+  id?: string;
   role?: string;
   isMeta?: boolean;
   blocks?: ReadonlyArray<{
     type?: string;
-    snapshots?: ReadonlyArray<FileSnapshotLike & {
-      snapshotPath?: string;
-      additions?: number;
-      deletions?: number;
-      hunks?: string;
-    }>;
+    snapshots?: ReadonlyArray<TurnSnapshot>;
   }>;
 };
 
-/** Files changed in the newest turn, in the shape the diff pane renders.
- * `includeOutsideWorkdir` is for the issue's 本轮改动: those rows come from the
- * turn's ledger and legitimately include artifacts / tmp files outside the
- * worktree (e.g. generated reports). */
-export function recentTurnDiffFiles(
-  messages: readonly TurnMessage[],
-  workdir: string | undefined,
-  includeOutsideWorkdir = false,
-) {
-  const snapshots: Array<
-    FileSnapshotLike & {
-      snapshotPath?: string;
-      additions?: number;
-      deletions?: number;
-      hunks?: string;
-    }
-  > = [];
+/**
+ * The single "最新一轮改动" source for the message-list card, the diff pane's
+ * 最近一次修改 and the Issue detail's 本轮改动.
+ *
+ * It deliberately keeps every snapshot path, including files outside the
+ * worktree (/tmp reports, generated artifacts): the turn itself records them
+ * as changed files. The three surfaces must render the same set.
+ */
+export function recentTurnSnapshots(messages: readonly TurnMessage[]): {
+  snapshots: TurnSnapshot[];
+  messageIds: string[];
+} {
+  const snapshots: TurnSnapshot[] = [];
+  const messageIds: string[] = [];
   let inTurn = false;
-  let foundHistory = false;
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (message.role === "user" && !message.isMeta) break;
     if (message.role !== "assistant") continue;
     inTurn = true;
+    if (message.id) messageIds.push(message.id);
     const block = message.blocks?.find((item) => item.type === "file_history");
-    if (block?.snapshots) {
-      snapshots.push(...block.snapshots);
-      foundHistory = true;
-    }
+    if (block?.snapshots) snapshots.push(...block.snapshots);
   }
-  if (!inTurn || !foundHistory) return [];
-  return dedupeSnapshotsByFile(snapshots)
-    .filter(
-      (snapshot) =>
-        snapshot.filePath &&
-        (includeOutsideWorkdir ||
-          !workdir ||
-          snapshot.filePath.startsWith(workdir)) &&
-        ((snapshot.additions ?? 0) > 0 || (snapshot.deletions ?? 0) > 0),
-    )
-    .map((snapshot) => ({
-      path: snapshot.filePath!,
-      status: "modified" as const,
-      additions: snapshot.additions ?? 0,
-      deletions: snapshot.deletions ?? 0,
-      hunks: snapshot.hunks ?? "",
-      truncated: false,
-      binary: false,
-      ...(snapshot.snapshotPath ? { snapshotPath: snapshot.snapshotPath } : {}),
-    }));
+  if (!inTurn) return { snapshots: [], messageIds: [] };
+  return {
+    snapshots: dedupeSnapshotsByFile(snapshots).filter((snapshot) =>
+      Boolean(snapshot.filePath),
+    ),
+    messageIds,
+  };
+}
+
+/** Files changed in the newest turn, in the shape the diff pane renders. */
+export function recentTurnDiffFiles(messages: readonly TurnMessage[]) {
+  return recentTurnSnapshots(messages).snapshots.map((snapshot) => ({
+    path: snapshot.filePath!,
+    status: "modified" as const,
+    additions: snapshot.additions ?? 0,
+    deletions: snapshot.deletions ?? 0,
+    hunks: snapshot.hunks ?? "",
+    truncated: false,
+    binary: false,
+    ...(snapshot.snapshotPath ? { snapshotPath: snapshot.snapshotPath } : {}),
+  }));
 }
 
 type ReadyTranscript<T> = {

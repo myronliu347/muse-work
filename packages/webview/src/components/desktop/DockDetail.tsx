@@ -1005,7 +1005,13 @@ export function DockDetail({
   const selectedNeedsBody = selectedIssue
     ? !selectedIssue.description?.trim()
     : false;
-  const selectedBodyKey = `${selectedIssueId}:${selectedIssue?.descriptionUpdatedAt ?? 0}`;
+  // The cached detail carries both the description and the checklist. A
+  // checklist edit only bumps issue.updatedAt (not descriptionUpdatedAt), so
+  // keying on the description timestamp showed the previous items forever.
+  const selectedItemsKey = (selectedIssue?.items ?? [])
+    .map((item) => `${item.id}\u0001${item.status}\u0001${item.content}`)
+    .join("\u0002");
+  const selectedBodyKey = `${selectedIssueId}:${selectedIssue?.descriptionUpdatedAt ?? 0}:${selectedItemsKey}`;
 
   useEffect(() => {
     if (fits) setPeek(false);

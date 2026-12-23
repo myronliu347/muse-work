@@ -1,5 +1,6 @@
 import type { EnrichedFileSnapshot } from "../../types";
 import type { Message as MessageType } from "@muse-work/agent";
+import { recentTurnSnapshots } from "../../utils/fileHistorySnapshots";
 import { shouldCollapseAssistantGroup } from "../message/AssistantWorkSummary";
 import { segmentAssistantTurn } from "../message/toolActivity";
 
@@ -231,33 +232,11 @@ export function buildRows(messages: MessageType[], isStreaming: boolean | undefi
 
 export function latestTurnFileHistory(
   messages: MessageType[],
-  workdir: string | undefined,
 ): { messageIds: string[]; snapshots: EnrichedFileSnapshot[] } | null {
-  const visible: MessageType[] = [];
-  for (const message of messages) {
-    if (message.role === "user" && message.isMeta) continue;
-    visible.push(message);
-  }
-  const mergedSnapshots: EnrichedFileSnapshot[] = [];
-  const turnMessageIds: string[] = [];
-  let inTurn = false;
-  for (let i = visible.length - 1; i >= 0; i--) {
-    const message = visible[i];
-    if (message.role === "user" && !message.isMeta) break;
-    if (message.role !== "assistant") continue;
-    inTurn = true;
-    turnMessageIds.push(message.id);
-    const historyBlock = (message.blocks ?? []).find((block) => block.type === "file_history") as
-      | { type: "file_history"; snapshots: unknown[] }
-      | undefined;
-    if (historyBlock && Array.isArray(historyBlock.snapshots) && historyBlock.snapshots.length > 0) {
-      mergedSnapshots.push(
-        ...(historyBlock.snapshots as unknown as EnrichedFileSnapshot[]).filter(
-          (snapshot) => !workdir || (snapshot.filePath ?? "").startsWith(workdir),
-        ),
-      );
-    }
-  }
-  if (!inTurn || mergedSnapshots.length === 0 || turnMessageIds.length === 0) return null;
-  return { messageIds: turnMessageIds, snapshots: mergedSnapshots };
+  const { snapshots, messageIds } = recentTurnSnapshots(messages);
+  if (snapshots.length === 0 || messageIds.length === 0) return null;
+  return {
+    messageIds,
+    snapshots: snapshots as EnrichedFileSnapshot[],
+  };
 }

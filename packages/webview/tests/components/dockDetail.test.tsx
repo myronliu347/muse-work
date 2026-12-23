@@ -931,6 +931,64 @@ describe("dock detail tab", () => {
     expect(onLoadIssue).toHaveBeenCalledWith("open");
   });
 
+  it("refreshes a cached issue detail when its checklist changes", async () => {
+    // Opening the detail before the checklist existed cached items: []. Later
+    // checklist edits bump updatedAt but not descriptionUpdatedAt; the cache
+    // must notice them instead of hiding 执行清单 forever.
+    const before = issue({
+      issueId: "checklist-refresh",
+      title: "执行中清单",
+      priority: "p1",
+      status: "executing",
+      description: "",
+      updatedAt: 1,
+      items: [],
+    });
+    const onLoadIssue = vi.fn(async () => ({
+      description: "事项正文",
+      items: [] as DesktopIssueGroup["items"],
+    }));
+    const { rerender } = render(
+      <DockDetail
+        selection={{ kind: "issue", issue: before }}
+        actionLabel={null}
+        issues={[]}
+        closedIssues={[]}
+        onLoadIssue={onLoadIssue}
+        onOpenSession={vi.fn()}
+      />,
+    );
+    expect(await screen.findByTestId("dock-detail-description")).toHaveTextContent(
+      "事项正文",
+    );
+    expect(screen.queryByTestId("dock-detail-checklist")).toBeNull();
+
+    const after = {
+      ...before,
+      updatedAt: 2,
+      items: [{ id: "w1", content: "W1 开始执行", status: "running" as const }],
+    };
+    onLoadIssue.mockResolvedValue({
+      description: "事项正文",
+      items: after.items,
+    });
+    rerender(
+      <DockDetail
+        selection={{ kind: "issue", issue: after }}
+        actionLabel={null}
+        issues={[]}
+        closedIssues={[]}
+        onLoadIssue={onLoadIssue}
+        onOpenSession={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId("dock-detail-checklist")).toHaveTextContent(
+      "W1 开始执行",
+    );
+    expect(onLoadIssue).toHaveBeenCalledTimes(2);
+  });
+
   it("renders description markdown and checklist status", () => {
     const radii = issue({
       issueId: "radii",
