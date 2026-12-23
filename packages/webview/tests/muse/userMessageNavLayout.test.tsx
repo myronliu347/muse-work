@@ -43,10 +43,10 @@ describe("chatFrameWidth", () => {
 });
 
 describe("shouldHideUserMessageNav", () => {
-  it("hides the rail once the frame has less than 852px after the left inset", () => {
-    expect(shouldHideUserMessageNav(1200, 348)).toBe(false); // 852 → fits
-    expect(shouldHideUserMessageNav(1199, 348)).toBe(true); // 851 → no gutter
-    expect(shouldHideUserMessageNav(852, 0)).toBe(false);
-    expect(shouldHideUserMessageNav(851, 0)).toBe(true);
+  it("hides the rail before its 24px breathing room disappears", () => {
+    expect(shouldHideUserMessageNav(1248, 348)).toBe(false); // 900 → 24px gap
+    expect(shouldHideUserMessageNav(1247, 348)).toBe(true); // 899 → collision gap
+    expect(shouldHideUserMessageNav(900, 0)).toBe(false);
+    expect(shouldHideUserMessageNav(899, 0)).toBe(true);
   });
 });

@@ -10,8 +10,16 @@ export const DESKTOP_SIDEBAR_MAX_WIDTH = 400;
 /** Usable conversation column, excluding overlay-sidebar padding. */
 export const CHAT_CONTENT_MIN_WIDTH = 520;
 
+/**
+ * Breathing room between the tick rail and the 800px message column.
+ * The rail intrudes 12px into the content box and the right gutter is 28px, so
+ * gap = (frameWidth - leftInset - 852) / 2. Requiring 24px means 900.
+ */
+export const USER_MESSAGE_NAV_CLEARANCE = 24;
+
 /** Narrowest chat frame that still has a gutter for the left tick rail. */
-export const USER_MESSAGE_NAV_MIN_WIDTH = 852;
+export const USER_MESSAGE_NAV_MIN_WIDTH =
+  852 + USER_MESSAGE_NAV_CLEARANCE * 2;
 
 /**
  * Width of the frame that actually holds the message column. With the right
