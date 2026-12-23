@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -65,15 +66,41 @@ export const FilePathBar: React.FC<FilePathBarProps> = ({
   onRequestDirs,
   onOpenFile,
 }) => {
-  const crumbs = useMemo(() => filePathCrumbs(path, workdir), [path, workdir]);
+  const fullCrumbs = useMemo(
+    () => filePathCrumbs(path, workdir, undefined, Number.POSITIVE_INFINITY),
+    [path, workdir],
+  );
+  // The old rule collapsed at 64 characters, even when the bar was wide.
+  // Measure the real content against the real available width instead.
+  const [collapsedForWidth, setCollapsedForWidth] = useState(false);
+  const crumbs = collapsedForWidth
+    ? filePathCrumbs(path, workdir)
+    : fullCrumbs;
   const name = path.split(/[/\\]/).pop() || path;
   const [menu, setMenu] = useState<CrumbMenu | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const barRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const requestedDirsRef = useRef<Set<string>>(new Set());
 
   const interactive = Boolean(workdir && onRequestDirs && onOpenFile);
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const probe = measureRef.current;
+    if (!bar || !probe) return;
+    const update = () => {
+      const fits = probe.scrollWidth <= bar.clientWidth;
+      setCollapsedForWidth((prev) => (prev === !fits ? prev : !fits));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, [path, workdir]);
 
   const ensureListing = useCallback(
     (dir: string) => {
@@ -271,6 +298,28 @@ export const FilePathBar: React.FC<FilePathBarProps> = ({
           </span>
         );
       })}
+      <div ref={measureRef} className="file-path-measure" aria-hidden="true">
+        {fullCrumbs.map((crumb, i) => (
+          <span key={`measure:${crumb.title}:${crumb.label}`} className="file-path-crumb">
+            {i > 0 && (
+              <i
+                className="codicon codicon-chevron-right file-path-crumb-sep"
+                aria-hidden
+              />
+            )}
+            <span
+              className={`file-path-crumb-btn${
+                i === fullCrumbs.length - 1 ? " file-path-crumb--file" : ""
+              }`}
+            >
+              {i === fullCrumbs.length - 1 && (
+                <FileIcon name={name} className="file-icon" />
+              )}
+              <span className="file-path-crumb-label">{crumb.label}</span>
+            </span>
+          </span>
+        ))}
+      </div>
       {menu &&
         bodyPortal(
           <div

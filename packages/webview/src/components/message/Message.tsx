@@ -2,6 +2,11 @@ import React, { useEffect, useRef } from "react";
 import { ContextTag } from "../shared/ContextTag";
 import { parseMentions } from "../../utils/messageUtils";
 import { decodeFileHref } from "../../utils/filePathDisplay";
+import {
+  copyTextToClipboard,
+  messageCopyText,
+  showCopyResultToast,
+} from "../../utils/clipboard";
 import { isLocalhostUrl } from "../../utils/isLocalhostUrl";
 import { BangBlock } from "./BangBlock";
 import { Tooltip } from "../shared/Tooltip";
@@ -511,6 +516,8 @@ export const Message: React.FC<MessageProps> = React.memo(
     );
 
     const systemInjectContent = getSystemInjectContent(message);
+    const copyReplyText =
+      message.role === "assistant" ? messageCopyText(message) : "";
 
     return (
       <div
@@ -531,16 +538,35 @@ export const Message: React.FC<MessageProps> = React.memo(
             : message.role === "assistant" && blockRenderMode !== "finalTextOnly"
               ? renderAssistantSegments()
               : message.blocks?.map((block, index) => renderBlock(block, index))}
-        {isRewindTargetMessage(message) && !isQueued && onRewindToMessage && (
+        {(copyReplyText ||
+          (isRewindTargetMessage(message) && !isQueued && onRewindToMessage)) && (
           <div className="message-actions">
-            <Tooltip text="回滚到此消息" position="bottom">
-              <button
-                className="message-action-btn"
-                onClick={() => onRewindToMessage?.(message.id!)}
-              >
-                <i className="codicon codicon-history"></i>
-              </button>
-            </Tooltip>
+            {copyReplyText ? (
+              <Tooltip text="复制回复" position="bottom">
+                <button
+                  type="button"
+                  className="message-copy-btn"
+                  aria-label="复制回复"
+                  onClick={() => {
+                    void copyTextToClipboard(copyReplyText).then(
+                      showCopyResultToast,
+                    );
+                  }}
+                >
+                  <i className="codicon codicon-copy" aria-hidden="true"></i>
+                </button>
+              </Tooltip>
+            ) : null}
+            {isRewindTargetMessage(message) && !isQueued && onRewindToMessage && (
+              <Tooltip text="回滚到此消息" position="bottom">
+                <button
+                  className="message-action-btn"
+                  onClick={() => onRewindToMessage?.(message.id!)}
+                >
+                  <i className="codicon codicon-history"></i>
+                </button>
+              </Tooltip>
+            )}
           </div>
         )}
       </div>

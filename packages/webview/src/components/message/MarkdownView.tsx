@@ -1,6 +1,10 @@
 import React, { useEffect, useRef } from "react";
 import { useMuseTheme } from "../../ui/theme";
 import { highlightFence, langFromFence } from "../../utils/shikiHighlighter";
+import {
+  copyTextToClipboard,
+  showCopyResultToast,
+} from "../../utils/clipboard";
 
 /**
  * Sanitized markdown HTML. Fenced code is colored after paint so the first
@@ -38,6 +42,41 @@ export function MarkdownView({
       cancelled = true;
     };
   }, [html, effective]);
+
+  // Code blocks get a copy button. Mutating the sanitized HTML result is fine:
+  // this component owns the DOM node and the effect re-runs when `html` changes.
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const cleanups: Array<() => void> = [];
+    for (const pre of [...root.querySelectorAll<HTMLPreElement>("pre")]) {
+      const code = pre.querySelector<HTMLElement>(":scope > code");
+      if (!code || pre.querySelector(":scope > .code-copy-btn")) continue;
+      pre.classList.add("has-code-copy");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "code-copy-btn";
+      button.textContent = "复制";
+      button.setAttribute("aria-label", "复制代码");
+      button.title = "复制代码";
+      const onClick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void copyTextToClipboard(code.textContent ?? "").then(
+          showCopyResultToast,
+        );
+      };
+      button.addEventListener("click", onClick);
+      pre.appendChild(button);
+      cleanups.push(() => {
+        button.removeEventListener("click", onClick);
+        button.remove();
+      });
+    }
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [html]);
 
   return React.createElement(as, {
     ref,

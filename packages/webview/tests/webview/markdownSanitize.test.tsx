@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import React from "react";
 import { Message } from "../../src/components/message/Message";
 import { MockDataGenerator } from "../fixtures/mockData";
@@ -35,5 +35,41 @@ describe("markdown sanitize whitelist", () => {
     expect(img).not.toBeNull();
     expect(img?.getAttribute("src")).toBe("https://example.com/arch.png");
     expect(img?.getAttribute("alt")).toBe("架构图");
+  });
+});
+
+
+describe("copy actions", () => {
+  it("adds a copy button to fenced code blocks and copies their source", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const { container } = renderAssistantMessage("```ts\nconst x = 1;\n```");
+    const button = await waitFor(() => {
+      const el = container.querySelector<HTMLButtonElement>(".code-copy-btn");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    button.click();
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("const x = 1;"));
+  });
+
+  it("copies an assistant reply's text blocks", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const { container } = renderAssistantMessage("Hello **world**");
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="复制回复"]',
+    );
+    expect(button).not.toBeNull();
+    button!.click();
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("Hello **world**"),
+    );
   });
 });

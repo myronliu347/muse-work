@@ -167,6 +167,7 @@ export const MessageList = forwardRef<
     system: boolean;
     message: MessageType;
   } | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const stickyRef = useRef<{
     id: string;
     text: string;
@@ -568,6 +569,13 @@ export const MessageList = forwardRef<
     prevMessagesLengthRef.current = messages.length;
     prevQueuedLengthRef.current = queuedMessages?.length || 0;
 
+    const syncScrollToBottom = () => {
+      const distance =
+        container.scrollHeight - container.clientHeight - container.scrollTop;
+      const visible = distance > 24;
+      setShowScrollToBottom((prev) => (prev === visible ? prev : visible));
+    };
+
     const handleScroll = () => {
       if (pendingProgrammaticScrollsRef.current > 0) {
         pendingProgrammaticScrollsRef.current--;
@@ -605,6 +613,7 @@ export const MessageList = forwardRef<
       prevScrollTopRef.current = container.scrollTop;
       prevScrollHeightRef.current = container.scrollHeight;
       prevClientHeightRef.current = container.clientHeight;
+      syncScrollToBottom();
       scheduleStickyNav();
     };
 
@@ -621,6 +630,7 @@ export const MessageList = forwardRef<
       prevScrollTopRef.current = container.scrollTop;
       prevScrollHeightRef.current = container.scrollHeight;
       prevClientHeightRef.current = container.clientHeight;
+      syncScrollToBottom();
       scheduleStickyNav();
     });
     resizeObserver.observe(container);
@@ -909,6 +919,22 @@ export const MessageList = forwardRef<
           )}
         </div>
       </div>
+      {showScrollToBottom ? (
+        <button
+          type="button"
+          className="scroll-to-bottom-btn"
+          data-testid="scroll-to-bottom-btn"
+          aria-label="回到底部"
+          title="回到底部"
+          onClick={() => {
+            userScrolledUpRef.current = false;
+            setShowScrollToBottom(false);
+            doScrollToBottom("smooth");
+          }}
+        >
+          <i className="codicon codicon-arrow-down" aria-hidden="true" />
+        </button>
+      ) : null}
       <UserMessageNav entries={navEntries} activeId={activeNavId} onSelect={scrollToMessage} />
     </div>
     </HoldTranscriptScrollProvider>

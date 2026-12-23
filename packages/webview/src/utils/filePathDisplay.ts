@@ -114,6 +114,8 @@ export function filePathCrumbs(
   absPath: string,
   workdir?: string,
   home?: string,
+  /** Override for callers that measure real available width instead. */
+  maxChars = FILE_PATH_CRUMB_MAX_CHARS,
 ): FilePathCrumb[] {
   const display = displayFilePath(absPath, workdir, home).replace(/\\/g, "/");
   const segments = display.split("/").filter(Boolean);
@@ -139,7 +141,7 @@ export function filePathCrumbs(
 
   // Over budget: keep the first segment and the last two (parent + file), and
   // collapse only the middle of the path. Names themselves are never elided.
-  if (display.length <= FILE_PATH_CRUMB_MAX_CHARS || segments.length <= 3) {
+  if (display.length <= maxChars || segments.length <= 3) {
     return fullCrumbs();
   }
   const tailStart = segments.length - Math.min(2, segments.length - 1);

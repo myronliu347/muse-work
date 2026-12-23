@@ -136,6 +136,14 @@ describe("filePathCrumbs", () => {
     expect(crumbs.length).toBeLessThan(5);
   });
 
+  it("accepts an explicit character budget for width-measured callers", () => {
+    const file =
+      "/Users/me/Documents/artifacts/design-system-agent-bundle/agent-server.env.example";
+    const all = filePathCrumbs(file, undefined, undefined, Number.POSITIVE_INFINITY);
+    expect(all.map((c) => c.label)).toContain("Documents");
+    expect(all.map((c) => c.label)).not.toContain("…");
+  });
+
   it("keeps every segment whole when the path fits the budget", () => {
     const crumbs = filePathCrumbs(
       "/work/reports/hicode-sandbox-architecture-2026-12-03.html",

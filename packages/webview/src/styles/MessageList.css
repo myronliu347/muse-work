@@ -199,3 +199,35 @@
   width: 100%;
   box-sizing: border-box;
 }
+
+/* Icon-only jump back to the latest message. It lives above the composer of
+   every MessageList host (assistant, issue and normal sessions). */
+.scroll-to-bottom-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  box-shadow: 0 6px 16px var(--shadow-glow);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.scroll-to-bottom-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.scroll-to-bottom-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}

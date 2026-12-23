@@ -321,6 +321,35 @@ describe("sticky user message", () => {
     expect(content.querySelector(".context-tag")).toBeTruthy();
   });
 
+  it("shows an icon-only back-to-bottom button after scrolling up and scrolls on click", async () => {
+    renderChatApp();
+    act(() => {
+      sendCommand("updateMessages", {
+        messages: [userMsg("第一条问题", "u1"), userMsg("第二条问题", "u2")],
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("messages-container")).toBeInTheDocument(),
+    );
+    fakeGeometryAndScroll(700);
+    const button = await screen.findByTestId("scroll-to-bottom-btn");
+    expect(button).toHaveAccessibleName("回到底部");
+    expect(button.querySelector(".codicon-arrow-down")).toBeTruthy();
+
+    const container = screen.getByTestId("messages-container");
+    if (!HTMLElement.prototype.scrollTo) {
+      HTMLElement.prototype.scrollTo = function scrollTo() {};
+    }
+    const spy = vi.spyOn(container, "scrollTo").mockImplementation(() => {});
+    act(() => {
+      fireEvent.click(button);
+    });
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: "smooth" }),
+    );
+    expect(screen.queryByTestId("scroll-to-bottom-btn")).toBeNull();
+  });
+
   it("renders sticky content with the 3-line clamp class", async () => {
     renderChatApp();
     act(() => {

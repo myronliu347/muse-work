@@ -39,6 +39,10 @@ import { pathToFileUrl } from "../../utils/pathToFileUrl";
 import { isImageFileName } from "../../utils/localFileMention";
 import { fileBaseName } from "../../utils/fileLinkKind";
 import { displayHomePath } from "../../utils/filePathDisplay";
+import {
+  copyTextToClipboard,
+  showCopyResultToast,
+} from "../../utils/clipboard";
 import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import {
   readAssistantTranscriptCache,
@@ -1067,6 +1071,7 @@ export const AssistantPage: React.FC<{
   const [queue, setQueue] = useState<AssistantQueueItem[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const atTail = useRef(true);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const loadingOlder = useRef(false);
   const previewClosers = useRef<Set<() => void>>(new Set());
   useEffect(() => {
@@ -1402,6 +1407,7 @@ export const AssistantPage: React.FC<{
     const el = scroller.current;
     if (!el) return;
     atTail.current = true;
+    setShowScrollToBottom(false);
     el.scrollTop = el.scrollHeight;
   }, [mode]);
 
@@ -1587,6 +1593,7 @@ export const AssistantPage: React.FC<{
     }
     setWorking(true);
     atTail.current = true;
+    setShowScrollToBottom(false);
     setError(null);
     try {
       const line = asLine(
@@ -1704,12 +1711,16 @@ export const AssistantPage: React.FC<{
         </div>
       ) : (
       <>
+      <div className="assistant-log-wrap">
       <div
         className="assistant-log assistant-log--virtual"
         ref={scroller}
         onScroll={(event) => {
           const el = event.currentTarget;
-          atTail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+          atTail.current = distance < 48;
+          const visible = distance > 48;
+          setShowScrollToBottom((prev) => (prev === visible ? prev : visible));
           if (el.scrollTop < 24) void loadOlder();
         }}
       >
@@ -1726,6 +1737,10 @@ export const AssistantPage: React.FC<{
             if (!row) return null;
             const renderAssistantLine = (line: AssistantLine) => {
               const source = sourceApp(line.app);
+              const copyText =
+                line.role === "assistant"
+                  ? channelImageUrls(line.message).text
+                  : "";
               return (
                 <div className="assistant-bubble-row assistant-bubble-row-assistant">
                   {source ? (
@@ -1741,6 +1756,21 @@ export const AssistantPage: React.FC<{
                       onPreviewImage={previewImage}
                     />
                   </div>
+                  {copyText ? (
+                    <button
+                      type="button"
+                      className="assistant-copy-btn"
+                      aria-label="复制回复"
+                      title="复制回复"
+                      onClick={() => {
+                        void copyTextToClipboard(copyText).then(
+                          showCopyResultToast,
+                        );
+                      }}
+                    >
+                      <i className="codicon codicon-copy" aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
               );
             };
@@ -1797,6 +1827,36 @@ export const AssistantPage: React.FC<{
             </div>
           ) : null}
         </div>
+      </div>
+      {showScrollToBottom ? (
+        <button
+          type="button"
+          className="scroll-to-bottom-btn"
+          data-testid="assistant-scroll-to-bottom-btn"
+          aria-label="回到底部"
+          title="回到底部"
+          onClick={() => {
+            // Virtualized rows remeasure after the jump and change
+            // scrollHeight on the next frame. Pull to the bottom again a few
+            // frames so we land on the real tail, not the pre-measure one.
+            const el = scroller.current;
+            if (!el) return;
+            atTail.current = true;
+            setShowScrollToBottom(false);
+            let tries = 0;
+            const settle = () => {
+              const node = scroller.current;
+              if (!node || !atTail.current) return;
+              node.scrollTop = node.scrollHeight;
+              tries += 1;
+              if (tries < 4) requestAnimationFrame(settle);
+            };
+            settle();
+          }}
+        >
+          <i className="codicon codicon-arrow-down" aria-hidden="true" />
+        </button>
+      ) : null}
       </div>
       {error ? <p className="assistant-error">{error}</p> : null}
       <div

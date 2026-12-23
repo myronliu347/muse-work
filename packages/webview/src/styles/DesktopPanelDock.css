@@ -1499,7 +1499,7 @@
   display: block;
   margin-bottom: 3px;
   color: var(--text-tertiary);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -1674,7 +1674,7 @@
 }
 .dock-detail-artifacts-label {
   color: var(--text-tertiary);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }

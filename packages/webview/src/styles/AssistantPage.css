@@ -22,7 +22,7 @@
 
 .assistant-header-title {
   min-width: 0;
-  font-size: var(--font-size-1);
+  font-size: 13px;
   font-weight: 600;
   line-height: var(--line-height-1);
   color: var(--text-primary);
@@ -222,8 +222,44 @@
 }
 
 .assistant-bubble-row-assistant {
+  position: relative;
   align-self: flex-start;
   align-items: flex-start;
+}
+
+.assistant-copy-btn {
+  position: absolute;
+  top: -10px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.assistant-bubble-row-assistant:hover .assistant-copy-btn,
+.assistant-bubble-row-assistant:focus-within .assistant-copy-btn,
+.assistant-copy-btn:focus-visible {
+  opacity: 1;
+}
+
+.assistant-copy-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.assistant-copy-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 .assistant-bubble-source {
@@ -240,7 +276,8 @@
   padding: 8px 12px;
   min-width: 0;
   max-width: 100%;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .assistant-bubble-user {
@@ -463,7 +500,7 @@
 .assistant-turn-receipt-head .assistant-bubble-time {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .assistant-turn-receipt-rows {
   display: flex;
@@ -511,18 +548,18 @@
 .assistant-turn-receipt-count {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 .assistant-turn-receipt-action {
   flex: 0 0 auto;
   color: var(--accent-text);
-  font-size: 10px;
+  font-size: 11px;
 }
 .assistant-turn-receipt-more {
   border-top: 1px solid var(--border-subtle);
   padding: 8px 13px 10px;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .assistant-turn-receipt-more summary {
   cursor: pointer;
@@ -695,4 +732,20 @@
 .assistant-sysline-meta {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+/* Wraps the virtual transcript so the shared back-to-bottom icon can float
+   above the composer instead of scrolling with the message content. */
+.assistant-log-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.assistant-log-wrap > .assistant-log {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.assistant-log-wrap > .scroll-to-bottom-btn {
+  bottom: 12px;
 }

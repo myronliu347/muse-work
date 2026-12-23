@@ -1019,7 +1019,7 @@ html:has(.desktop-layout) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 16px;
 }
@@ -1054,7 +1054,7 @@ html:has(.desktop-layout) {
   border-radius: 999px;
   background: var(--surface-muted);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 16px;
@@ -1732,7 +1732,7 @@ html:has(.desktop-layout) {
 .issue-checklist-card-issue-status {
   align-self: flex-start;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1;
 }
@@ -1822,7 +1822,7 @@ html:has(.desktop-layout) {
 .issue-checklist-card-status {
   flex-shrink: 0;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* ---- Workdir dropdown (inside the message input toolbar, bottom-left) ----

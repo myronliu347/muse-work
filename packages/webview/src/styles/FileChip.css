@@ -41,7 +41,7 @@
   border-radius: 4px;
   background: var(--status-danger-surface);
   color: var(--status-danger-text);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
 }

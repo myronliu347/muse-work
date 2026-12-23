@@ -152,13 +152,11 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
         />
       ) : (
         <>
-        <header className="automations-page-bar">
-          <h1>自动化</h1>
-        </header>
         <div className="automations-page-scroll">
           <div className="automations-page-inner">
             <div className="automations-page-head">
               <div>
+                <h1>自动化</h1>
                 <p>创建规则，按时间或条件自动运行 Agent。</p>
               </div>
               <span className="automations-grow" />
@@ -230,15 +228,6 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
                   <div
                     key={automation.id}
                     className={`automations-card${automation.enabled ? "" : " off"}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setSelectedId(automation.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setSelectedId(automation.id);
-                      }
-                    }}
                   >
                     <button
                       type="button"
@@ -251,9 +240,21 @@ export const AutomationsPage: React.FC<AutomationsPageProps> = ({
                       <i />
                     </button>
                     <div className="automations-card-body">
-                      <div className="automations-card-title">
-                        {automation.name.trim() || "未命名"}
-                      </div>
+                      <button
+                        type="button"
+                        className="automations-card-title-button"
+                        data-testid={`automation-open-${automation.id}`}
+                        onClick={() => setSelectedId(automation.id)}
+                      >
+                        <span className="automations-card-title">
+                          {automation.name.trim() || "未命名"}
+                        </span>
+                        <span className="automations-card-hover-edit">编辑</span>
+                        <i
+                          className="codicon codicon-chevron-right automations-card-chevron"
+                          aria-hidden="true"
+                        />
+                      </button>
                       <div className="automations-card-sub">
                         <span>
                           {automation.triggers.length

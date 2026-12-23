@@ -542,6 +542,20 @@
   display: none;
 }
 
+/* Invisible full-path copy used only to measure whether all crumbs fit. */
+.file-path-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  width: max-content;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .file-path-crumb {
   display: inline-flex;
   align-items: center;

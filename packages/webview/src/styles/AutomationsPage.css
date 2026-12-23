@@ -244,7 +244,7 @@
   border: none;
   border-bottom: var(--hairline) solid var(--border-subtle);
   border-radius: 0;
-  cursor: pointer;
+  cursor: default;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -253,10 +253,6 @@
 
 .automations-card:last-child {
   border-bottom: none;
-}
-
-.automations-card:hover {
-  background: var(--surface-subtle);
 }
 
 .automations-card.off {
@@ -270,6 +266,58 @@
 
 .automations-card-title {
   font-weight: 600;
+  font-size: 14px;
+}
+
+.automations-card-title-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.automations-card-title-button:hover .automations-card-title {
+  color: var(--accent-text);
+}
+
+.automations-card-title-button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-2);
+}
+
+.automations-card-title-button .automations-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automations-card-hover-edit {
+  flex: none;
+  color: var(--accent-text);
+  font-size: 11px;
+  opacity: 0;
+}
+
+.automations-card-title-button:hover .automations-card-hover-edit,
+.automations-card-title-button:focus-visible .automations-card-hover-edit {
+  opacity: 1;
+}
+
+.automations-card-chevron {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-tertiary);
   font-size: 14px;
 }
 

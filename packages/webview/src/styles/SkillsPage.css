@@ -18,12 +18,23 @@
   padding: 0 24px;
 }
 
-.skills-page-bar h1 {
-  margin: 0;
+.skills-page-heading {
   flex: none;
-  font-size: var(--font-size-1);
-  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.skills-page-heading h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
+}
+
+.skills-page-heading p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .skills-tabs {
@@ -170,16 +181,24 @@
   color: var(--text-primary);
 }
 
-.skills-row-sub {
-  display: flex;
-  gap: 10px;
-  margin-top: 4px;
+.skills-row-desc {
+  margin-top: 3px;
   color: var(--text-secondary);
   font-size: 12px;
-  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.skills-row-sub > span,
+.skills-row-path {
+  margin-top: 2px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .skills-card-source,
 .skills-card-meta {
   overflow: hidden;
