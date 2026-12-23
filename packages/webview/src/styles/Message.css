@@ -5,7 +5,6 @@
 }
 
 .message.assistant {
-  position: relative;
   display: flex;
   gap: 0;
   flex-direction: column;
@@ -202,13 +201,11 @@
   z-index: 10;
 }
 
-.message.user:hover .message-actions,
-.message.assistant:hover .message-actions {
+.message.user:hover .message-actions {
   display: flex;
 }
 
-.message-action-btn,
-.message-copy-btn {
+.message-action-btn {
   background-color: transparent;
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
@@ -221,8 +218,7 @@
   font-size: var(--font-size-1);
 }
 
-.message-action-btn:hover,
-.message-copy-btn:hover {
+.message-action-btn:hover {
   background-color: var(--surface-muted);
 }
 

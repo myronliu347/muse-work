@@ -222,44 +222,8 @@
 }
 
 .assistant-bubble-row-assistant {
-  position: relative;
   align-self: flex-start;
   align-items: flex-start;
-}
-
-.assistant-copy-btn {
-  position: absolute;
-  top: -10px;
-  right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2);
-  background: var(--surface-card);
-  color: var(--text-secondary);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease, background-color 120ms ease;
-}
-
-.assistant-bubble-row-assistant:hover .assistant-copy-btn,
-.assistant-bubble-row-assistant:focus-within .assistant-copy-btn,
-.assistant-copy-btn:focus-visible {
-  opacity: 1;
-}
-
-.assistant-copy-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.assistant-copy-btn:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
 }
 
 .assistant-bubble-source {

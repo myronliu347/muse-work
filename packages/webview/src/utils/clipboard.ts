@@ -1,15 +1,3 @@
-import type { Message as MessageType } from "@muse-work/agent";
-
-/** Plain assistant text for a "copy reply" action. Tool calls and thinking
- * blocks are intentionally ignored. */
-export function messageCopyText(message: Pick<MessageType, "blocks">): string {
-  return (message.blocks ?? [])
-    .filter((block) => block.type === "text")
-    .map((block) => (block.type === "text" ? block.content || "" : ""))
-    .join("\n\n")
-    .trim();
-}
-
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (!text) return false;
   try {

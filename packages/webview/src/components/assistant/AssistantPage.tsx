@@ -39,10 +39,6 @@ import { pathToFileUrl } from "../../utils/pathToFileUrl";
 import { isImageFileName } from "../../utils/localFileMention";
 import { fileBaseName } from "../../utils/fileLinkKind";
 import { displayHomePath } from "../../utils/filePathDisplay";
-import {
-  copyTextToClipboard,
-  showCopyResultToast,
-} from "../../utils/clipboard";
 import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import {
   readAssistantTranscriptCache,
@@ -1737,10 +1733,6 @@ export const AssistantPage: React.FC<{
             if (!row) return null;
             const renderAssistantLine = (line: AssistantLine) => {
               const source = sourceApp(line.app);
-              const copyText =
-                line.role === "assistant"
-                  ? channelImageUrls(line.message).text
-                  : "";
               return (
                 <div className="assistant-bubble-row assistant-bubble-row-assistant">
                   {source ? (
@@ -1756,21 +1748,6 @@ export const AssistantPage: React.FC<{
                       onPreviewImage={previewImage}
                     />
                   </div>
-                  {copyText ? (
-                    <button
-                      type="button"
-                      className="assistant-copy-btn"
-                      aria-label="复制回复"
-                      title="复制回复"
-                      onClick={() => {
-                        void copyTextToClipboard(copyText).then(
-                          showCopyResultToast,
-                        );
-                      }}
-                    >
-                      <i className="codicon codicon-copy" aria-hidden="true" />
-                    </button>
-                  ) : null}
                 </div>
               );
             };

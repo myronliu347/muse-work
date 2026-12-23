@@ -55,21 +55,4 @@ describe("copy actions", () => {
     button.click();
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("const x = 1;"));
   });
-
-  it("copies an assistant reply's text blocks", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText },
-      configurable: true,
-    });
-    const { container } = renderAssistantMessage("Hello **world**");
-    const button = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="复制回复"]',
-    );
-    expect(button).not.toBeNull();
-    button!.click();
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith("Hello **world**"),
-    );
-  });
 });
