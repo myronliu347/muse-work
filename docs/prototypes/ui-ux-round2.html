@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Muse · 第二轮 UI/UX 原型 · 审美与交互</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0c0d0f;
+    --paper: #101114;
+    --panel: #15161a;
+    --panel-2: #1a1b20;
+    --panel-3: #202228;
+    --line: rgba(255,255,255,.08);
+    --line-2: rgba(255,255,255,.14);
+    --text: #eceef2;
+    --muted: #a0a4ae;
+    --faint: #6e727c;
+    --accent: #8ea2ff;
+    --accent-solid: #4d6bff;
+    --accent-soft: rgba(124,146,255,.14);
+    --green: #73cfa3;
+    --green-soft: rgba(115,207,163,.12);
+    --amber: #e4b877;
+    --amber-soft: rgba(228,184,119,.12);
+    --red: #ec8f93;
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 0 28px 80px; }
+  .hero { padding: 40px 0 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; letter-spacing: .07em; text-transform: uppercase; }
+  .brand-mark { display: inline-flex; width: 26px; height: 26px; border-radius: 8px; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; letter-spacing: 0; }
+  .hero h1 { margin: 28px 0 12px; font-size: 48px; line-height: 1.12; letter-spacing: -.02em; font-weight: 650; }
+  .hero h1 em { color: var(--accent); font-style: normal; }
+  .hero .lede { max-width: 780px; margin: 0; color: var(--muted); font-size: 16px; }
+  .hero .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .hero .meta span { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 30px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); position: sticky; top: 10px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .toc a { padding: 6px 11px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 12px; white-space: nowrap; }
+  .toc a:hover { color: var(--text); background: var(--panel-2); }
+  .section { padding-top: 58px; }
+  .section-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+  .eyebrow { flex: none; color: var(--accent); font-family: var(--mono); font-size: 11px; letter-spacing: .06em; }
+  .section h2 { margin: 0; font-size: 25px; letter-spacing: -.01em; font-weight: 600; }
+  .section .sub { margin: 0; color: var(--muted); font-size: 13px; }
+  .rule { height: 1px; background: var(--line); border: 0; margin: 58px 0 0; }
+  .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+  .pad { padding: 22px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+  .compare-card { margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+  .compare-card.is-before { border-color: rgba(236,143,147,.25); }
+  .compare-card.is-after { border-color: rgba(115,207,163,.25); }
+  .compare-card figcaption { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+  .compare-card figcaption b { color: var(--text); font-weight: 500; }
+  .badge { padding: 2px 7px; border-radius: 5px; font-family: var(--mono); font-size: 10px; letter-spacing: .05em; }
+  .badge-before { background: rgba(236,143,147,.11); color: var(--red); }
+  .badge-after { background: var(--green-soft); color: var(--green); }
+  .badge-p1 { background: var(--accent-soft); color: var(--accent); }
+  .badge-p2 { background: var(--amber-soft); color: var(--amber); }
+  .afternote { margin: 14px 0 0; color: var(--muted); font-size: 12px; }
+  .afternote strong { color: var(--text); font-weight: 500; }
+  .kbd { padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  code { font-family: var(--mono); }
+  .sub code, .afternote code, .callout code { padding: 1px 4px; border-radius: 4px; background: rgba(142,162,255,.08); color: #c6d1ff; font-size: .92em; }
+
+  /* overview */
+  .goal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+  .goal { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .goal .num { color: var(--accent); font-family: var(--mono); font-size: 11px; }
+  .goal h3 { margin: 6px 0 4px; font-size: 15px; font-weight: 600; }
+  .goal p { margin: 0; color: var(--muted); font-size: 12px; }
+  .goal-tag { display: inline-block; margin-top: 10px; padding: 1px 6px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-size: 10px; }
+  .callout { margin-top: 16px; padding: 16px 18px; border: 1px solid rgba(228,184,119,.25); border-radius: 12px; background: rgba(228,184,119,.05); }
+  .callout b { display: block; margin-bottom: 4px; color: var(--amber); font-size: 12px; font-weight: 600; }
+  .callout p { margin: 0; color: var(--muted); font-size: 12px; }
+
+  /* 01 chat mock */
+  .chat-window { border: 1px solid var(--line); border-radius: 12px; background: #0f1012; overflow: hidden; }
+  .chat-top { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11px; }
+  .chat-body { position: relative; min-height: 250px; padding: 14px 16px 62px; background: #101113; }
+  .chat-msg { max-width: 84%; margin-bottom: 8px; padding: 7px 10px; border-radius: 8px; color: var(--muted); font-size: 11px; line-height: 1.55; background: #1a1b20; }
+  .chat-msg.right { margin-left: auto; background: #22242b; color: #c6c9d2; }
+  .chat-msg.dim { opacity: .55; }
+  .chat-composer-mock { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: #17181c; color: var(--faint); font-size: 11px; }
+  .to-bottom { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border: 1px solid rgba(142,162,255,.35); border-radius: 999px; background: #1b2030; color: var(--accent); box-shadow: 0 8px 26px rgba(0,0,0,.45); white-space: nowrap; font-size: 12px; }
+  .to-bottom .arrow { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-soft); font-size: 12px; }
+  .to-bottom small { color: #9ba6d8; font-size: 10px; }
+  .to-bottom .count { padding: 0 5px; border-radius: 5px; background: rgba(142,162,255,.16); font-size: 10px; }
+  .mock-hoverlabel { position: absolute; top: 8px; right: 16px; padding: 2px 6px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-family: var(--mono); font-size: 9px; }
+
+  /* 02 copy */
+  .bubble-demo { position: relative; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: #101113; }
+  .bubble-demo .msg { max-width: 76%; padding: 10px 14px; border-radius: 4px 14px 14px 14px; background: #1a1b20; color: #d8dbe3; font-size: 12px; line-height: 1.55; }
+  .msg-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: .95; }
+  .tool-btn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: #202228; color: var(--muted); font-size: 10px; }
+  .code-mock { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0d0e10; }
+  .code-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; border-bottom: 1px solid var(--line); color: var(--faint); font-family: var(--mono); font-size: 10px; }
+  .code-copy { padding: 2px 7px; border: 1px solid var(--line-2); border-radius: 5px; background: #1b1d23; color: var(--muted); font-size: 10px; }
+  .code-mock pre { margin: 0; padding: 12px 14px; color: #b9c4e4; font-family: var(--mono); font-size: 11px; line-height: 1.6; overflow-x: auto; }
+  .code-mock .kw { color: #c7a3ef; } .code-mock .str { color: #9ad8bd; }
+  .toast-demo { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: #1b1c20; color: var(--muted); font-size: 11px; }
+  .toast-demo i { color: var(--green); font-style: normal; }
+
+  /* 03 skills */
+  .skills-mock { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #101113; }
+  .skill-row { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .skill-row:last-child { border-bottom: 0; }
+  .skill-title { color: var(--text); font-size: 12.5px; font-weight: 600; }
+  .skill-line { display: flex; gap: 10px; margin-top: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+  .skill-line .desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .skill-line .path { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 32%; color: var(--faint); }
+  .skill-pathline { margin-top: 3px; color: var(--faint); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .skills-mock .skill-line.after { display: block; white-space: normal; overflow: visible; text-overflow: clip; }
+
+  /* 04 automation */
+  .auto-mock { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #101113; }
+  .auto-row-mock { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .auto-row-mock:last-child { border-bottom: 0; }
+  .toggle-mock { width: 32px; height: 18px; margin-top: 3px; border-radius: 99px; background: var(--accent-solid); position: relative; flex: none; }
+  .toggle-mock::after { content: ""; position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .toggle-mock.off { background: #33363f; } .toggle-mock.off::after { left: 3px; right: auto; background: #7d828e; }
+  .auto-main { flex: 1; min-width: 0; }
+  .auto-title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+  .auto-title-link { color: inherit; text-decoration: none; border-radius: 4px; }
+  .auto-title-link:hover { color: var(--accent); text-decoration: underline; }
+  .auto-title-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .auto-chevron { margin-left: auto; color: var(--faint); font-size: 16px; }
+  .auto-hover-edit { color: var(--accent); font-size: 10px; opacity: 0; }
+  .auto-row-mock.is-hover .auto-hover-edit { opacity: 1; }
+  .auto-sub2 { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .auto-runline { color: var(--muted); font-size: 10.5px; margin-top: 3px; }
+  .auto-runline .ok { color: var(--green); } .auto-runline .fail { color: var(--red); }
+
+  /* 05 type */
+  .type-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .type-card { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .type-card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+  .type-sample { color: var(--muted); }
+  .type-sample .t1 { font-size: 22px; font-weight: 600; color: var(--text); line-height: 1.25; }
+  .type-sample .t2 { margin-top: 7px; font-size: 14px; color: var(--text); }
+  .type-sample .t3 { margin-top: 7px; font-size: 12px; }
+  .type-sample .t4 { margin-top: 7px; font-size: 11px; }
+  .type-sample .t5 { margin-top: 7px; font-size: 9.5px; color: var(--faint); }
+  .type-sample.after .t3 { font-size: 13px; line-height: 1.55; }
+  .type-sample.after .t4 { font-size: 11.5px; }
+  .type-sample.after .t5 { font-size: 11px; color: var(--faint); }
+  .type-label { display: inline-block; margin-bottom: 12px; padding: 1px 6px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-family: var(--mono); font-size: 9px; }
+  .type-note { margin-top: 14px; color: var(--faint); font-size: 11px; }
+
+  /* 06 page head */
+  .pagehead-mock { padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: #101113; }
+  .pagehead-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .pagehead-kicker { color: var(--faint); font-family: var(--mono); font-size: 9px; letter-spacing: .07em; }
+  .pagehead-mock h3 { margin: 3px 0 3px; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+  .pagehead-mock p { margin: 0; color: var(--muted); font-size: 12px; }
+  .primary-btn { padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent-solid); color: #fff; font-size: 12px; }
+  .pagehead-tabs { display: flex; gap: 16px; margin: 18px 0 10px; border-bottom: 1px solid var(--line); }
+  .pagehead-tabs span { padding: 4px 1px 8px; color: var(--muted); font-size: 12px; }
+  .pagehead-tabs .active { color: var(--text); border-bottom: 2px solid var(--accent); }
+
+  /* 07 breadcrumb */
+  .crumb-doc { margin-top: 10px; }
+  .crumb-caption { display: flex; gap: 8px; align-items: center; margin: 16px 0 7px; color: var(--faint); font-family: var(--mono); font-size: 10px; }
+  .crumb-caption .badge { font-family: var(--mono); }
+  .crumb-bar { display: flex; align-items: center; gap: 1px; width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: #101113; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .crumb-bar.narrow { width: 470px; max-width: 100%; }
+  .crumb-item { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  .crumb-sep { color: var(--faint); opacity: .6; font-size: 12px; }
+  .crumb-file { color: var(--text); display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+  .crumb-ts { color: #3f86c7; font-family: var(--mono); font-size: 10px; font-weight: 700; }
+  .crumb-ellipsis { color: var(--faint); padding: 0 3px; background: var(--panel-3); border-radius: 4px; font-size: 11px; }
+  .crumb-scroll { overflow-x: auto; scrollbar-width: none; }
+  .crumb-scroll::-webkit-scrollbar { display: none; }
+  .crumb-root { color: var(--muted); }
+  .crumb-fix { margin-top: 16px; padding: 14px 16px; border-left: 2px solid var(--accent); background: rgba(142,162,255,.06); border-radius: 0 8px 8px 0; color: var(--muted); font-size: 12px; }
+  .crumb-fix b { color: var(--text); font-weight: 500; }
+  .crumb-fix code { color: #c6d1ff; }
+
+  .roadmap { margin-top: 16px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .roadmap h3 { margin: 0 0 8px; font-size: 14px; }
+  .roadmap p { margin: 0; color: var(--muted); font-size: 12px; }
+
+  footer { margin-top: 58px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  @media (max-width: 920px) {
+    .hero h1 { font-size: 35px; }
+    .split, .type-cols { grid-template-columns: 1fr; }
+    .goal-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="brand"><span class="brand-mark">M</span> Muse · UI / UX Round 02</div>
+    <h1>第二轮：把<em>可发现性</em><br>补上。</h1>
+    <p class="lede">上一轮解决状态表达与错误恢复；这一轮从审美与交互看：回到底部、消息/代码复制、技能路径、自动化卡片、字阶与页面标题。最后附上面包屑折叠条件的排查。</p>
+    <div class="meta">
+      <span>1454×1112 · Dark / Light</span>
+      <span>hover · focus · scroll 状态</span>
+      <span>6 组结果原型 + 1 个路径问题</span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="第二轮原型章节">
+    <a href="#overview">00 总览</a>
+    <a href="#bottom">01 回到底部</a>
+    <a href="#copy">02 复制</a>
+    <a href="#skills">03 技能列表</a>
+    <a href="#automation">04 自动化</a>
+    <a href="#type">05 字阶</a>
+    <a href="#pagehead">06 页头标题</a>
+    <a href="#crumb">07 路径面包屑</a>
+  </nav>
+
+  <main>
+    <section class="section" id="overview">
+      <div class="section-head"><span class="eyebrow">00 / MAP</span><h2>这轮改什么</h2></div>
+      <p class="sub">都是从“能看懂、能发现、能顺手操作”出发的审美与交互修整，不改信息架构。</p>
+      <div class="goal-grid">
+        <div class="goal"><div class="num">01</div><h3>回到底部</h3><p>滚到历史后，有一键回到底部与新消息提示。</p><span class="goal-tag">交互</span></div>
+        <div class="goal"><div class="num">02</div><h3>复制</h3><p>助手回复和代码块都可以一键复制。</p><span class="goal-tag">交互</span></div>
+        <div class="goal"><div class="num">03</div><h3>技能路径</h3><p>长描述不再把右侧路径压成“s…”。</p><span class="goal-tag">审美</span></div>
+        <div class="goal"><div class="num">04</div><h3>自动化卡片</h3><p>标题是明确的编辑入口；开关不再嵌套在卡片按钮里。</p><span class="goal-tag">交互</span></div>
+        <div class="goal"><div class="num">05</div><h3>字阶</h3><p>正文与元信息整体放大一级，信息仍保持层级。</p><span class="goal-tag">审美</span></div>
+        <div class="goal"><div class="num">06</div><h3>页头标题</h3><p>自动化 / 技能 / 设置使用同一套页头字号。</p><span class="goal-tag">审美</span></div>
+      </div>
+      <div class="callout"><b>额外：路径面包屑的折叠条件</b><p>不是按宽度算的。当前是固定字符数阈值 64，超过就一定折成“…”；这就是截图里空间明明够，也看到 “~ › … › business-flows › api-pipeline.ts” 的原因。</p></div>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="bottom">
+      <div class="section-head"><span class="eyebrow">01 / P1</span><h2>长对话：给一个「回到底部」</h2><span class="badge badge-p1" style="margin-left:auto">交互</span></div>
+      <p class="sub">滚到历史后没有任何返回控件；现在只能手动滚很久，或点击左侧用户消息目录跳到某条消息。补充：左侧目录只解决“跳到某条问题”，解决不了“回到最新”。</p>
+      <div class="split">
+        <figure class="compare-card is-before">
+          <figcaption><span class="badge badge-before">BEFORE</span><b>滚到历史 · 无处回去</b></figcaption>
+          <div class="chat-window">
+            <div class="chat-top"><span>会话</span><span>⚙</span></div>
+            <div class="chat-body">
+              <div class="chat-msg">可以，我先看一下最近的改动。</div>
+              <div class="chat-msg right">把结论整理成一份清单。</div>
+              <div class="chat-msg">好的，这是第一版……</div>
+              <div class="chat-msg">这里还有几条需要注意。</div>
+              <div class="chat-msg right">继续。</div>
+              <div class="chat-msg dim">（上面还有 40 条历史消息）</div>
+              <div class="chat-composer-mock"><span>想让我做的事，写在这里</span><span>↑</span></div>
+            </div>
+          </div>
+          <p class="afternote">没有 scroll-to-bottom 控件，也没有「有新消息」浮动提示。</p>
+        </figure>
+        <figure class="compare-card is-after">
+          <figcaption><span class="badge badge-after">AFTER</span><b>离开底部才出现 · 回到最下方</b></figcaption>
+          <div class="chat-window">
+            <div class="chat-top"><span>会话</span><span>⚙</span></div>
+            <div class="chat-body">
+              <div class="chat-msg">可以，我先看一下最近的改动。</div>
+              <div class="chat-msg right">把结论整理成一份清单。</div>
+              <div class="chat-msg">好的，这是第一版……</div>
+              <div class="chat-msg">这里还有几条需要注意。</div>
+              <div class="chat-msg right">继续。</div>
+              <div class="chat-msg dim">（上面还有 40 条历史消息）</div>
+              <div class="to-bottom" role="button"><span class="arrow">↓</span><span>回到底部</span><span class="count">3 条新消息</span></div>
+              <div class="chat-composer-mock"><span>想让我做的事，写在这里</span><span>↑</span></div>
+            </div>
+          </div>
+          <p class="afternote"><strong>行为：</strong>离底超过约 24px 出现；在底部隐藏；有新消息时显示条数；点击 + <span class="kbd">End</span> 回底；流式生成时不打断 Follow。</p>
+        </figure>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="copy">
+      <div class="section-head"><span class="eyebrow">02 / P1</span><h2>消息和代码块：一键复制</h2><span class="badge badge-p1" style="margin-left:auto">交互</span></div>
+      <p class="sub">现在复制只能拖选文本；命令和代码块也是。对 Agent 工作台来说，复制回复、复制命令是高频动作。</p>
+      <div class="panel pad" style="margin-top:18px">
+        <div class="bubble-demo">
+          <span class="mock-hoverlabel">hover</span>
+          <div class="msg">已经改完：把 <code>api-pipeline.ts</code> 里的重试改成指数退避，并补了测试。</div>
+          <div class="msg-tools"><span class="tool-btn">⧉ 复制</span><span class="tool-btn">Markdown</span></div>
+          <div class="code-mock">
+            <div class="code-head"><span>ts · api-pipeline.ts</span><span class="code-copy">⧉ 复制</span></div>
+            <pre><span class="kw">export</span> <span class="kw">async</span> <span class="kw">function</span> run() {
+  <span class="kw">const</span> res = <span class="kw">await</span> fetch(url);
+  <span class="kw">return</span> res.json();
+}</pre>
+          </div>
+          <div class="toast-demo"><i>✓</i> 已复制到剪贴板</div>
+        </div>
+      </div>
+      <p class="afternote"><strong>行为：</strong>助手气泡 hover 时右上角出现「复制 / 复制 Markdown」；代码块自带复制按钮且 hover 更明显；成功后 toast 约 2 秒自动消失；不遮挡正文。</p>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="skills">
+      <div class="section-head"><span class="eyebrow">03 / P2</span><h2>技能列表：描述和路径别再互相挤</h2><span class="badge badge-p2" style="margin-left:auto">审美</span></div>
+      <p class="sub">已安装列表的 description 与 path 共享一行；长描述会把 path 压到只剩“s…”/“ski…”，视觉上像渲染残留。</p>
+      <div class="split">
+        <figure class="compare-card is-before">
+          <figcaption><span class="badge badge-before">BEFORE</span><b>同一行 · 路径被压成碎片</b></figcaption>
+          <div class="skills-mock">
+            <div class="skill-row"><div class="skill-title">meeting-minutes</div><div class="skill-line"><span class="desc">通过 POPO CLI 查询和阅读历史会议纪要：按标题、创建时间、创始人发现会议，读取纪要正文与参会人…</span><span class="path">ski…</span></div></div>
+            <div class="skill-row"><div class="skill-title">pm-api</div><div class="skill-line"><span class="desc">通过 curl 调用网易 PM（项目管理）系统开放 REST 接口：createTask（创建任务）/ updateBug（更新缺陷状态）…</span><span class="path">s…</span></div></div>
+            <div class="skill-row"><div class="skill-title">pm-mcp</div><div class="skill-line"><span class="desc">通过 Bash 执行 popo-cli pmmcp 系列命令访问网易内部项目管理类平台…</span><span class="path">s…</span></div></div>
+          </div>
+          <p class="afternote">路径只在 hover 才看到完整内容；视觉重心也乱了。</p>
+        </figure>
+        <figure class="compare-card is-after">
+          <figcaption><span class="badge badge-after">AFTER</span><b>描述上一行 · 路径单独一行</b></figcaption>
+          <div class="skills-mock">
+            <div class="skill-row"><div class="skill-title">meeting-minutes</div><div class="skill-line" style="display:block;white-space:normal"><span class="desc">通过 POPO CLI 查询和阅读历史会议纪要：按标题、创建时间、创始人发现会议，读取纪要正文与参会人…</span></div><div class="skill-pathline">skills/meeting-minutes</div></div>
+            <div class="skill-row"><div class="skill-title">pm-api</div><div class="skill-line" style="display:block;white-space:normal"><span class="desc">通过 curl 调用网易 PM（项目管理）系统开放 REST 接口：createTask（创建任务）/ updateBug（更新缺陷状态）…</span></div><div class="skill-pathline">skills/pm-api</div></div>
+            <div class="skill-row"><div class="skill-title">pm-mcp</div><div class="skill-line" style="display:block;white-space:normal"><span class="desc">通过 Bash 执行 popo-cli pmmcp 系列命令访问网易内部项目管理类平台…</span></div><div class="skill-pathline">skills/pm-mcp</div></div>
+          </div>
+          <p class="afternote"><strong>做法：</strong>标题 → 描述 → 低对比路径，三层。路径仍可 hover 看全；空间紧时只缩描述，不再出现“s…”。</p>
+        </figure>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="automation">
+      <div class="section-head"><span class="eyebrow">04 / P2</span><h2>自动化卡片：标题是按钮，开关是开关</h2><span class="badge badge-p2" style="margin-left:auto">交互</span></div>
+      <p class="sub">现在整张卡片是 role=button，开关嵌在里面；键盘会出现“开关 → 整卡”两层交互，视觉上也没有进入编辑的线索。</p>
+      <div class="split">
+        <figure class="compare-card is-before">
+          <figcaption><span class="badge badge-before">BEFORE</span><b>整卡 button · 没有进入编辑的线索</b></figcaption>
+          <div class="auto-mock">
+            <div class="auto-row-mock"><span class="toggle-mock"></span><div class="auto-main"><div class="auto-title">每周一 AI agent &amp; AI coding 热点简报（11:00）</div><div class="auto-sub2">每周一 11:00 · assistant-chat</div><div class="auto-runline"><span class="ok">上次 12/22 11:00 成功</span> · 下次 12/29 11:00</div></div></div>
+            <div class="auto-row-mock"><span class="toggle-mock off"></span><div class="auto-main"><div class="auto-title">提醒：催多端接口文档</div><div class="auto-sub2">定时 · 提醒助手</div></div></div>
+          </div>
+          <p class="afternote">hover 只变背景；卡片 role=button 且内部还有 switch button。</p>
+        </figure>
+        <figure class="compare-card is-after">
+          <figcaption><span class="badge badge-after">AFTER</span><b>标题 link + 独立开关 + hover 编辑</b></figcaption>
+          <div class="auto-mock">
+            <div class="auto-row-mock is-hover"><span class="toggle-mock"></span><div class="auto-main"><div class="auto-title"><a class="auto-title-link" href="#">每周一 AI agent &amp; AI coding 热点简报（11:00）</a><span class="auto-hover-edit">编辑</span><span class="auto-chevron">›</span></div><div class="auto-sub2">每周一 11:00 · assistant-chat</div><div class="auto-runline"><span class="ok">上次 12/22 11:00 成功</span> · 下次 12/29 11:00</div></div></div>
+            <div class="auto-row-mock"><span class="toggle-mock off"></span><div class="auto-main"><div class="auto-title"><a class="auto-title-link" href="#">提醒：催多端接口文档</a><span class="auto-hover-edit">编辑</span><span class="auto-chevron">›</span></div><div class="auto-sub2">定时 · 提醒助手</div></div></div>
+          </div>
+          <p class="afternote"><strong>做法：</strong>开关是独立按钮；标题是 <code>link</code>，hover 显示“编辑”，右侧常驻轻 chevron；不再让整张卡片成为 button。Tab 顺序自然为「开关 → 标题」。</p>
+        </figure>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="type">
+      <div class="section-head"><span class="eyebrow">05 / P2</span><h2>字阶：把正文和元信息抬高一级</h2><span class="badge badge-p2" style="margin-left:auto">审美</span></div>
+      <p class="sub">当前聊天正文继承 12px，元信息里还有 9.5–10px 的“看总结”、计数和时间。截图还看得清，时间长了会累。</p>
+      <div class="type-cols" style="margin-top:18px">
+        <div class="type-card">
+          <span class="type-label">CURRENT · 12 / 9.5</span>
+          <div class="type-sample">
+            <div class="t1">自动化</div>
+            <div class="t2">每周一 AI agent &amp; AI coding 热点简报（11:00）</div>
+            <div class="t3">先把我放到工作区里看一下，再决定这一轮怎么改；这里是一段需要阅读的正文。</div>
+            <div class="t4">上次 12/22 11:00 成功 · 下次 12/29 11:00</div>
+            <div class="t5">看总结 · 完成事项 2 · 11:33</div>
+          </div>
+        </div>
+        <div class="type-card">
+          <span class="type-label">PROPOSED · 13 / 11</span>
+          <div class="type-sample after">
+            <div class="t1">自动化</div>
+            <div class="t2">每周一 AI agent &amp; AI coding 热点简报（11:00）</div>
+            <div class="t3">先把我放到工作区里看一下，再决定这一轮怎么改；这里是一段需要阅读的正文。</div>
+            <div class="t4">上次 12/22 11:00 成功 · 下次 12/29 11:00</div>
+            <div class="t5">看总结 · 完成事项 2 · 11:33</div>
+          </div>
+        </div>
+      </div>
+      <div class="roadmap"><h3>规则</h3><p>聊天正文 12 → 13px、行高 1.55；元信息最小 11px；11px 以下仅用于真正不重要的装饰。页面标题在 #06 单独处理。密度设置继续整体缩放。</p></div>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="pagehead">
+      <div class="section-head"><span class="eyebrow">06 / P2</span><h2>页头：自动化 / 技能 / 设置用同一套标题</h2><span class="badge badge-p2" style="margin-left:auto">审美</span></div>
+      <p class="sub">现在页名只在左上角以 12–13px 显示，和新对话页的大标题不在一个层级；建议给顶层页面统一的 22px 页头 + 一句说明。</p>
+      <div class="pagehead-mock" style="margin-top:18px">
+        <div class="pagehead-row">
+          <div><div class="pagehead-kicker">WORKSPACE</div><h3>自动化</h3><p>按时间或条件自动运行 Agent。</p></div>
+          <button class="primary-btn" type="button">＋ 新建自动化</button>
+        </div>
+        <div class="pagehead-tabs"><span class="active">全部</span><span>已启用</span><span>已关闭</span></div>
+        <div style="padding:12px 0;color:var(--faint);font-size:11px">（卡片列表从这里开始）</div>
+      </div>
+      <p class="afternote"><strong>做法：</strong>各页面共享一个 <code>PageHeader</code>：22px 标题、12px 说明、右侧主操作。顶部 app bar 保留上下文，但不再承担页面主标题。</p>
+    </section>
+
+    <hr class="rule" />
+
+    <section class="section" id="crumb">
+      <div class="section-head"><span class="eyebrow">07 / EXTRA</span><h2>面包屑：空间够时，为什么还是折叠？</h2><span class="badge badge-p1" style="margin-left:auto">根因</span></div>
+      <p class="sub">结论：折叠条件是<strong>固定字符数</strong>，不是容器宽度；路径显示长度超过 64 字符且段数超过 3，就直接折叠中间。</p>
+      <div class="panel pad" style="margin-top:18px">
+        <div class="crumb-doc">
+          <div class="crumb-caption"><span class="badge badge-before">现状</span> 无论栏位多宽，只要超过 64 字符就是这样</div>
+          <div class="crumb-bar"><span class="crumb-item crumb-root">~</span><span class="crumb-sep">›</span><span class="crumb-item crumb-ellipsis">…</span><span class="crumb-sep">›</span><span class="crumb-item">business-flows</span><span class="crumb-sep">›</span><span class="crumb-item crumb-file"><span class="crumb-ts">TS</span>api-pipeline.ts</span></div>
+          <div class="crumb-caption"><span class="badge badge-after">宽度足够时</span> 应展开全部 · 不折叠</div>
+          <div class="crumb-bar crumb-scroll"><span class="crumb-item crumb-root">~</span><span class="crumb-sep">›</span><span class="crumb-item">Documents</span><span class="crumb-sep">›</span><span class="crumb-item">projects</span><span class="crumb-sep">›</span><span class="crumb-item">codes</span><span class="crumb-sep">›</span><span class="crumb-item">muse-work</span><span class="crumb-sep">›</span><span class="crumb-item">packages</span><span class="crumb-sep">›</span><span class="crumb-item">webview</span><span class="crumb-sep">›</span><span class="crumb-item">src</span><span class="crumb-sep">›</span><span class="crumb-item">components</span><span class="crumb-sep">›</span><span class="crumb-item">business-flows</span><span class="crumb-sep">›</span><span class="crumb-item crumb-file"><span class="crumb-ts">TS</span>api-pipeline.ts</span></div>
+          <div class="crumb-caption"><span class="badge badge-before">宽度不足时</span> 再折中间</div>
+          <div class="crumb-bar narrow"><span class="crumb-item crumb-root">~</span><span class="crumb-sep">›</span><span class="crumb-item crumb-ellipsis">…</span><span class="crumb-sep">›</span><span class="crumb-item">business-flows</span><span class="crumb-sep">›</span><span class="crumb-item crumb-file"><span class="crumb-ts">TS</span>api-pipeline.ts</span></div>
+        </div>
+        <div class="crumb-fix">
+          <b>源码里的判断</b><br />
+          <code>FILE_PATH_CRUMB_MAX_CHARS = 64</code><br />
+          <code>if (display.length &lt;= 64 || segments.length &lt;= 3) return fullCrumbs();</code><br />
+          否则保留“第一段 + … + 最后两段”。<br />
+          <br />
+          <b>建议</b>：改成基于实际宽度的折叠——用 <code>ResizeObserver</code> 量 <code>.file-path-bar</code> 的宽度、顺序尝试保留更多段；只有放不下时才折叠。现在 .file-path-bar 本身支持横向滚动，所以宽屏时完全可以先全展开。<br />
+          <span style="color:var(--faint);font-size:11px">文件：packages/webview/src/utils/filePathDisplay.ts:106, 142；components/panels/FilePathBar.tsx</span>
+        </div>
+      </div>
+      <p class="afternote">这也可以直接修：把字符阈值换成宽度测量，并补一条「长路径但容器够宽 → 不显示 …」的单测。</p>
+    </section>
+
+  </main>
+
+  <footer>
+    <span>Muse · UI/UX Round 02 · 审美与交互原型 · 2026-12-23</span>
+    <span>第一轮方案与原型：docs/ui-ux-optimization-plan.md</span>
+  </footer>
+</div>
+</body>
+</html>
