@@ -9,7 +9,6 @@ const KINDS: Array<[ContextTagKind, string]> = [
   ["file", "codicon-file"],
   ["folder", "codicon-folder"],
   ["image", "codicon-file-media"],
-  ["issue", "codicon-issues"],
   ["selection", "codicon-file-code"],
 ];
 
@@ -25,6 +24,24 @@ describe("ContextTag kind icons", () => {
       icon,
     );
     expect(tag.querySelector(".tag-at")).toBeNull();
+  });
+
+  it("uses the issue type glyph for issue chips", () => {
+    const { container, rerender } = render(
+      <ContextTag name="分析 wave-sandbox 项目结构" path="i1" kind="issue" issueType="analysis" />,
+    );
+    expect(container.querySelector(".issue-type-icon")).toHaveAttribute(
+      "data-testid",
+      "issue-type-analysis",
+    );
+    expect(container.querySelector(".context-tag-icon .issue-type-icon")).toBeTruthy();
+    rerender(
+      <ContextTag name="未分类" path="i2" kind="issue" />,
+    );
+    expect(container.querySelector(".issue-type-icon")).toHaveAttribute(
+      "data-testid",
+      "issue-type-work",
+    );
   });
 
   it("keeps the plain @ glyph when no kind is passed (transcript chips)", () => {

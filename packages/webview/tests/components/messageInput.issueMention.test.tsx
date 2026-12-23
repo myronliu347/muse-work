@@ -47,7 +47,7 @@ describe("MessageInput issue mention", () => {
     render(
       <MuseTheme>
         <MessageInput
-          mentionIssues={[{ id: "abc123", title: "登录失败" }]}
+          mentionIssues={[{ id: "abc123", title: "登录失败", type: "analysis" }]}
           onSendMessage={onSendMessage}
           isStreaming={false}
           onAbortMessage={() => {}}
@@ -61,6 +61,9 @@ describe("MessageInput issue mention", () => {
     const row = await screen.findByTestId("suggestion-issue-abc123");
     fireEvent.click(row);
     expect(input.querySelector("[data-issue-id='abc123']")).toBeTruthy();
+    expect(
+      input.querySelector(".issue-type-icon[data-testid='issue-type-analysis']"),
+    ).toBeTruthy();
 
     fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
     expect(onSendMessage).toHaveBeenCalledWith(

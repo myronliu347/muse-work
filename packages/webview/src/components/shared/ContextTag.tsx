@@ -1,6 +1,7 @@
 import React from "react";
 import { Tooltip } from "./Tooltip";
 import { displayHomePath } from "../../utils/filePathDisplay";
+import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import "./ContextTag.css";
 
 export type ContextTagKind = "file" | "folder" | "image" | "issue" | "selection";
@@ -19,6 +20,8 @@ interface ContextTagProps {
   isImage?: boolean;
   /** Shows a type icon in place of the plain `@` glyph (composer chips). */
   kind?: ContextTagKind;
+  /** Issue type (bug / analysis / …) used to pick the issue glyph. */
+  issueType?: string;
   onClick?: () => void;
   /** Hover text. Defaults to the path, or "点击查看 {name}" when clickable. */
   tooltip?: string;
@@ -29,6 +32,7 @@ export const ContextTag: React.FC<ContextTagProps> = ({
   path,
   isImage,
   kind,
+  issueType,
   onClick,
   tooltip,
 }) => {
@@ -53,7 +57,11 @@ export const ContextTag: React.FC<ContextTagProps> = ({
         data-path={path}
         data-kind={kind}
       >
-        {kind ? (
+        {kind === "issue" ? (
+          <span className="context-tag-icon">
+            <IssueTypeIcon type={issueType} />
+          </span>
+        ) : kind ? (
           <i
             className={`codicon ${KIND_ICON[kind]} context-tag-icon`}
             aria-hidden="true"

@@ -1139,6 +1139,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             name={title || issue.id}
             path={issue.id}
             kind="issue"
+            issueType={issue.type}
             tooltip={title || issue.id}
           />,
         );

@@ -523,7 +523,7 @@ function AssistantComposer({
 }: {
   vscode: VsCodeApi;
   workdir?: string;
-  mentionIssues?: Array<{ id: string; title: string }>;
+  mentionIssues?: Array<{ id: string; title: string; type?: string }>;
   inputRef?: Ref<MessageInputHandle>;
   onSend: (
     text: string,
@@ -987,7 +987,7 @@ export const AssistantPage: React.FC<{
   /** 浏览器元素评论、diff 评论写进这个输入框。 */
   inputRef?: Ref<MessageInputHandle>;
   /** 输入框 @ 只能点名这些进行中的 Issue（助手的输入框不列文件）。 */
-  mentionIssues?: Array<{ id: string; title: string }>;
+  mentionIssues?: Array<{ id: string; title: string; type?: string }>;
   /** 待处理 / 事项面板，挂到 sender 上方。轨迹页不传。 */
   composerLead?: ReactNode;
   /** 没有对话记录时替换「还没有消息」。有记录时不渲染。 */

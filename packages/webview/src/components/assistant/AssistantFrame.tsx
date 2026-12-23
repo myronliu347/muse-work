@@ -413,6 +413,7 @@ export function AssistantFrame({
               mentionIssues={(host?.issueGroups ?? []).map((group) => ({
                 id: group.issueId,
                 title: group.title,
+                type: group.type,
               }))}
               onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
               emptyState={<AssistantWelcome />}

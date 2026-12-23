@@ -576,7 +576,7 @@ export interface MessageInputProps {
     pinned?: boolean,
   ) => void;
   /** When set, @ in this composer also lists these issues. */
-  mentionIssues?: Array<{ id: string; title: string }>;
+  mentionIssues?: Array<{ id: string; title: string; type?: string }>;
   /** Draft new-session and assistant composers only offer 添加 + 技能. */
   hideSessionCommands?: boolean;
   /**

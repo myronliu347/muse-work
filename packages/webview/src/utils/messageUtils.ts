@@ -1,7 +1,7 @@
 import { AttachedImage } from "../types";
 import { displayHomePath } from "./filePathDisplay";
 
-export type MentionIssue = { id: string; title: string };
+export type MentionIssue = { id: string; title: string; type?: string };
 
 export function issueMentionLabel(title: string): string {
   const cleaned = title.replace(/[\[\]\r\n]/g, " ").replace(/\s+/g, " ").trim();
