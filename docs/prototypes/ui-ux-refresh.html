@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Muse · UI/UX 优化方案 · 结果原型</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0c0d0f;
+    --paper: #101114;
+    --panel: #15161a;
+    --panel-2: #1a1b20;
+    --panel-3: #202228;
+    --line: rgba(255,255,255,.08);
+    --line-2: rgba(255,255,255,.14);
+    --text: #eceef2;
+    --muted: #a0a4ae;
+    --faint: #6e727c;
+    --accent: #8ea2ff;
+    --accent-solid: #4d6bff;
+    --accent-soft: rgba(124,146,255,.14);
+    --green: #73cfa3;
+    --green-soft: rgba(115,207,163,.12);
+    --red: #ec8f93;
+    --red-soft: rgba(236,143,147,.11);
+    --amber: #e4b877;
+    --amber-soft: rgba(228,184,119,.12);
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+  a { color: inherit; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 0 28px 80px; }
+
+  /* ---------- header ---------- */
+  .hero { padding: 40px 0 28px; }
+  .hero .brand { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; letter-spacing: .07em; text-transform: uppercase; }
+  .brand-mark { display: inline-flex; width: 26px; height: 26px; border-radius: 8px; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; letter-spacing: 0; }
+  .hero h1 { margin: 28px 0 12px; font-size: 48px; line-height: 1.12; letter-spacing: -.02em; font-weight: 650; }
+  .hero h1 em { color: var(--accent); font-style: normal; }
+  .hero .lede { max-width: 700px; margin: 0; color: var(--muted); font-size: 16px; }
+  .hero .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .hero .meta span { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 30px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); position: sticky; top: 10px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .toc a { padding: 6px 11px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 12px; white-space: nowrap; }
+  .toc a:hover { color: var(--text); background: var(--panel-2); }
+
+  /* ---------- sections ---------- */
+  .section { padding-top: 58px; }
+  .section-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; }
+  .eyebrow { flex: none; color: var(--accent); font-family: var(--mono); font-size: 11px; letter-spacing: .06em; }
+  .section h2 { margin: 0; font-size: 25px; letter-spacing: -.01em; font-weight: 600; }
+  .section .sub { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+  .rule { height: 1px; background: var(--line); border: 0; margin: 58px 0 0; }
+
+  .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+  .pad { padding: 22px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .compare-card { margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+  .compare-card.is-before { border-color: rgba(236,143,147,.25); }
+  .compare-card.is-after { border-color: rgba(115,207,163,.25); }
+  .compare-card figcaption { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+  .compare-card figcaption b { color: var(--text); font-weight: 500; }
+  .badge { padding: 2px 7px; border-radius: 5px; font-family: var(--mono); font-size: 10px; letter-spacing: .05em; }
+  .badge-before { background: var(--red-soft); color: var(--red); }
+  .badge-after { background: var(--green-soft); color: var(--green); }
+  .badge-p1 { background: var(--accent-soft); color: var(--accent); }
+  .badge-p2 { background: var(--amber-soft); color: var(--amber); }
+  .badge-p3 { background: var(--panel-3); color: var(--muted); }
+  .afternote { margin: 14px 0 0; color: var(--muted); font-size: 12px; }
+  .afternote strong { color: var(--text); font-weight: 500; }
+  .kbd { padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  p code, .afternote code { padding: 1px 4px; border-radius: 4px; background: rgba(142,162,255,.08); color: #c6d1ff; font-family: var(--mono); font-size: .92em; }
+
+  /* ---------- overview ---------- */
+  .overview-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .goal { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .goal .num { color: var(--accent); font-family: var(--mono); font-size: 11px; }
+  .goal h3 { margin: 6px 0 4px; font-size: 15px; font-weight: 600; }
+  .goal p { margin: 0; color: var(--muted); font-size: 12px; }
+  .heuristic-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .heuristic-row:last-child { border-bottom: 0; }
+  .heuristic-row .n { width: 24px; color: var(--faint); font-family: var(--mono); font-size: 11px; }
+  .heuristic-row .name { width: 170px; flex: none; }
+  .heuristic-row .status { width: 74px; flex: none; font-size: 11px; }
+  .heuristic-row .status.ok { color: var(--green); }
+  .heuristic-row .status.warn { color: var(--amber); }
+  .heuristic-row .status.bad { color: var(--red); }
+  .heuristic-row .desc { color: var(--muted); font-size: 12px; }
+
+  /* ---------- sticky mock ---------- */
+  .sticky-stage { padding: 18px; background: #111214; border: 1px solid var(--line); border-radius: 12px; }
+  .sticky-mock { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: #1a1c21; }
+  .sticky-mock .tag { padding: 2px 6px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-size: 10px; white-space: nowrap; }
+  .sticky-mock p { margin: 0; font-size: 13px; flex: 1; min-width: 0; }
+  .sticky-mock .go { color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .sticky-mock code { display: block; color: var(--red); font-size: 11px; font-family: var(--mono); margin-top: 2px; word-break: break-all; }
+  .sticky-mock.clean { border-color: rgba(142,162,255,.2); }
+  .inline-attach { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; white-space: nowrap; }
+  .inline-mention { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--panel-3); color: var(--text); font-size: 11px; white-space: nowrap; }
+
+  /* ---------- composer mock ---------- */
+  .composer-mock { border: 1px solid var(--line); border-radius: 16px; background: #1b1c20; padding: 14px 15px 10px; }
+  .composer-mock + .composer-mock { margin-top: 10px; }
+  .composer-mock .prompt { min-height: 34px; color: var(--muted); font-size: 13px; }
+  .composer-mock .prompt.has-text { color: var(--text); }
+  .composer-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .composer-foot .plus { color: var(--faint); font-size: 20px; line-height: 1; }
+  .composer-foot .model { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .send-mock { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid transparent; font-size: 16px; line-height: 1; }
+  .send-mock.is-on { background: var(--accent-solid); color: #fff; }
+  .send-mock.is-off { background: transparent; border-color: var(--line-2); color: var(--faint); }
+  .mock-tooltip { display: inline-block; margin-left: 10px; padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-3); color: var(--muted); font-size: 11px; vertical-align: middle; }
+  .state-caption { margin-top: 10px; color: var(--faint); font-size: 11px; }
+
+  /* ---------- missing file / error ---------- */
+  .file-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .file-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #1f2126; border: 1px solid var(--line); font-size: 12px; }
+  .file-chip .file-ico { color: var(--muted); }
+  .file-chip.is-missing { border-style: dashed; border-color: rgba(236,143,147,.4); background: var(--red-soft); color: var(--red); }
+  .file-chip .missing-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(236,143,147,.16); }
+  .toast-mock { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid rgba(236,143,147,.3); border-radius: 10px; background: #211719; }
+  .toast-ico { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--red-soft); color: var(--red); font-size: 11px; font-weight: 700; }
+  .toast-mock b { display: block; font-size: 12px; font-weight: 600; }
+  .toast-mock p { margin: 2px 0 0; color: var(--muted); font-size: 11px; word-break: break-all; }
+  .toast-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .mini-btn { padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font-size: 11px; cursor: pointer; }
+  .mini-btn.primary { background: var(--accent-soft); border-color: rgba(142,162,255,.35); color: var(--accent); }
+  .preview-error { margin-top: 16px; padding: 18px; border: 1px dashed var(--line-2); border-radius: 10px; background: #131419; text-align: center; }
+  .preview-error .x { width: 34px; height: 34px; margin: 0 auto 8px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--panel-3); color: var(--faint); font-size: 18px; }
+  .preview-error b { font-size: 13px; font-weight: 500; }
+  .preview-error p { margin: 3px 0 0; color: var(--faint); font-size: 11px; word-break: break-all; }
+  .preview-error .row { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+
+  /* ---------- new session ---------- */
+  .newsession-mock { padding: 30px 36px 26px; border: 1px solid var(--line); border-radius: 12px; background: #111214; }
+  .newsession-mock .greet { text-align: center; font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin: 6px 0 22px; }
+  .newsession-mock .greet .cat { color: var(--accent); }
+  .ctx-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .ctx-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12px; }
+  .ctx-pill .path { color: var(--faint); font-size: 11px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ctx-pill .caret { color: var(--faint); }
+  .ctx-pill .label { color: var(--muted); }
+
+  /* ---------- popo ---------- */
+  .empty-card { max-width: 640px; margin: 0 auto; padding: 30px 32px; border: 1px solid var(--line); border-radius: 14px; background: #121316; text-align: center; }
+  .empty-card .blob { width: 48px; height: 48px; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--accent-soft); color: var(--accent); font-size: 22px; }
+  .empty-card h3 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  .empty-card .lead { margin: 0 auto 18px; max-width: 430px; color: var(--muted); font-size: 12px; }
+  .empty-steps { display: grid; gap: 8px; text-align: left; margin: 0 0 18px; padding: 0; list-style: none; }
+  .empty-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12px; }
+  .empty-steps .n { flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--panel-3); color: var(--muted); font-size: 10px; }
+  .empty-steps small { display: block; color: var(--faint); font-size: 11px; }
+  .btn-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+  .btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font-size: 12px; }
+  .btn.primary { background: var(--accent-soft); border-color: rgba(142,162,255,.35); color: var(--accent); }
+  .empty-foot { margin: 14px 0 0; color: var(--faint); font-size: 11px; }
+
+  /* ---------- automations ---------- */
+  .auto-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--paper); }
+  .auto-row { display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .auto-row:last-child { border-bottom: 0; }
+  .auto-switch { flex: none; width: 32px; height: 18px; margin-top: 3px; border-radius: 999px; background: var(--accent-solid); position: relative; }
+  .auto-switch::after { content: ""; position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .auto-row.is-off .auto-switch { background: #33363f; }
+  .auto-row.is-off .auto-switch::after { right: auto; left: 3px; background: #7d828e; }
+  .auto-row.is-off .auto-title { color: var(--muted); }
+  .auto-main { flex: 1; min-width: 0; }
+  .auto-title { font-size: 13px; font-weight: 500; }
+  .auto-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; margin-top: 3px; color: var(--muted); font-size: 11px; }
+  .auto-status { color: var(--muted); }
+  .auto-status.ok { color: var(--green); }
+  .auto-status.failed { color: var(--red); }
+  .auto-status.off { color: var(--faint); }
+  .auto-edit { color: var(--faint); font-size: 11px; opacity: .0; transition: opacity .15s; }
+  .auto-row:hover .auto-edit { opacity: 1; }
+
+  /* ---------- trajectory ---------- */
+  .traj-mock { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); overflow: hidden; }
+  .traj-row { display: grid; grid-template-columns: 96px 1fr; gap: 2px 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); }
+  .traj-row:last-child { border-bottom: 0; }
+  .traj-meta { text-align: right; color: var(--faint); font-size: 11px; }
+  .traj-source { display: inline-block; margin-bottom: 3px; padding: 1px 6px; border-radius: 4px; background: var(--panel-3); color: var(--muted); font-size: 10px; }
+  .traj-source.issue { color: var(--accent); background: var(--accent-soft); }
+  .traj-source.sys { color: var(--muted); }
+  .traj-body p { margin: 0; font-size: 13px; }
+  .traj-body .who { margin-top: 3px; color: var(--faint); font-size: 11px; }
+  .traj-body details { margin-top: 8px; }
+  .traj-body summary { cursor: pointer; color: var(--faint); font-size: 11px; }
+  .traj-body pre { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: #0b0c0e; color: var(--muted); font-family: var(--mono); font-size: 10px; overflow-x: auto; }
+  .raw-box { padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: #0e0f11; color: var(--muted); font-family: var(--mono); font-size: 11px; line-height: 1.7; }
+  .raw-box .dim { color: var(--faint); }
+
+  /* ---------- roadmap ---------- */
+  .roadmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+  .phase { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .phase .k { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: .06em; }
+  .phase h3 { margin: 5px 0 2px; font-size: 17px; font-weight: 600; }
+  .phase .when { color: var(--faint); font-size: 11px; }
+  .phase ul { margin: 13px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+  .phase li { display: flex; gap: 8px; margin: 5px 0; }
+  .phase li::before { content: "–"; color: var(--faint); }
+
+  footer { margin-top: 58px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  @media (max-width: 920px) {
+    .overview-grid { grid-template-columns: 1fr 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .roadmap { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 35px; }
+    .heuristic-row .desc { display: none; }
+    .heuristic-row .name { width: 130px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <div class="brand"><span class="brand-mark">M</span> Muse · UI / UX Refresh</div>
+    <h1>不是大改版，<br>是把<em>状态</em>说清楚。</h1>
+    <p class="lede">按 Nielsen 十大可用性启发式巡检后的整体优化方案与结果原型。保留现有布局、快捷键和视觉 token，只改信息表达和关键状态。</p>
+    <div class="meta">
+      <span>1454 × 1112 · Dark / Light</span>
+      <span>1024 / 800 / 680 / 560 窄窗</span>
+      <span>7 组 Before → After</span>
+      <span>整体基线 6.5 / 10</span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="原型章节">
+    <a href="#overview">00 一页方案</a>
+    <a href="#sticky">01 置顶消息</a>
+    <a href="#send">02 发送状态</a>
+    <a href="#missing">03 文件 / 图片失败</a>
+    <a href="#newsession">04 默认上下文</a>
+    <a href="#popo">05 POPO 空态</a>
+    <a href="#automation">06 自动化状态</a>
+    <a href="#trajectory">07 轨迹页</a>
+    <a href="#roadmap">08 落地顺序</a>
+  </nav>
+
+  <main>
+
+    <!-- 00 overview -->
+    <section class="section" id="overview">
+      <div class="section-head"><span class="eyebrow">00 / MAP</span><h2>一页看完：改哪里、为什么改</h2></div>
+      <p class="sub">五条设计原则，对应到 Nielsen 的具体启发式；每条都能指向一个可验收的界面改动。</p>
+
+      <div class="overview-grid" style="margin-top:18px">
+        <div class="goal"><div class="num">01</div><h3>状态看得懂</h3><p>可点 / 不可点、运行 / 关闭、成功 / 失败用样式直接表达。</p></div>
+        <div class="goal"><div class="num">02</div><h3>说人话</h3><p>不向用户露出内部 token 和调试字段。</p></div>
+        <div class="goal"><div class="num">03</div><h3>出错有下一步</h3><p>每个失败态都有原因 + 可执行入口。</p></div>
+        <div class="goal"><div class="num">04</div><h3>默认值摆出来</h3><p>工作目录、权限、下次运行时间直接显示。</p></div>
+        <div class="goal"><div class="num">05</div><h3>一致优先</h3><p>同类元素同一套状态和提示；无障碍名称补齐。</p></div>
+      </div>
+
+      <div class="panel pad" style="margin-top:16px">
+        <div class="heuristic-row"><span class="n">01</span><span class="name">系统状态可见性</span><span class="status warn">待改</span><span class="desc">空输入发送按钮仍是高亮蓝；自动化没有运行结果</span></div>
+        <div class="heuristic-row"><span class="n">02</span><span class="name">系统与真实世界匹配</span><span class="status warn">待改</span><span class="desc">置顶条出现 Image source 路径；轨迹页露出 type / timestamp</span></div>
+        <div class="heuristic-row"><span class="n">03</span><span class="name">用户控制与自由</span><span class="status ok">通过</span><span class="desc">预览 Esc 可关、改动作可撤销、可中断 / 回退、面板可收起</span></div>
+        <div class="heuristic-row"><span class="n">04</span><span class="name">一致性与标准</span><span class="status warn">待改</span><span class="desc">失效文件 chip 与可点 chip 外观相同；消息目录按钮缺少名称</span></div>
+        <div class="heuristic-row"><span class="n">05</span><span class="name">错误预防</span><span class="status warn">待改</span><span class="desc">发送按钮的 disabled 状态不明显；默认值看不全</span></div>
+        <div class="heuristic-row"><span class="n">06</span><span class="name">识别而非回忆</span><span class="status warn">待改</span><span class="desc">默认目录不显示实际路径；自动化无运行摘要；长会话无搜索</span></div>
+        <div class="heuristic-row"><span class="n">07</span><span class="name">灵活性与效率</span><span class="status warn">待改</span><span class="desc">有快捷键和快速打开，但长列表只能滚动；部分命中区偏小</span></div>
+        <div class="heuristic-row"><span class="n">08</span><span class="name">美观与极简</span><span class="status warn">待改</span><span class="desc">置顶条重复整段消息；轨迹页大量重复的系统字段</span></div>
+        <div class="heuristic-row"><span class="n">09</span><span class="name">错误诊断与恢复</span><span class="status bad">最弱</span><span class="desc">旧 worktree 图片失效后点击无提示；图片加载失败只有破图</span></div>
+        <div class="heuristic-row"><span class="n">10</span><span class="name">帮助与文档</span><span class="status bad">最弱</span><span class="desc">POPO 空态只有一行灰字；Agent 设置直接露出 raw JSON</span></div>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 01 sticky -->
+    <section class="section" id="sticky">
+      <div class="section-head">
+        <span class="eyebrow">01 / P1</span>
+        <h2>置顶用户消息：把内部 token 洗干净</h2>
+        <span class="badge badge-p1" style="margin-left:auto">#2 · #8</span>
+      </div>
+      <p class="sub">滚到下方后，置顶条直接用 <code>userRowText()</code> 原文，于是图片附件变成 <code>[Image source: /var/folders/…]</code>，@事项 会变成 <code>[@issue:…]</code>。占空间，也泄露内部路径。</p>
+
+      <div class="split" style="margin-top:18px">
+        <figure class="compare-card is-before">
+          <figcaption><span class="badge badge-before">BEFORE</span><b>置顶消息原文</b></figcaption>
+          <div class="sticky-stage">
+            <div class="sticky-mock">
+              <span class="tag">置顶</span>
+              <p>这种没达到 90% 都需要改一下， 明白么
+                <code>[Image source: /var/folders/fj/8v3gx4ln6q36v4nt5f9p0m980000gn/T/muse-work/uploads/1797658888622-0.png]</code>
+              </p>
+              <span class="go">切到原消息 ›</span>
+            </div>
+          </div>
+          <p class="afternote">长路径挤占了 50px 的置顶条；同一个附件在正文里已有图片。</p>
+        </figure>
+
+        <figure class="compare-card is-after">
+          <figcaption><span class="badge badge-after">AFTER</span><b>清洗后的置顶消息</b></figcaption>
+          <div class="sticky-stage">
+            <div class="sticky-mock clean">
+              <span class="tag">置顶</span>
+              <p>这种没达到 90% 都需要改一下， 明白么
+                <span class="inline-attach">▣ 1 张图片</span>
+                <span class="inline-mention">@ 调研：skydive-like…</span>
+              </p>
+              <span class="go">切到原消息 ›</span>
+            </div>
+          </div>
+          <p class="afternote"><strong>做法：</strong>sticky 文本走 <code>stripImageSourceMarkers</code> + <code>parseMentions</code>；图片 →「1 张图片」chip，@事项 → 既有 ContextTag；点击整条仍回到原消息。</p>
+        </figure>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 02 send -->
+    <section class="section" id="send">
+      <div class="section-head">
+        <span class="eyebrow">02 / P1</span>
+        <h2>发送按钮：空输入真的看起来不可点</h2>
+        <span class="badge badge-p1" style="margin-left:auto">#1 · #5</span>
+      </div>
+      <p class="sub">空输入时逻辑上已经 <code>disabled=true</code>，但样式只做了 <code>opacity: .6</code>，蓝底仍是页面最亮的元素，看起来随时能点。</p>
+
+      <div class="split" style="margin-top:18px">
+        <figure class="compare-card is-before">
+          <figcaption><span class="badge badge-before">BEFORE</span><b>空输入 · 仍然高亮</b></figcaption>
+          <div class="composer-mock">
+            <div class="prompt">@提及文件，粘贴图片，Enter发送...</div>
+            <div class="composer-foot"><span class="plus">＋</span><span class="model">Kimi K3.1 Pro ⌄</span><span class="send-mock is-on" aria-hidden="true">↑</span></div>
+          </div>
+          <p class="afternote"><code>disabled</code> 但蓝色圆底保留 → 用户会先点一下，再发现按不动。</p>
+        </figure>
+
+        <figure class="compare-card is-after">
+          <figcaption><span class="badge badge-after">AFTER</span><b>空输入中性 · 有内容恢复强调色</b></figcaption>
+          <div class="composer-mock">
+            <div class="prompt">@提及文件，粘贴图片，Enter发送...</div>
+            <div class="composer-foot"><span class="plus">＋</span><span class="model">Kimi K3.1 Pro ⌄</span><span class="send-mock is-off" aria-hidden="true">↑</span><span class="mock-tooltip">输入内容后可发送</span></div>
+          </div>
+          <div class="composer-mock">
+            <div class="prompt has-text">帮我看看这版 UI</div>
+            <div class="composer-foot"><span class="plus">＋</span><span class="model">Kimi K3.1 Pro ⌄</span><span class="send-mock is-on" aria-hidden="true">↑</span></div>
+          </div>
+          <p class="afternote"><strong>做法：</strong>禁用态用中性灰 + 1px 描边，并给可读提示；输入非空才启用主题色。</p>
+        </figure>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 03 missing file -->
+    <section class="section" id="missing">
+      <div class="section-head">
+        <span class="eyebrow">03 / P1</span>
+        <h2>文件不在了：告诉用户发生了什么、下一步点什么</h2>
+        <span class="badge badge-p1" style="margin-left:auto">#9 · #4 · #5</span>
+      </div>
+      <p class="sub">旧 worktree 已删时，消息里的图片 chip 还能 hover 看到原路径，但点击完全没反应；图片加载失败时 modal 里也只有破图。</p>
+
+      <div class="panel pad" style="margin-top:18px">
+        <div class="file-row">
+          <span class="file-chip"><span class="file-ico">▣</span>confirm-dialog.png</span>
+          <span class="file-chip is-missing"><span class="file-ico">⚠</span>08-light-main-main.png<span class="missing-tag">已失效</span></span>
+          <span style="color:var(--faint);font-size:11px;margin-left:4px">原来和可点 chip 长得一样</span>
+        </div>
+
+        <div class="toast-mock">
+          <span class="toast-ico">!</span>
+          <div style="flex:1;min-width:0">
+            <b>文件不存在</b>
+            <p>~/.muse-work/worktrees/bright-fox-846/logs/ui-walk/08-light-main-main.png</p>
+            <div class="toast-actions">
+              <button class="mini-btn primary" type="button">在 Finder 中显示所在目录</button>
+              <button class="mini-btn" type="button">重新定位…</button>
+              <button class="mini-btn" type="button">关闭</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-error">
+          <div class="x">⚠</div>
+          <b>图片加载失败</b>
+          <p>找不到 08-light-main-main.png · 文件可能已随 worktree 删除</p>
+          <div class="row">
+            <button class="mini-btn primary" type="button">重试</button>
+            <button class="mini-btn" type="button">在 Finder 中显示所在目录</button>
+            <button class="mini-btn" type="button">关闭</button>
+          </div>
+        </div>
+      </div>
+      <p class="afternote"><strong>做法：</strong>已删除的 chip 用虚线边框 + 警告图标 +「已失效」；点击弹出 toast 和「在 Finder 中显示所在目录 / 重新定位」；图片 modal 增加错误卡片与重试。保留“点得动但只是解释原因”的反馈，而不是静默失败。</p>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 04 new session -->
+    <section class="section" id="newsession">
+      <div class="section-head">
+        <span class="eyebrow">04 / P2</span>
+        <h2>新对话页：默认值不再靠猜</h2>
+        <span class="badge badge-p2" style="margin-left:auto">#6 · #5</span>
+      </div>
+      <p class="sub">现在只显示「默认工作目录 / 默认权限」，hover 才知道实际路径。发送前没法确认内容会写到哪儿。</p>
+
+      <div class="newsession-mock" style="margin-top:18px">
+        <div class="greet"><span class="cat">❯</span> 今天想让我帮你做些什么？</div>
+        <div class="ctx-row">
+          <button class="ctx-pill" type="button">
+            <span>▱</span><b>muse-work</b>
+            <span class="path">~/Documents/projects/codes/muse-work</span>
+            <span class="caret">⌄</span>
+          </button>
+          <button class="ctx-pill" type="button">
+            <span>◔</span><span class="label">权限</span> 默认权限 <span class="caret">⌄</span>
+          </button>
+        </div>
+        <div class="composer-mock">
+          <div class="prompt">@提及文件，粘贴图片，Enter发送...</div>
+          <div class="composer-foot"><span class="plus">＋</span><span class="model">DeepSeek Flash ⌄</span><span class="send-mock is-off" aria-hidden="true">↑</span></div>
+        </div>
+      </div>
+      <p class="afternote"><strong>做法：</strong>把默认目录折叠成「目录名 + 路径」两段，直接露出实际值；权限显示当前模式；下拉内容不变，仍可换目录 / 权限。</p>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 05 popo -->
+    <section class="section" id="popo">
+      <div class="section-head">
+        <span class="eyebrow">05 / P2</span>
+        <h2>POPO 设置：空态也是一个可操作的页面</h2>
+        <span class="badge badge-p2" style="margin-left:auto">#10</span>
+      </div>
+      <p class="sub">现状：整页只有一行灰字「未找到 ~/.popo-config.json。配好之后…」。用户既不知道怎么写，也不知道配置完怎么回来继续。</p>
+
+      <div class="panel pad" style="margin-top:18px;background:#101114">
+        <div class="empty-card">
+          <div class="blob">⌁</div>
+          <h3>把 POPO 接到小盏</h3>
+          <p class="lead">配置好后，主人的私聊和群里 @ 小盏 的消息会进入助手对话。</p>
+          <ol class="empty-steps">
+            <li><span class="n">1</span><div><b>准备配置文件</b><small>~/.popo-config.json <span class="kbd">可直接复制模板</span></small></div></li>
+            <li><span class="n">2</span><div><b>填入机器人凭据</b><small>在 POPO 开放平台获取 appKey / appSecret</small></div></li>
+            <li><span class="n">3</span><div><b>回到这里点「重新检测」</b><small>检测通过后，消息会开始进入助手对话</small></div></li>
+          </ol>
+          <div class="btn-row">
+            <button class="btn primary" type="button">复制配置模板</button>
+            <button class="btn" type="button">打开配置目录</button>
+            <button class="btn" type="button">重新检测</button>
+          </div>
+          <p class="empty-foot">配置文件只保存在本机，不会上传。</p>
+        </div>
+      </div>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 06 automation -->
+    <section class="section" id="automation">
+      <div class="section-head">
+        <span class="eyebrow">06 / P2</span>
+        <h2>自动化列表：把“上次跑成没有”说出来</h2>
+        <span class="badge badge-p2" style="margin-left:auto">#1 · #6</span>
+      </div>
+      <p class="sub">现在列表只有标题和调度描述，不知道上次执行成没成功、下一次什么时候跑。关闭态对比度也偏弱。</p>
+
+      <div class="auto-list" style="margin-top:18px">
+        <div class="auto-row">
+          <span class="auto-switch" aria-hidden="true"></span>
+          <div class="auto-main">
+            <div class="auto-title">每周一 AI agent &amp; AI coding 热点简报（11:00）</div>
+            <div class="auto-sub">
+              <span>每周一 11:00</span><span>assistant-chat</span>
+              <span class="auto-status ok">● 上次 12/22 11:00 成功</span>
+              <span>下次 12/29 11:00</span>
+            </div>
+          </div>
+          <span class="auto-edit">编辑</span>
+        </div>
+        <div class="auto-row">
+          <span class="auto-switch" aria-hidden="true"></span>
+          <div class="auto-main">
+            <div class="auto-title">每日待处理（新建）提醒（10:00）</div>
+            <div class="auto-sub">
+              <span>每天 10:00</span><span>assistant-chat</span>
+              <span class="auto-status ok">● 上次 12/23 10:00 成功</span>
+              <span>下次 12/24 10:00</span>
+            </div>
+          </div>
+          <span class="auto-edit">编辑</span>
+        </div>
+        <div class="auto-row">
+          <span class="auto-switch" aria-hidden="true"></span>
+          <div class="auto-main">
+            <div class="auto-title">高码后端改造批次盯梢（卡住才报）</div>
+            <div class="auto-sub">
+              <span>定时 · bright-deer-339</span>
+              <span class="auto-status failed">● 上次 12/22 11:00 失败 · 查看日志</span>
+            </div>
+          </div>
+          <span class="auto-edit">编辑</span>
+        </div>
+        <div class="auto-row is-off">
+          <span class="auto-switch" aria-hidden="true"></span>
+          <div class="auto-main">
+            <div class="auto-title">提醒：催多端接口文档</div>
+            <div class="auto-sub">
+              <span>定时 · 提醒助手</span>
+              <span class="auto-status off">已关闭 · 上次 12/15 成功</span>
+            </div>
+          </div>
+          <span class="auto-edit">编辑</span>
+        </div>
+      </div>
+      <p class="afternote"><strong>做法：</strong>标题行下面补一行运行摘要（成功绿 / 失败红 + 查看日志）；每行 hover 时出现「编辑」；关闭态改用弱化 + 灰开关。</p>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 07 trajectory -->
+    <section class="section" id="trajectory">
+      <div class="section-head">
+        <span class="eyebrow">07 / P2</span>
+        <h2>轨迹页：从原始日志变成可读的事件流</h2>
+        <span class="badge badge-p2" style="margin-left:auto">#2 · #8</span>
+      </div>
+      <p class="sub">现在每条系统事件都露出 <code>系统 / type: chat / timestamp: …</code>，一屏里重复最多的是技术字段。</p>
+
+      <div class="split" style="margin-top:18px">
+        <figure class="compare-card is-before">
+          <figcaption><span class="badge badge-before">BEFORE</span><b>系统消息 · 原始字段</b></figcaption>
+          <div class="raw-box">
+            <div>◷ 系统</div>
+            <div class="dim">type: chat</div>
+            <div class="dim">timestamp: 2026-12-23T11:25:52+08:00</div>
+            <br />
+            <div>[@issue:… 代码合回 main 吧]</div>
+            <br />
+            <div>◷ 系统</div>
+            <div class="dim">type: issue</div>
+            <div class="dim">timestamp: 2026-12-23T11:26:04+08:00</div>
+          </div>
+        </figure>
+
+        <figure class="compare-card is-after">
+          <figcaption><span class="badge badge-after">AFTER</span><b>可读事件流</b></figcaption>
+          <div class="traj-mock">
+            <div class="traj-row">
+              <div class="traj-meta"><span class="traj-source">POPO</span><br />11:25</div>
+              <div class="traj-body">
+                <p>方向改一下，叠网格这个事情不太靠谱吧</p>
+                <div class="who">liuyuyang03@corp.netease.com</div>
+                <details><summary>技术详情</summary><pre>type: chat
+from: popo
+timestamp: 2026-12-23T11:25:52+08:00</pre></details>
+              </div>
+            </div>
+            <div class="traj-row">
+              <div class="traj-meta"><span class="traj-source issue">事项</span><br />11:26</div>
+              <div class="traj-body">
+                <p>「skydive-like：说话没反应」已合回 main，单已关闭。</p>
+                <div class="who">issue · closed</div>
+              </div>
+            </div>
+            <div class="traj-row">
+              <div class="traj-meta"><span class="traj-source sys">系统</span><br />11:27</div>
+              <div class="traj-body">
+                <p>已收到 fast-forward 结果，代码已合入 main。</p>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+      <p class="afternote"><strong>做法：</strong>来源与时间放左侧固定列；正文用自然语言摘要；<code>type / from / timestamp / 原始 message</code> 全部收进默认折叠的「技术详情」。</p>
+    </section>
+
+    <hr class="rule" />
+
+    <!-- 08 roadmap -->
+    <section class="section" id="roadmap">
+      <div class="section-head"><span class="eyebrow">08 / ROADMAP</span><h2>落地顺序</h2></div>
+      <div class="roadmap">
+        <div class="phase">
+          <div class="k">PHASE 1 · P1</div>
+          <h3>先修刺眼项</h3>
+          <div class="when">约 0.5–1 天</div>
+          <ul>
+            <li>置顶消息清洗 token</li>
+            <li>发送按钮禁用态</li>
+            <li>失效文件 chip + 图片错误态</li>
+            <li>消息目录 aria-label</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <div class="k">PHASE 2 · P2</div>
+          <h3>补信息与空态</h3>
+          <div class="when">约 1–2 天</div>
+          <ul>
+            <li>新对话默认值显示</li>
+            <li>POPO 空态操作化</li>
+            <li>自动化运行状态</li>
+            <li>轨迹页信息结构</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <div class="k">PHASE 3 · P3</div>
+          <h3>效率与细节</h3>
+          <div class="when">下一阶段</div>
+          <ul>
+            <li>会话列表搜索 / 筛选</li>
+            <li>技能描述 tooltip</li>
+            <li>小命中区统一 ≥ 24px</li>
+            <li>Agent JSON 区加高级说明</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <span>Muse · UI/UX Refresh · Nielsen heuristic review → result prototype · 2026-12-23</span>
+    <span>方案文档：docs/ui-ux-optimization-plan.md</span>
+  </footer>
+
+</div>
+</body>
+</html>
