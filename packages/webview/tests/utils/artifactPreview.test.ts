@@ -27,7 +27,9 @@ describe("artifactImageGallery", () => {
     );
 
     expect(images.map((image) => image.alt)).toEqual(["a.png", "b.png"]);
-    expect(images[0].url).toMatch(/\/work\/radii\/shots\/a\.png$/);
+    expect(images[0].url).toBe(
+      `/fs/image?path=${encodeURIComponent("/work/radii/shots/a.png")}`,
+    );
     expect(index).toBe(1);
   });
 
@@ -42,8 +44,8 @@ describe("artifactImageGallery", () => {
     );
 
     expect(images.map((image) => image.url)).toEqual([
-      "file:///Users/dev/Documents/artifacts/a.png",
-      "file:///Users/dev/Documents/artifacts/b.png",
+      `/fs/image?path=${encodeURIComponent("/Users/dev/Documents/artifacts/a.png")}`,
+      `/fs/image?path=${encodeURIComponent("/Users/dev/Documents/artifacts/b.png")}`,
     ]);
     expect(index).toBe(1);
   });

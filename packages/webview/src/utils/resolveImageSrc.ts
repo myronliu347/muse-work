@@ -1,5 +1,5 @@
 import { expandHomePath } from "./filePathDisplay";
-import { pathToFileUrl } from "./pathToFileUrl";
+import { resolveMuseServerUrl } from "../muse/hostBridge";
 
 /** Absolute filesystem path (POSIX or Windows), not a URL scheme. */
 export function isFilesystemImagePath(src: string): boolean {
@@ -9,15 +9,18 @@ export function isFilesystemImagePath(src: string): boolean {
 /**
  * Resolve a transcript image ref to something `<img>` can paint.
  *
- * Filesystem paths become `file:` URLs and are painted directly. They must not
- * be read with `fetch`: the webview CSP is `default-src 'none'` with no
- * `file:` in `connect-src`, so every attempt was refused and logged a
- * connect-src violation before falling back to the same `file:` URL. The
- * `<img>` tag is fine — `img-src 'self'` covers the page's own `file:` scheme.
+ * The webview is hosted from the HTTP server, where Chromium refuses to load
+ * `file:` URLs from a page (`Not allowed to load local resource`) and the CSP
+ * only allows same-origin images. Filesystem paths therefore point at the
+ * server's `/fs/image` endpoint (same origin), which reads and serves the
+ * bytes for the preview modal. Data / https refs pass through untouched.
  */
 export function resolveImageSrc(src: string): string {
   if (!src) return src;
   const expanded = expandHomePath(src);
   if (!isFilesystemImagePath(expanded)) return src;
-  return pathToFileUrl(expanded);
+  // Node-side unit tests have no window; relative URLs still describe the
+  // same same-origin request.
+  const origin = typeof window !== "undefined" ? resolveMuseServerUrl() : "";
+  return `${origin}/fs/image?path=${encodeURIComponent(expanded)}`;
 }

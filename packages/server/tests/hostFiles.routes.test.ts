@@ -247,6 +247,42 @@ describe("host fs API", () => {
     expect(missing.fileView?.error).toContain("文件不存在");
   });
 
+  it("serves local images over same-origin HTTP for the preview modal", async () => {
+    const app = await appWithServer();
+    const dir = tempDir("muse-fs-image-");
+    const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+    const png = path.join(dir, "shot.png");
+    fs.writeFileSync(png, bytes);
+
+    const res = await fetch(
+      `${app.baseUrl}/fs/image?path=${encodeURIComponent(png)}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(
+      new Uint8Array(bytes),
+    );
+
+    const homePng = path.join(app.home, "home-shot.png");
+    fs.writeFileSync(homePng, bytes);
+    const viaHome = await fetch(
+      `${app.baseUrl}/fs/image?path=${encodeURIComponent("~/home-shot.png")}`,
+    );
+    expect(viaHome.status).toBe(200);
+
+    const missing = await fetch(
+      `${app.baseUrl}/fs/image?path=${encodeURIComponent(path.join(dir, "nope.png"))}`,
+    );
+    expect(missing.status).toBe(404);
+
+    const txt = path.join(dir, "notes.txt");
+    fs.writeFileSync(txt, "hello");
+    const notImage = await fetch(
+      `${app.baseUrl}/fs/image?path=${encodeURIComponent(txt)}`,
+    );
+    expect(notImage.status).toBe(415);
+  });
+
   it("reports multiple path hits as quick-open and embeds markdown images", async () => {
     const app = await appWithServer();
     const workdir = tempDir("muse-fs-open2-");

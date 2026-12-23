@@ -12,6 +12,7 @@ import {
   clickedFileWillOpen,
   openFileInWorkspace,
 } from "../services/host/fileOpen.js";
+import { readLocalFileForPanel } from "../services/host/filePanel.js";
 import {
   isWebDirEntryAllowed,
   resolveWebDirPickerLocation,
@@ -112,6 +113,37 @@ hostFileRoutes.get("/fs/search", (c) => {
     regex: boolQuery(c, "regex"),
   });
   return c.json(out);
+});
+
+/**
+ * Serve a local image over same-origin HTTP. The webview is hosted from
+ * http://127.0.0.1:<port>, where Chromium refuses to load `file:` URLs
+ * ("Not allowed to load local resource") and the CSP only allows `self`.
+ * The preview modal therefore points at this endpoint instead of file://.
+ */
+hostFileRoutes.get("/fs/image", async (c) => {
+  const ctx = c.get("ctx");
+  const raw = c.req.query("path")?.trim() ?? "";
+  if (!raw) return c.json({ error: "path is required" }, 400);
+  const expanded = raw.startsWith("~/")
+    ? path.join(ctx.home, raw.slice(2))
+    : raw;
+  if (!path.isAbsolute(expanded)) {
+    return c.json({ error: "path must be absolute" }, 400);
+  }
+  const view = await readLocalFileForPanel(expanded);
+  if (!view.imageBase64) {
+    if (view.error) return c.json({ error: view.error }, 404);
+    return c.json({ error: "not an image" }, 415);
+  }
+  const comma = view.imageBase64.indexOf(",");
+  const meta = view.imageBase64.slice(0, comma);
+  const mime = /^data:([^;]+);/.exec(meta)?.[1] ?? "application/octet-stream";
+  const bytes = Buffer.from(view.imageBase64.slice(comma + 1), "base64");
+  return c.body(new Uint8Array(bytes), 200, {
+    "content-type": mime,
+    "cache-control": "private, no-store",
+  });
 });
 
 hostFileRoutes.post("/fs/open", async (c) => {

@@ -901,11 +901,15 @@ describe("AssistantPage", () => {
     const modal = document.querySelector(".image-preview-modal");
     expect(modal).toBeTruthy();
     const shot = () => modal!.querySelector("img") as HTMLImageElement;
-    expect(shot().src).toBe("file:///tmp/proj/chat-after-plain.png");
+    expect(shot().src).toBe(
+      `${window.location.origin}/fs/image?path=${encodeURIComponent(plain)}`,
+    );
     expect(modal!.querySelector(".image-preview-count")?.textContent).toBe("1 / 2");
 
     fireEvent.click(within(modal as HTMLElement).getByRole("button", { name: "下一张" }));
-    expect(shot().src).toBe("file:///tmp/proj/chat-after-code.png");
+    expect(shot().src).toBe(
+      `${window.location.origin}/fs/image?path=${encodeURIComponent(code)}`,
+    );
     expect(modal!.querySelector(".image-preview-count")?.textContent).toBe("2 / 2");
 
     fireEvent.keyDown(document, { key: "Escape" });

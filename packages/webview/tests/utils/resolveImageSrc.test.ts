@@ -30,28 +30,31 @@ describe("resolveImageSrc", () => {
     expect(resolveImageSrc("file:///tmp/a.png")).toBe("file:///tmp/a.png");
   });
 
-  it("turns a filesystem path into a file: URL", () => {
+  it("turns a filesystem path into the same-origin image endpoint URL", () => {
+    // A file: URL fails in the HTTP-hosted webview ("Not allowed to load local
+    // resource"); the server serves the bytes over /fs/image instead.
     expect(resolveImageSrc("/tmp/muse-work/uploads/shot.png")).toBe(
-      "file:///tmp/muse-work/uploads/shot.png",
+      `/fs/image?path=${encodeURIComponent("/tmp/muse-work/uploads/shot.png")}`,
     );
-    expect(resolveImageSrc("C:\\tmp\\shot.png")).toBe("file:///C:/tmp/shot.png");
+    expect(resolveImageSrc("C:\\tmp\\shot.png")).toBe(
+      `/fs/image?path=${encodeURIComponent("C:\\tmp\\shot.png")}`,
+    );
   });
 
-  it("expands a home-relative path before turning it into a file: URL", () => {
+  it("expands a home-relative path before building the endpoint URL", () => {
     setDisplayHomeDir("/Users/dev");
     expect(resolveImageSrc("~/Documents/artifacts/shot.png")).toBe(
-      "file:///Users/dev/Documents/artifacts/shot.png",
+      `/fs/image?path=${encodeURIComponent("/Users/dev/Documents/artifacts/shot.png")}`,
     );
   });
 
-  it("never fetches a file: URL from the renderer", () => {
-    // The webview CSP has no `file:` in connect-src, so a fetch here can only
-    // fail — it used to log a violation per thumbnail.
+  it("never fetches the image from the renderer", () => {
+    // The preview paints from the URL directly; no CORS fetch is involved.
     const fetchSpy = vi.fn(() => Promise.reject(new Error("blocked")));
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
     expect(resolveImageSrc("/tmp/muse-work/uploads/shot.png")).toBe(
-      "file:///tmp/muse-work/uploads/shot.png",
+      `/fs/image?path=${encodeURIComponent("/tmp/muse-work/uploads/shot.png")}`,
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
