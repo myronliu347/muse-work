@@ -77,6 +77,10 @@
   .goal h3 { margin: 6px 0 4px; font-size: 15px; font-weight: 600; }
   .goal p { margin: 0; color: var(--muted); font-size: 12px; }
   .goal-tag { display: inline-block; margin-top: 10px; padding: 1px 6px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-size: 10px; }
+  .scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+  .scope-label { color: var(--faint); font-size: 11px; }
+  .scope-chip { padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 11px; }
+  .scope-note { color: var(--faint); font-size: 11px; margin-left: 4px; }
   .callout { margin-top: 16px; padding: 16px 18px; border: 1px solid rgba(228,184,119,.25); border-radius: 12px; background: rgba(228,184,119,.05); }
   .callout b { display: block; margin-bottom: 4px; color: var(--amber); font-size: 12px; font-weight: 600; }
   .callout p { margin: 0; color: var(--muted); font-size: 12px; }
@@ -89,10 +93,8 @@
   .chat-msg.right { margin-left: auto; background: #22242b; color: #c6c9d2; }
   .chat-msg.dim { opacity: .55; }
   .chat-composer-mock { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: #17181c; color: var(--faint); font-size: 11px; }
-  .to-bottom { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border: 1px solid rgba(142,162,255,.35); border-radius: 999px; background: #1b2030; color: var(--accent); box-shadow: 0 8px 26px rgba(0,0,0,.45); white-space: nowrap; font-size: 12px; }
-  .to-bottom .arrow { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-soft); font-size: 12px; }
-  .to-bottom small { color: #9ba6d8; font-size: 10px; }
-  .to-bottom .count { padding: 0 5px; border-radius: 5px; background: rgba(142,162,255,.16); font-size: 10px; }
+  .to-bottom-icon { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid rgba(142,162,255,.35); border-radius: 50%; background: #1b2030; color: var(--accent); box-shadow: 0 8px 26px rgba(0,0,0,.45); font-size: 17px; line-height: 1; cursor: pointer; }
+  .to-bottom-icon:hover { background: #232b45; }
   .mock-hoverlabel { position: absolute; top: 8px; right: 16px; padding: 2px 6px; border-radius: 4px; background: var(--panel-3); color: var(--faint); font-family: var(--mono); font-size: 9px; }
 
   /* 02 copy */
@@ -224,7 +226,7 @@
       <div class="section-head"><span class="eyebrow">00 / MAP</span><h2>这轮改什么</h2></div>
       <p class="sub">都是从“能看懂、能发现、能顺手操作”出发的审美与交互修整，不改信息架构。</p>
       <div class="goal-grid">
-        <div class="goal"><div class="num">01</div><h3>回到底部</h3><p>滚到历史后，有一键回到底部与新消息提示。</p><span class="goal-tag">交互</span></div>
+        <div class="goal"><div class="num">01</div><h3>回到底部</h3><p>助手、Issue、正常会话三处统一：只留一个返回图标。</p><span class="goal-tag">交互</span></div>
         <div class="goal"><div class="num">02</div><h3>复制</h3><p>助手回复和代码块都可以一键复制。</p><span class="goal-tag">交互</span></div>
         <div class="goal"><div class="num">03</div><h3>技能路径</h3><p>长描述不再把右侧路径压成“s…”。</p><span class="goal-tag">审美</span></div>
         <div class="goal"><div class="num">04</div><h3>自动化卡片</h3><p>标题是明确的编辑入口；开关不再嵌套在卡片按钮里。</p><span class="goal-tag">交互</span></div>
@@ -237,8 +239,9 @@
     <hr class="rule" />
 
     <section class="section" id="bottom">
-      <div class="section-head"><span class="eyebrow">01 / P1</span><h2>长对话：给一个「回到底部」</h2><span class="badge badge-p1" style="margin-left:auto">交互</span></div>
-      <p class="sub">滚到历史后没有任何返回控件；现在只能手动滚很久，或点击左侧用户消息目录跳到某条消息。补充：左侧目录只解决“跳到某条问题”，解决不了“回到最新”。</p>
+      <div class="section-head"><span class="eyebrow">01 / P1</span><h2>长对话：回到底部，只留一个图标</h2><span class="badge badge-p1" style="margin-left:auto">交互</span></div>
+      <p class="sub">滚到历史后没有任何返回控件；现在只能手动滚很久，或点击左侧用户消息目录跳到某条消息。左侧目录只解决“跳到某条问题”，解决不了“回到最新”。</p>
+      <div class="scope-row"><span class="scope-label">覆盖</span><span class="scope-chip">助手会话</span><span class="scope-chip">Issue 会话</span><span class="scope-chip">正常会话</span><span class="scope-note">同一套浮层图标，三处行为一致</span></div>
       <div class="split">
         <figure class="compare-card is-before">
           <figcaption><span class="badge badge-before">BEFORE</span><b>滚到历史 · 无处回去</b></figcaption>
@@ -254,10 +257,10 @@
               <div class="chat-composer-mock"><span>想让我做的事，写在这里</span><span>↑</span></div>
             </div>
           </div>
-          <p class="afternote">没有 scroll-to-bottom 控件，也没有「有新消息」浮动提示。</p>
+          <p class="afternote">没有 scroll-to-bottom 控件。</p>
         </figure>
         <figure class="compare-card is-after">
-          <figcaption><span class="badge badge-after">AFTER</span><b>离开底部才出现 · 回到最下方</b></figcaption>
+          <figcaption><span class="badge badge-after">AFTER</span><b>离开底部才出现 · 单图标</b></figcaption>
           <div class="chat-window">
             <div class="chat-top"><span>会话</span><span>⚙</span></div>
             <div class="chat-body">
@@ -267,11 +270,11 @@
               <div class="chat-msg">这里还有几条需要注意。</div>
               <div class="chat-msg right">继续。</div>
               <div class="chat-msg dim">（上面还有 40 条历史消息）</div>
-              <div class="to-bottom" role="button"><span class="arrow">↓</span><span>回到底部</span><span class="count">3 条新消息</span></div>
+              <button class="to-bottom-icon" type="button" aria-label="回到底部" title="回到底部">↓</button>
               <div class="chat-composer-mock"><span>想让我做的事，写在这里</span><span>↑</span></div>
             </div>
           </div>
-          <p class="afternote"><strong>行为：</strong>离底超过约 24px 出现；在底部隐藏；有新消息时显示条数；点击 + <span class="kbd">End</span> 回底；流式生成时不打断 Follow。</p>
+          <p class="afternote"><strong>行为：</strong>只显示一个 ↓ 图标，无文字、无计数；hover 才显示 tooltip「回到底部」，aria-label 同名。离底超过约 24px 出现，回到底部自动隐藏；点击或 <span class="kbd">End</span> 回底；流式生成时不打断 Follow。三处会话共用。</p>
         </figure>
       </div>
     </section>
