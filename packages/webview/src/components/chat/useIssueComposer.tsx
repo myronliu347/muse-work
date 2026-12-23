@@ -36,6 +36,7 @@ export function useIssueComposer(input: {
   effectiveHost: string;
   effectiveWorkdir?: string;
   panelWorkdir?: string;
+  onOpenFile?: ChatComposerProps["onOpenFile"];
   gitBranches: ChatComposerProps["gitBranches"];
   worktreeBranch: string;
   worktreeChecked: boolean;
@@ -83,6 +84,7 @@ export function useIssueComposer(input: {
     effectiveHost,
     effectiveWorkdir,
     panelWorkdir,
+    onOpenFile,
     gitBranches,
     worktreeBranch,
     worktreeChecked,
@@ -166,6 +168,7 @@ export function useIssueComposer(input: {
       effectiveHost={effectiveHost}
       effectiveWorkdir={effectiveWorkdir}
       panelWorkdir={panelWorkdir}
+      onOpenFile={onOpenFile}
       gitBranches={gitBranches}
       worktreeBranch={worktreeBranch}
       worktreeChecked={worktreeChecked}

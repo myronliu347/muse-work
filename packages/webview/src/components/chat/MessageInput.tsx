@@ -186,6 +186,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       onModelChange,
       modelSelectApi,
       workdir,
+      onOpenFile,
       mentionIssues,
       mentionIssuesOnly,
       hideSessionCommands = false,
@@ -801,6 +802,26 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       nextSelection?.addRange(range);
     }, [closeDropdown, requestSlashCommands]);
 
+    // A file chip opens the file in the right-hand file panel. The tab is
+    // pinned so the next preview open cannot replace it. Older hosts without
+    // the callback still get the previous openFile message.
+    const openMentionFile = useCallback(
+      (path: string, startLine?: number, endLine?: number) => {
+        if (!path) return;
+        if (onOpenFile) {
+          onOpenFile(path, startLine, endLine, true);
+          return;
+        }
+        vscode.postMessage({
+          command: "openFile",
+          path,
+          ...(startLine !== undefined ? { startLine } : {}),
+          ...(endLine !== undefined ? { endLine } : {}),
+        });
+      },
+      [onOpenFile, vscode],
+    );
+
     // Handle inserting selection tags into the input
     const insertSelectionTag = useCallback(
       (selection: {
@@ -851,12 +872,11 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             path={selection.filePath}
             kind="selection"
             onClick={() => {
-              vscode.postMessage({
-                command: "openFile",
-                path: selection.filePath,
-                startLine: selection.startLine,
-                endLine: selection.endLine,
-              });
+              openMentionFile(
+                selection.filePath,
+                selection.startLine,
+                selection.endLine,
+              );
             }}
           />,
         );
@@ -878,7 +898,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         const inputEvent = new Event("input", { bubbles: true });
         textareaRef.current?.dispatchEvent(inputEvent);
       },
-      [vscode],
+      [openMentionFile],
     );
 
     // Listen for file suggestions response from extension
@@ -956,14 +976,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             isImage={isImage}
             kind={file.isDirectory ? "folder" : isImage ? "image" : "file"}
             onClick={
-              isImage
-                ? () => {
-                    vscode.postMessage({
-                      command: "previewImage",
-                      path: file.path,
-                    });
-                  }
-                : undefined
+              file.isDirectory ? undefined : () => openMentionFile(file.path)
             }
           />,
         );
@@ -981,7 +994,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         const inputEvent = new Event("input", { bubbles: true });
         textareaRef.current.dispatchEvent(inputEvent);
       },
-      [vscode],
+      [openMentionFile],
     );
 
     insertFileRef.current = (absolutePath: string) => {
@@ -1066,14 +1079,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             isImage={isImage}
             kind={file.isDirectory ? "folder" : isImage ? "image" : "file"}
             onClick={
-              isImage
-                ? () => {
-                    vscode.postMessage({
-                      command: "previewImage",
-                      path: file.path,
-                    });
-                  }
-                : undefined
+              file.isDirectory ? undefined : () => openMentionFile(file.path)
             }
           />,
         );
@@ -1111,7 +1117,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
 
         closeDropdown();
       },
-      [closeDropdown, vscode],
+      [closeDropdown, openMentionFile],
     );
 
     const insertIssueMention = useCallback(

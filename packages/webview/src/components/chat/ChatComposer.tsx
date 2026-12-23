@@ -42,6 +42,13 @@ export interface ChatComposerProps {
   effectiveHost: string;
   effectiveWorkdir?: string;
   panelWorkdir?: string;
+  /** Runs from a composer file chip; pins the opened file tab. */
+  onOpenFile?: (
+    path: string,
+    startLine?: number,
+    endLine?: number,
+    pinned?: boolean,
+  ) => void;
   gitBranches: PaneGitBranches | null;
   worktreeBranch: string;
   worktreeChecked: boolean;
@@ -89,6 +96,7 @@ export const ChatComposer = forwardRef<
     effectiveHost,
     effectiveWorkdir,
     panelWorkdir,
+    onOpenFile,
     gitBranches,
     worktreeBranch,
     worktreeChecked,
@@ -137,6 +145,7 @@ export const ChatComposer = forwardRef<
       modelId={modelId}
       onModelChange={onModelChange}
       workdir={effectiveWorkdir ?? panelWorkdir}
+      onOpenFile={onOpenFile}
       workdirSelector={
         host?.type === "desktop" && showDraftControls ? (
           <DesktopWorkdirSelector

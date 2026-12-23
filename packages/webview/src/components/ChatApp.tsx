@@ -875,6 +875,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     effectiveHost,
     effectiveWorkdir,
     panelWorkdir,
+    onOpenFile: handleOpenFile,
     gitBranches,
     worktreeBranch,
     worktreeChecked,

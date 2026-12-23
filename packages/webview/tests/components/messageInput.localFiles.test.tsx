@@ -203,4 +203,86 @@ describe("MessageInput local file pick", () => {
       window.museGetPathForFile = prev;
     }
   });
+
+  it("clicking a @file chip opens the file pinned via onOpenFile", async () => {
+    const vscode = stubVscode();
+    const onOpenFile = vi.fn();
+    render(
+      <MessageInput
+        onSendMessage={vi.fn()}
+        isStreaming={false}
+        onAbortMessage={vi.fn()}
+        vscode={vscode}
+        workdir="/proj"
+        onOpenFile={onOpenFile}
+      />,
+    );
+    const input = screen.getByTestId("message-input");
+    input.focus();
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            command: "desktopSelectFilesResult",
+            paths: ["/proj/src/a.ts"],
+          },
+        }),
+      );
+    });
+    const tag = input.querySelector(".context-tag") as HTMLElement;
+    expect(tag).toBeTruthy();
+    expect(tag.getAttribute("data-kind")).toBe("file");
+    fireEvent.click(tag);
+    expect(onOpenFile).toHaveBeenCalledWith(
+      "/proj/src/a.ts",
+      undefined,
+      undefined,
+      true,
+    );
+  });
+
+  it("clicking a selection chip opens the range pinned via onOpenFile", async () => {
+    const vscode = stubVscode();
+    const onOpenFile = vi.fn();
+    render(
+      <MessageInput
+        onSendMessage={vi.fn()}
+        isStreaming={false}
+        onAbortMessage={vi.fn()}
+        vscode={vscode}
+        workdir="/proj"
+        onOpenFile={onOpenFile}
+      />,
+    );
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            command: "addSelectionToInput",
+            selection: {
+              filePath: "/proj/src/file.ts",
+              fileName: "file.ts",
+              startLine: 10,
+              endLine: 20,
+              lineCount: 11,
+              selectedText: "const x = 1;",
+              isEmpty: false,
+            },
+          },
+        }),
+      );
+    });
+    const tag = document.querySelector(
+      "#messageInput .context-tag",
+    ) as HTMLElement;
+    expect(tag).toBeTruthy();
+    expect(tag.getAttribute("data-kind")).toBe("selection");
+    fireEvent.click(tag);
+    expect(onOpenFile).toHaveBeenCalledWith(
+      "/proj/src/file.ts",
+      10,
+      20,
+      true,
+    );
+  });
 });

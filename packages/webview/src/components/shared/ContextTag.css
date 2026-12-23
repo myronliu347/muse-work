@@ -57,6 +57,10 @@
   font-size: inherit;
   line-height: 1;
   max-width: min(100%, 420px);
+  /* An inline-flex's baseline is the icon's baseline, which sits higher than
+     the file name's; nudge the pill down so the text lines up with the
+     surrounding caret text on the same line. */
+  vertical-align: -0.17em;
 }
 
 .content-editable-input .context-tag .context-tag-icon {

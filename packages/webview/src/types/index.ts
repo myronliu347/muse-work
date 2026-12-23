@@ -565,6 +565,16 @@ export interface MessageInputProps {
   modelSelectApi?: import("../muse/apiClient").MuseApiClient;
   /** Absolute workdir for @ file mentions (desktop). */
   workdir?: string;
+  /**
+   * Open a file mention from a composer chip. `pinned` asks the host to keep
+   * the file-panel tab permanent so preview opens cannot replace it.
+   */
+  onOpenFile?: (
+    path: string,
+    startLine?: number,
+    endLine?: number,
+    pinned?: boolean,
+  ) => void;
   /** When set, @ in this composer also lists these issues. */
   mentionIssues?: Array<{ id: string; title: string }>;
   /** Draft new-session and assistant composers only offer 添加 + 技能. */

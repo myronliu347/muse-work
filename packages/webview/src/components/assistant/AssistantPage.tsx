@@ -519,6 +519,7 @@ function AssistantComposer({
   mentionIssues,
   inputRef,
   onSend,
+  onOpenFile,
 }: {
   vscode: VsCodeApi;
   workdir?: string;
@@ -528,6 +529,7 @@ function AssistantComposer({
     text: string,
     images?: Array<{ data: string; mediaType: string }>,
   ) => void;
+  onOpenFile?: (path: string, startLine?: number, endLine?: number) => void;
 }) {
   const focusRef = useRef<MessageInputHandle | null>(null);
   // 挂载时拍一份草稿。输入过程中不把草稿再传回 inputContent，避免光标被重置。
@@ -544,6 +546,7 @@ function AssistantComposer({
       vscode={vscode}
       isStreaming={false}
       workdir={workdir}
+      onOpenFile={onOpenFile}
       mentionIssues={mentionIssues}
       mentionIssuesOnly
       hideSessionCommands
@@ -1784,6 +1787,7 @@ export const AssistantPage: React.FC<{
           workdir={agentWorkdir}
           mentionIssues={mentionIssues}
           inputRef={inputRef}
+          onOpenFile={onOpenFile}
           onSend={(text, images) => {
             void send(text, images);
           }}
