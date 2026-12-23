@@ -386,6 +386,7 @@ export const SkillsPage: React.FC<{
   return (
     <div className="skills-page" data-testid="skills-page" onClick={closeIfBackdrop}>
       <header className="skills-page-bar">
+        <h1>技能</h1>
         <div className="skills-tabs" role="tablist" aria-label="技能">
           <button
             type="button"
@@ -416,10 +417,6 @@ export const SkillsPage: React.FC<{
       <div className="skills-page-body">
         <div className="skills-page-scroll">
           <div className="skills-page-inner">
-            <div className="skills-page-heading">
-              <h1>技能</h1>
-              <p>安装技能，让小盏在会话里可以随时调用。</p>
-            </div>
             {tab === "installed" ? (
             <section className="skills-section">
               {installedError ? (
