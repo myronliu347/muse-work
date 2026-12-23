@@ -52,8 +52,10 @@ import { resolveMuseServerUrl } from "../muse/hostBridge";
 import { prefetchTerminalLib } from "./panels/TerminalPane";
 import {
   DESKTOP_SIDEBAR_WIDTH,
+  chatFrameWidth,
   chatMainMinWidth,
   paneHasSidebarInset,
+  shouldHideUserMessageNav,
 } from "../muse/layout";
 import { useDesktopSidebarCollapsed } from "../hooks/useDesktopSidebarCollapsed";
 import { useDesktopSessionListWidth } from "../hooks/useDesktopSidebarWidth";
@@ -919,16 +921,20 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   // 800px message column and the 28px right gutter, at least 24px of extra
   // centering room is needed for the rail not to overlap the column. Hide it
   // as soon as that room is gone (and only on panes that actually have it).
+  // Measure `.desktop-chat-main` (the frame that holds the messages), not
+  // `.chat-container`: the right dock is a sibling inside the container, so
+  // opening it shrinks only the main frame while the container keeps its width.
   const [hideUserNav, setHideUserNav] = useState(false);
   useEffect(() => {
     const el = chatContainerRef.current;
     if (!el) return;
     const sync = () => {
-      const width = el.clientWidth;
       const messages = el.querySelector<HTMLElement>(".messages-container");
-      if (width <= 0 || !messages) return;
+      if (!messages) return;
+      const width = chatFrameWidth(el);
+      if (width <= 0) return;
       const leftInset = parseFloat(getComputedStyle(messages).paddingLeft) || 0;
-      setHideUserNav(width - leftInset < 852);
+      setHideUserNav(shouldHideUserMessageNav(width, leftInset));
     };
     sync();
     const observer =

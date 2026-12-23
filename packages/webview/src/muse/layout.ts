@@ -10,6 +10,28 @@ export const DESKTOP_SIDEBAR_MAX_WIDTH = 400;
 /** Usable conversation column, excluding overlay-sidebar padding. */
 export const CHAT_CONTENT_MIN_WIDTH = 520;
 
+/** Narrowest chat frame that still has a gutter for the left tick rail. */
+export const USER_MESSAGE_NAV_MIN_WIDTH = 852;
+
+/**
+ * Width of the frame that actually holds the message column. With the right
+ * dock open the outer `.chat-container` keeps its full width while
+ * `.desktop-chat-main` is the part that shrinks, so the outer container must
+ * not be used to decide whether the tick rail still has room.
+ */
+export function chatFrameWidth(chatContainer: HTMLElement): number {
+  const main = chatContainer.querySelector<HTMLElement>(".desktop-chat-main");
+  return (main ?? chatContainer).clientWidth;
+}
+
+/** The tick rail lives in the left gutter and hides once it runs out of room. */
+export function shouldHideUserMessageNav(
+  frameWidth: number,
+  leftInset: number,
+): boolean {
+  return frameWidth - leftInset < USER_MESSAGE_NAV_MIN_WIDTH;
+}
+
 /** Minimum width of a split-view pane before overlay-sidebar padding. */
 export const MIN_PANE_WIDTH = 360;
 
