@@ -72,6 +72,30 @@ describe("MessageInput issue mention", () => {
     );
   });
 
+  it("clicking an issue chip opens its issue detail", async () => {
+    const onOpenIssue = vi.fn();
+    render(
+      <MuseTheme>
+        <MessageInput
+          mentionIssues={[{ id: "abc123", title: "登录失败", type: "analysis" }]}
+          onOpenIssue={onOpenIssue}
+          onSendMessage={() => {}}
+          isStreaming={false}
+          onAbortMessage={() => {}}
+          vscode={vscode}
+        />
+      </MuseTheme>,
+    );
+
+    const input = typeMention("@登");
+    fireEvent.click(await screen.findByTestId("suggestion-issue-abc123"));
+    const chip = input.querySelector(".context-tag") as HTMLElement;
+    expect(chip).toBeTruthy();
+    expect(chip).toHaveClass("clickable");
+    fireEvent.click(chip);
+    expect(onOpenIssue).toHaveBeenCalledWith("abc123");
+  });
+
   it("does not ask the host for files when only issues are allowed", async () => {
     const postMessage = vi.fn();
     const issueOnlyHost = {

@@ -520,6 +520,7 @@ function AssistantComposer({
   inputRef,
   onSend,
   onOpenFile,
+  onOpenIssue,
 }: {
   vscode: VsCodeApi;
   workdir?: string;
@@ -530,6 +531,7 @@ function AssistantComposer({
     images?: Array<{ data: string; mediaType: string }>,
   ) => void;
   onOpenFile?: (path: string, startLine?: number, endLine?: number) => void;
+  onOpenIssue?: (issueId: string) => void;
 }) {
   const focusRef = useRef<MessageInputHandle | null>(null);
   // 挂载时拍一份草稿。输入过程中不把草稿再传回 inputContent，避免光标被重置。
@@ -549,6 +551,7 @@ function AssistantComposer({
       onOpenFile={onOpenFile}
       mentionIssues={mentionIssues}
       mentionIssuesOnly
+      onOpenIssue={onOpenIssue}
       hideSessionCommands
       placeholder="想让我做的事，写在这里"
       inputContent={initialDraft.text || undefined}
@@ -1005,6 +1008,8 @@ export const AssistantPage: React.FC<{
   onComposerFocusChange?: (focused: boolean) => void;
   /** 点击回复里的事项标题，切到这条 Issue。 */
   onSelectIssue?: (issueId: string) => void;
+  /** 从 sender 的 @ issue chip 查看该事项（打开详情）。 */
+  onOpenIssue?: (issueId: string) => void;
 }> = ({
   api,
   vscode = noopHost,
@@ -1021,6 +1026,7 @@ export const AssistantPage: React.FC<{
   onViewModeChange,
   onComposerFocusChange,
   onSelectIssue,
+  onOpenIssue,
 }) => {
   // Seed from the last visit so coming back from 会话 paints the conversation
   // immediately; the mount fetch below still refreshes it in the background.
@@ -1788,6 +1794,7 @@ export const AssistantPage: React.FC<{
           mentionIssues={mentionIssues}
           inputRef={inputRef}
           onOpenFile={onOpenFile}
+          onOpenIssue={onOpenIssue ?? onSelectIssue}
           onSend={(text, images) => {
             void send(text, images);
           }}

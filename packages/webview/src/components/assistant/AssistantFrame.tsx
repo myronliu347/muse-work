@@ -416,6 +416,11 @@ export function AssistantFrame({
                 type: group.type,
               }))}
               onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
+              onOpenIssue={(issueId) => {
+                selectBotPanel({ kind: "issue", issueId });
+                workspace.selectDock(DOCK_DETAIL_TAB);
+                setAssistantDockOpen(true);
+              }}
               emptyState={<AssistantWelcome />}
               viewSwitchHost={botSwitchHost}
             />

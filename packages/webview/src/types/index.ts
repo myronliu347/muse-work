@@ -577,6 +577,8 @@ export interface MessageInputProps {
   ) => void;
   /** When set, @ in this composer also lists these issues. */
   mentionIssues?: Array<{ id: string; title: string; type?: string }>;
+  /** Opening a mentioned issue from its chip (e.g. show the issue detail). */
+  onOpenIssue?: (issueId: string) => void;
   /** Draft new-session and assistant composers only offer 添加 + 技能. */
   hideSessionCommands?: boolean;
   /**

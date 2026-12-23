@@ -189,6 +189,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
       onOpenFile,
       mentionIssues,
       mentionIssuesOnly,
+      onOpenIssue,
       hideSessionCommands = false,
       onPersistDraft,
     } = props;
@@ -1141,6 +1142,9 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             kind="issue"
             issueType={issue.type}
             tooltip={title || issue.id}
+            onClick={
+              onOpenIssue ? () => onOpenIssue(issue.id) : undefined
+            }
           />,
         );
         const textNode = range.startContainer;
@@ -1163,7 +1167,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         }
         closeDropdown();
       },
-      [closeDropdown],
+      [closeDropdown, onOpenIssue],
     );
 
     const handleSlashCommandSelect = useCallback(
