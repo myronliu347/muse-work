@@ -500,6 +500,32 @@ describe("sessionRunner control plane", () => {
     ]);
   });
 
+  it("getTasks finds tasks persisted under a previous transcript id", async () => {
+    const { store, hub, registry, home: dir } = setup();
+    const runner = createSessionRunner({
+      store,
+      hub,
+      registry,
+      home: dir,
+      createAgent: async () => stubAgent(),
+    });
+    const session = store.create({ workdir: dir, model: "m1" });
+    // The transcript id rotates (clear / handoff) and the old id is recorded
+    // in museSessionIds; task files still sit under the old directory.
+    store.setMuseSessionId(session.id, "sdk-old-id");
+    store.setMuseSessionId(session.id, "sdk-new-id");
+    const oldDir = path.join(getMuseHomeDir(dir), "tasks", "sdk-old-id");
+    fs.mkdirSync(oldDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(oldDir, "1.json"),
+      JSON.stringify({ id: "1", subject: "survives id rotation", status: "pending" }),
+    );
+
+    expect(await runner.getTasks(session.id)).toEqual([
+      { id: "1", subject: "survives id rotation", status: "pending" },
+    ]);
+  });
+
   it("abortMessage keeps the sender task list instead of clearing it", async () => {
     const { store, hub, registry, home: dir } = setup();
     const broadcasts: Array<{ type?: string; tasks?: unknown }> = [];

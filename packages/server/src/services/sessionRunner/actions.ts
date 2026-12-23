@@ -727,7 +727,15 @@ const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
       }
       const cached = latestTasks.get(sessionId);
       if (cached) return cached;
-      return readPersistedTasks(home, [session.museSessionId, session.id]);
+      // A context rotation (clear / handoff) issues a new transcript id while
+      // the previous ids stay in the session lineage. The task files on disk
+      // may still live under an older id, so try the current one first and
+      // then walk the recorded ids newest → oldest.
+      return readPersistedTasks(home, [
+        session.museSessionId,
+        session.id,
+        ...(session.museSessionIds ?? []).slice().reverse(),
+      ]);
     },
 
     async stopBackgroundTask(sessionId, taskId) {
