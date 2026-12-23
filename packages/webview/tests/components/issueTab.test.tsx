@@ -1165,6 +1165,85 @@ describe("issue tab", () => {
     });
   });
 
+  it("includes 本轮改动 files outside the worktree in 最近一次修改", async () => {
+    resetWebviewStores();
+    stubAssistant([]);
+    stubWideViewport();
+    const getMessages = vi
+      .spyOn(MuseApiClient.prototype, "getMessages")
+      .mockImplementation(async (id) => ({
+        messages:
+          id === "plan-radii"
+            ? [
+                textMessage("u1", "看一下 wave 分析"),
+                {
+                  id: "a1",
+                  role: "assistant",
+                  timestamp: "2026-10-22T00:00:01.000Z",
+                  blocks: [
+                    { type: "text", content: "分析完了" },
+                    {
+                      type: "file_history",
+                      snapshots: [
+                        {
+                          filePath: "/private/tmp/wave-sandbox-项目分析.html",
+                          operation: "create",
+                          additions: 80,
+                          deletions: 0,
+                          hunks: "@@ -0,0 +1 @@\n+<html>wave</html>\n",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ]
+            : [],
+        hasMore: false,
+      }));
+    const issueWithOutsideFile = {
+      ...RADII_ISSUE,
+      updates: [
+        {
+          id: "turn-1",
+          at: Date.now(),
+          kind: "turn" as const,
+          summary: "回合结束",
+          sessionId: "plan-radii",
+          changedFiles: ["/private/tmp/wave-sandbox-项目分析.html"],
+        },
+      ],
+      updateCount: 1,
+    };
+    const user = userEvent.setup();
+    render(
+      <MuseTheme>
+        <ChatApp
+          vscode={createMockVscode()}
+          host={createMockDesktopHost({ issueGroups: [issueWithOutsideFile] })}
+        />
+      </MuseTheme>,
+    );
+
+    const frame = await screen.findByTestId("assistant-frame");
+    const dock = await ensureAssistantDock(frame, user);
+    const changes = await within(frame).findByTestId("dock-detail-changes");
+    await waitFor(() => expect(getMessages).toHaveBeenCalledWith("plan-radii"));
+    await user.click(within(changes).getByText("wave-sandbox-项目分析.html"));
+
+    await waitFor(() => {
+      expect(within(dock).getByTestId("desktop-panel-tab-diff")).toHaveClass(
+        "desktop-panel-tab--active",
+      );
+    });
+    expect(await within(dock).findByTestId("diff-mode-select")).toHaveTextContent(
+      "最近一次修改",
+    );
+    const diffPane = await within(dock).findByTestId("diff-pane");
+    await waitFor(() => {
+      expect(diffPane).toHaveTextContent("wave-sandbox-项目分析.html");
+    });
+  });
+
   it("switches the dock to the file tab when a diff file is opened", async () => {
     resetWebviewStores();
     stubAssistant([]);

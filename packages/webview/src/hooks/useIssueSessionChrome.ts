@@ -120,6 +120,7 @@ export function useIssueSessionChrome({
         cached: cachedTranscript,
       }),
       dockWorkdir ?? undefined,
+      true,
     );
   }, [
     issueDiffSessionId,

@@ -43,8 +43,15 @@ type TurnMessage = {
   }>;
 };
 
-/** Files changed in the newest turn, in the shape the diff pane renders. */
-export function recentTurnDiffFiles(messages: readonly TurnMessage[], workdir: string | undefined) {
+/** Files changed in the newest turn, in the shape the diff pane renders.
+ * `includeOutsideWorkdir` is for the issue's 本轮改动: those rows come from the
+ * turn's ledger and legitimately include artifacts / tmp files outside the
+ * worktree (e.g. generated reports). */
+export function recentTurnDiffFiles(
+  messages: readonly TurnMessage[],
+  workdir: string | undefined,
+  includeOutsideWorkdir = false,
+) {
   const snapshots: Array<
     FileSnapshotLike & {
       snapshotPath?: string;
@@ -71,7 +78,9 @@ export function recentTurnDiffFiles(messages: readonly TurnMessage[], workdir: s
     .filter(
       (snapshot) =>
         snapshot.filePath &&
-        (!workdir || snapshot.filePath.startsWith(workdir)) &&
+        (includeOutsideWorkdir ||
+          !workdir ||
+          snapshot.filePath.startsWith(workdir)) &&
         ((snapshot.additions ?? 0) > 0 || (snapshot.deletions ?? 0) > 0),
     )
     .map((snapshot) => ({
