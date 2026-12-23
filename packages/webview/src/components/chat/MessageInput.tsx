@@ -849,6 +849,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
           <ContextTag
             name={displayName}
             path={selection.filePath}
+            kind="selection"
             onClick={() => {
               vscode.postMessage({
                 command: "openFile",
@@ -953,6 +954,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             name={file.name}
             path={file.relativePath}
             isImage={isImage}
+            kind={file.isDirectory ? "folder" : isImage ? "image" : "file"}
             onClick={
               isImage
                 ? () => {
@@ -1062,6 +1064,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
             name={file.name}
             path={file.relativePath}
             isImage={isImage}
+            kind={file.isDirectory ? "folder" : isImage ? "image" : "file"}
             onClick={
               isImage
                 ? () => {
@@ -1129,6 +1132,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
           <ContextTag
             name={title || issue.id}
             path={issue.id}
+            kind="issue"
             tooltip={title || issue.id}
           />,
         );

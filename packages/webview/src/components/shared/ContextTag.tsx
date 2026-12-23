@@ -3,10 +3,22 @@ import { Tooltip } from "./Tooltip";
 import { displayHomePath } from "../../utils/filePathDisplay";
 import "./ContextTag.css";
 
+export type ContextTagKind = "file" | "folder" | "image" | "issue" | "selection";
+
+const KIND_ICON: Record<ContextTagKind, string> = {
+  file: "codicon-file",
+  folder: "codicon-folder",
+  image: "codicon-file-media",
+  issue: "codicon-issues",
+  selection: "codicon-file-code",
+};
+
 interface ContextTagProps {
   name: string;
   path: string;
   isImage?: boolean;
+  /** Shows a type icon in place of the plain `@` glyph (composer chips). */
+  kind?: ContextTagKind;
   onClick?: () => void;
   /** Hover text. Defaults to the path, or "点击查看 {name}" when clickable. */
   tooltip?: string;
@@ -16,6 +28,7 @@ export const ContextTag: React.FC<ContextTagProps> = ({
   name,
   path,
   isImage,
+  kind,
   onClick,
   tooltip,
 }) => {
@@ -38,8 +51,16 @@ export const ContextTag: React.FC<ContextTagProps> = ({
         onClick={handlePreview}
         aria-label={tip}
         data-path={path}
+        data-kind={kind}
       >
-        <span className="tag-at">@</span>
+        {kind ? (
+          <i
+            className={`codicon ${KIND_ICON[kind]} context-tag-icon`}
+            aria-hidden="true"
+          />
+        ) : (
+          <span className="tag-at">@</span>
+        )}
         <span className="tag-name">{name}</span>
       </span>
     </Tooltip>

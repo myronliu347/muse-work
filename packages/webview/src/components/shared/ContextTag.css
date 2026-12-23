@@ -43,6 +43,42 @@
   text-overflow: ellipsis;
 }
 
+/* Composer mention chip: a compact single-line pill with a kind icon. It is
+   wider than the transcript chip (200px) so long file / issue names are not
+   clipped right after their first few characters. */
+.content-editable-input .context-tag {
+  box-sizing: border-box;
+  height: 24px;
+  margin: 2px 4px 2px 0;
+  padding: 0 8px;
+  gap: 4px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  font-size: inherit;
+  line-height: 1;
+  max-width: min(100%, 420px);
+}
+
+.content-editable-input .context-tag .context-tag-icon {
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.content-editable-input .context-tag[data-kind="issue"] {
+  background-color: color-mix(in srgb, var(--selection-indicator) 12%, transparent);
+}
+
+.content-editable-input .context-tag[data-kind="issue"] .context-tag-icon {
+  color: var(--accent-text);
+}
+
+.content-editable-input .context-tag.clickable:hover {
+  background-color: color-mix(in srgb, var(--selection-indicator) 22%, transparent);
+  box-shadow: none;
+}
+
 /* Light: the composer's gray chip fill turns into a dull patch once it sits on
    the accent-tinted user bubble. Lift it with a translucent card surface. */
 :root[data-theme="light"] .assistant-bubble-user .context-tag,
