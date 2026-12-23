@@ -217,9 +217,7 @@
   border-radius: 50%;
   background: var(--surface-card);
   color: var(--text-secondary);
-  box-shadow:
-    0 6px 18px var(--shadow-color-strong),
-    0 2px 4px var(--shadow-color);
+  box-shadow: 0 2px 7px var(--shadow-color-soft);
   transform: translateX(-50%);
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
@@ -229,9 +227,7 @@
   background: color-mix(in srgb, var(--surface-card) 84%, var(--text-primary));
   border-color: var(--border-strong);
   color: var(--text-primary);
-  box-shadow:
-    0 8px 22px var(--shadow-color-strong),
-    0 2px 5px var(--shadow-color);
+  box-shadow: 0 4px 12px var(--shadow-color-soft);
 }
 
 .scroll-to-bottom-btn:focus-visible {
