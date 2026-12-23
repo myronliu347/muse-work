@@ -2270,6 +2270,37 @@ describe("assistant dock detail", () => {
     expect(screen.queryByText("ledger.ts")).not.toBeInTheDocument();
   });
 
+  it("does not show ledger files when the snapshot list is empty", () => {
+    const radii = issue({
+      issueId: "radii-no-snapshot",
+      title: RADII,
+      priority: "p1",
+      updates: [
+        {
+          id: "turn-1",
+          at: 1,
+          kind: "turn",
+          summary: "回合结束",
+          changedFiles: ["/work/radii/ledger-only.ts"],
+        },
+      ],
+      updateCount: 1,
+    });
+    render(
+      <MuseTheme>
+        <DockDetail
+          selection={{ kind: "issue", issue: radii }}
+          actionLabel="打开会话"
+          onOpenSession={() => {}}
+          recentChangedFiles={[]}
+        />
+      </MuseTheme>,
+    );
+
+    expect(screen.queryByText("ledger-only.ts")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("dock-detail-changes")).not.toBeInTheDocument();
+  });
+
   it("labels assistant updates with the assistant name in the timeline", () => {
     const now = Date.now();
     const radii = issue({
