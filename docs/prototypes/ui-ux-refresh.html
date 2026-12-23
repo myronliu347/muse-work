@@ -86,7 +86,7 @@
   p code, .afternote code { padding: 1px 4px; border-radius: 4px; background: rgba(142,162,255,.08); color: #c6d1ff; font-family: var(--mono); font-size: .92em; }
 
   /* ---------- overview ---------- */
-  .overview-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .overview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .goal { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
   .goal .num { color: var(--accent); font-family: var(--mono); font-size: 11px; }
   .goal h3 { margin: 6px 0 4px; font-size: 15px; font-weight: 600; }
@@ -236,21 +236,18 @@
     <div class="meta">
       <span>1454 × 1112 · Dark / Light</span>
       <span>1024 / 800 / 680 / 560 窄窗</span>
-      <span>7 组 Before → After</span>
-      <span>整体基线 6.5 / 10</span>
+      <span>3 组主应用 + 1 组插件侧</span>
+      <span>初版基线 6.5 / 10 · 已按反馈删减</span>
     </div>
   </header>
 
   <nav class="toc" aria-label="原型章节">
     <a href="#overview">00 一页方案</a>
     <a href="#sticky">01 置顶消息</a>
-    <a href="#send">02 发送状态</a>
-    <a href="#missing">03 文件 / 图片失败</a>
-    <a href="#newsession">04 默认上下文</a>
-    <a href="#popo">05 POPO 空态</a>
-    <a href="#automation">06 自动化状态</a>
-    <a href="#trajectory">07 轨迹页</a>
-    <a href="#roadmap">08 落地顺序</a>
+    <a href="#missing">02 文件 / 图片失败</a>
+    <a href="#popo">03 POPO（插件）</a>
+    <a href="#automation">04 自动化状态</a>
+    <a href="#roadmap">05 落地顺序</a>
   </nav>
 
   <main>
@@ -258,27 +255,26 @@
     <!-- 00 overview -->
     <section class="section" id="overview">
       <div class="section-head"><span class="eyebrow">00 / MAP</span><h2>一页看完：改哪里、为什么改</h2></div>
-      <p class="sub">五条设计原则，对应到 Nielsen 的具体启发式；每条都能指向一个可验收的界面改动。</p>
+      <p class="sub">按反馈删减后的四条设计原则，对应到 Nielsen 的具体启发式；每条都能指向一个可验收的界面改动。</p>
 
       <div class="overview-grid" style="margin-top:18px">
         <div class="goal"><div class="num">01</div><h3>状态看得懂</h3><p>可点 / 不可点、运行 / 关闭、成功 / 失败用样式直接表达。</p></div>
         <div class="goal"><div class="num">02</div><h3>说人话</h3><p>不向用户露出内部 token 和调试字段。</p></div>
         <div class="goal"><div class="num">03</div><h3>出错有下一步</h3><p>每个失败态都有原因 + 可执行入口。</p></div>
-        <div class="goal"><div class="num">04</div><h3>默认值摆出来</h3><p>工作目录、权限、下次运行时间直接显示。</p></div>
-        <div class="goal"><div class="num">05</div><h3>一致优先</h3><p>同类元素同一套状态和提示；无障碍名称补齐。</p></div>
+        <div class="goal"><div class="num">04</div><h3>一致优先</h3><p>同类元素同一套状态和提示；无障碍名称补齐。</p></div>
       </div>
 
       <div class="panel pad" style="margin-top:16px">
-        <div class="heuristic-row"><span class="n">01</span><span class="name">系统状态可见性</span><span class="status warn">待改</span><span class="desc">空输入发送按钮仍是高亮蓝；自动化没有运行结果</span></div>
-        <div class="heuristic-row"><span class="n">02</span><span class="name">系统与真实世界匹配</span><span class="status warn">待改</span><span class="desc">置顶条出现 Image source 路径；轨迹页露出 type / timestamp</span></div>
+        <div class="heuristic-row"><span class="n">01</span><span class="name">系统状态可见性</span><span class="status warn">待改</span><span class="desc">自动化列表没有上次/下次运行结果</span></div>
+        <div class="heuristic-row"><span class="n">02</span><span class="name">系统与真实世界匹配</span><span class="status warn">待改</span><span class="desc">置顶条出现 Image source 路径</span></div>
         <div class="heuristic-row"><span class="n">03</span><span class="name">用户控制与自由</span><span class="status ok">通过</span><span class="desc">预览 Esc 可关、改动作可撤销、可中断 / 回退、面板可收起</span></div>
         <div class="heuristic-row"><span class="n">04</span><span class="name">一致性与标准</span><span class="status warn">待改</span><span class="desc">失效文件 chip 与可点 chip 外观相同；消息目录按钮缺少名称</span></div>
-        <div class="heuristic-row"><span class="n">05</span><span class="name">错误预防</span><span class="status warn">待改</span><span class="desc">发送按钮的 disabled 状态不明显；默认值看不全</span></div>
-        <div class="heuristic-row"><span class="n">06</span><span class="name">识别而非回忆</span><span class="status warn">待改</span><span class="desc">默认目录不显示实际路径；自动化无运行摘要；长会话无搜索</span></div>
+        <div class="heuristic-row"><span class="n">05</span><span class="name">错误预防</span><span class="status warn">待改</span><span class="desc">失效文件看起来和可点文件一样，点进去才发现没反应</span></div>
+        <div class="heuristic-row"><span class="n">06</span><span class="name">识别而非回忆</span><span class="status warn">待改</span><span class="desc">自动化无运行摘要；长会话无搜索</span></div>
         <div class="heuristic-row"><span class="n">07</span><span class="name">灵活性与效率</span><span class="status warn">待改</span><span class="desc">有快捷键和快速打开，但长列表只能滚动；部分命中区偏小</span></div>
-        <div class="heuristic-row"><span class="n">08</span><span class="name">美观与极简</span><span class="status warn">待改</span><span class="desc">置顶条重复整段消息；轨迹页大量重复的系统字段</span></div>
+        <div class="heuristic-row"><span class="n">08</span><span class="name">美观与极简</span><span class="status warn">待改</span><span class="desc">置顶条重复整段消息，长路径占满置顶条</span></div>
         <div class="heuristic-row"><span class="n">09</span><span class="name">错误诊断与恢复</span><span class="status bad">最弱</span><span class="desc">旧 worktree 图片失效后点击无提示；图片加载失败只有破图</span></div>
-        <div class="heuristic-row"><span class="n">10</span><span class="name">帮助与文档</span><span class="status bad">最弱</span><span class="desc">POPO 空态只有一行灰字；Agent 设置直接露出 raw JSON</span></div>
+        <div class="heuristic-row"><span class="n">10</span><span class="name">帮助与文档</span><span class="status bad">最弱</span><span class="desc">POPO 空态只有一行灰字（归 POPO 插件侧）；Agent 设置直接露出 raw JSON</span></div>
       </div>
     </section>
 
@@ -327,46 +323,10 @@
 
     <hr class="rule" />
 
-    <!-- 02 send -->
-    <section class="section" id="send">
-      <div class="section-head">
-        <span class="eyebrow">02 / P1</span>
-        <h2>发送按钮：空输入真的看起来不可点</h2>
-        <span class="badge badge-p1" style="margin-left:auto">#1 · #5</span>
-      </div>
-      <p class="sub">空输入时逻辑上已经 <code>disabled=true</code>，但样式只做了 <code>opacity: .6</code>，蓝底仍是页面最亮的元素，看起来随时能点。</p>
-
-      <div class="split" style="margin-top:18px">
-        <figure class="compare-card is-before">
-          <figcaption><span class="badge badge-before">BEFORE</span><b>空输入 · 仍然高亮</b></figcaption>
-          <div class="composer-mock">
-            <div class="prompt">@提及文件，粘贴图片，Enter发送...</div>
-            <div class="composer-foot"><span class="plus">＋</span><span class="model">Kimi K3.1 Pro ⌄</span><span class="send-mock is-on" aria-hidden="true">↑</span></div>
-          </div>
-          <p class="afternote"><code>disabled</code> 但蓝色圆底保留 → 用户会先点一下，再发现按不动。</p>
-        </figure>
-
-        <figure class="compare-card is-after">
-          <figcaption><span class="badge badge-after">AFTER</span><b>空输入中性 · 有内容恢复强调色</b></figcaption>
-          <div class="composer-mock">
-            <div class="prompt">@提及文件，粘贴图片，Enter发送...</div>
-            <div class="composer-foot"><span class="plus">＋</span><span class="model">Kimi K3.1 Pro ⌄</span><span class="send-mock is-off" aria-hidden="true">↑</span><span class="mock-tooltip">输入内容后可发送</span></div>
-          </div>
-          <div class="composer-mock">
-            <div class="prompt has-text">帮我看看这版 UI</div>
-            <div class="composer-foot"><span class="plus">＋</span><span class="model">Kimi K3.1 Pro ⌄</span><span class="send-mock is-on" aria-hidden="true">↑</span></div>
-          </div>
-          <p class="afternote"><strong>做法：</strong>禁用态用中性灰 + 1px 描边，并给可读提示；输入非空才启用主题色。</p>
-        </figure>
-      </div>
-    </section>
-
-    <hr class="rule" />
-
-    <!-- 03 missing file -->
+    <!-- 02 missing file -->
     <section class="section" id="missing">
       <div class="section-head">
-        <span class="eyebrow">03 / P1</span>
+        <span class="eyebrow">02 / P1</span>
         <h2>文件不在了：告诉用户发生了什么、下一步点什么</h2>
         <span class="badge badge-p1" style="margin-left:auto">#9 · #4 · #5</span>
       </div>
@@ -408,45 +368,14 @@
 
     <hr class="rule" />
 
-    <!-- 04 new session -->
-    <section class="section" id="newsession">
-      <div class="section-head">
-        <span class="eyebrow">04 / P2</span>
-        <h2>新对话页：默认值不再靠猜</h2>
-        <span class="badge badge-p2" style="margin-left:auto">#6 · #5</span>
-      </div>
-      <p class="sub">现在只显示「默认工作目录 / 默认权限」，hover 才知道实际路径。发送前没法确认内容会写到哪儿。</p>
-
-      <div class="newsession-mock" style="margin-top:18px">
-        <div class="greet"><span class="cat">❯</span> 今天想让我帮你做些什么？</div>
-        <div class="ctx-row">
-          <button class="ctx-pill" type="button">
-            <span>▱</span><b>muse-work</b>
-            <span class="path">~/Documents/projects/codes/muse-work</span>
-            <span class="caret">⌄</span>
-          </button>
-          <button class="ctx-pill" type="button">
-            <span>◔</span><span class="label">权限</span> 默认权限 <span class="caret">⌄</span>
-          </button>
-        </div>
-        <div class="composer-mock">
-          <div class="prompt">@提及文件，粘贴图片，Enter发送...</div>
-          <div class="composer-foot"><span class="plus">＋</span><span class="model">DeepSeek Flash ⌄</span><span class="send-mock is-off" aria-hidden="true">↑</span></div>
-        </div>
-      </div>
-      <p class="afternote"><strong>做法：</strong>把默认目录折叠成「目录名 + 路径」两段，直接露出实际值；权限显示当前模式；下拉内容不变，仍可换目录 / 权限。</p>
-    </section>
-
-    <hr class="rule" />
-
     <!-- 05 popo -->
     <section class="section" id="popo">
       <div class="section-head">
-        <span class="eyebrow">05 / P2</span>
+        <span class="eyebrow">03 / PLUGIN</span>
         <h2>POPO 设置：空态也是一个可操作的页面</h2>
-        <span class="badge badge-p2" style="margin-left:auto">#10</span>
+        <span class="badge badge-p2" style="margin-left:auto">#10 · 插件侧</span>
       </div>
-      <p class="sub">现状：整页只有一行灰字「未找到 ~/.popo-config.json。配好之后…」。用户既不知道怎么写，也不知道配置完怎么回来继续。</p>
+      <p class="sub">现状：整页只有一行灰字「未找到 ~/.popo-config.json。配好之后…」。用户既不知道怎么写，也不知道配置完怎么回来继续。这一项交给 POPO 插件改，不在 Muse 主应用里动。</p>
 
       <div class="panel pad" style="margin-top:18px;background:#101114">
         <div class="empty-card">
@@ -473,7 +402,7 @@
     <!-- 06 automation -->
     <section class="section" id="automation">
       <div class="section-head">
-        <span class="eyebrow">06 / P2</span>
+        <span class="eyebrow">04 / P2</span>
         <h2>自动化列表：把“上次跑成没有”说出来</h2>
         <span class="badge badge-p2" style="margin-left:auto">#1 · #6</span>
       </div>
@@ -532,68 +461,9 @@
 
     <hr class="rule" />
 
-    <!-- 07 trajectory -->
-    <section class="section" id="trajectory">
-      <div class="section-head">
-        <span class="eyebrow">07 / P2</span>
-        <h2>轨迹页：从原始日志变成可读的事件流</h2>
-        <span class="badge badge-p2" style="margin-left:auto">#2 · #8</span>
-      </div>
-      <p class="sub">现在每条系统事件都露出 <code>系统 / type: chat / timestamp: …</code>，一屏里重复最多的是技术字段。</p>
-
-      <div class="split" style="margin-top:18px">
-        <figure class="compare-card is-before">
-          <figcaption><span class="badge badge-before">BEFORE</span><b>系统消息 · 原始字段</b></figcaption>
-          <div class="raw-box">
-            <div>◷ 系统</div>
-            <div class="dim">type: chat</div>
-            <div class="dim">timestamp: 2026-12-23T11:25:52+08:00</div>
-            <br />
-            <div>[@issue:… 代码合回 main 吧]</div>
-            <br />
-            <div>◷ 系统</div>
-            <div class="dim">type: issue</div>
-            <div class="dim">timestamp: 2026-12-23T11:26:04+08:00</div>
-          </div>
-        </figure>
-
-        <figure class="compare-card is-after">
-          <figcaption><span class="badge badge-after">AFTER</span><b>可读事件流</b></figcaption>
-          <div class="traj-mock">
-            <div class="traj-row">
-              <div class="traj-meta"><span class="traj-source">POPO</span><br />11:25</div>
-              <div class="traj-body">
-                <p>方向改一下，叠网格这个事情不太靠谱吧</p>
-                <div class="who">liuyuyang03@corp.netease.com</div>
-                <details><summary>技术详情</summary><pre>type: chat
-from: popo
-timestamp: 2026-12-23T11:25:52+08:00</pre></details>
-              </div>
-            </div>
-            <div class="traj-row">
-              <div class="traj-meta"><span class="traj-source issue">事项</span><br />11:26</div>
-              <div class="traj-body">
-                <p>「skydive-like：说话没反应」已合回 main，单已关闭。</p>
-                <div class="who">issue · closed</div>
-              </div>
-            </div>
-            <div class="traj-row">
-              <div class="traj-meta"><span class="traj-source sys">系统</span><br />11:27</div>
-              <div class="traj-body">
-                <p>已收到 fast-forward 结果，代码已合入 main。</p>
-              </div>
-            </div>
-          </div>
-        </figure>
-      </div>
-      <p class="afternote"><strong>做法：</strong>来源与时间放左侧固定列；正文用自然语言摘要；<code>type / from / timestamp / 原始 message</code> 全部收进默认折叠的「技术详情」。</p>
-    </section>
-
-    <hr class="rule" />
-
-    <!-- 08 roadmap -->
+    <!-- 05 roadmap -->
     <section class="section" id="roadmap">
-      <div class="section-head"><span class="eyebrow">08 / ROADMAP</span><h2>落地顺序</h2></div>
+      <div class="section-head"><span class="eyebrow">05 / ROADMAP</span><h2>落地顺序</h2></div>
       <div class="roadmap">
         <div class="phase">
           <div class="k">PHASE 1 · P1</div>
@@ -601,20 +471,18 @@ timestamp: 2026-12-23T11:25:52+08:00</pre></details>
           <div class="when">约 0.5–1 天</div>
           <ul>
             <li>置顶消息清洗 token</li>
-            <li>发送按钮禁用态</li>
             <li>失效文件 chip + 图片错误态</li>
             <li>消息目录 aria-label</li>
           </ul>
         </div>
         <div class="phase">
           <div class="k">PHASE 2 · P2</div>
-          <h3>补信息与空态</h3>
+          <h3>补信息</h3>
           <div class="when">约 1–2 天</div>
           <ul>
-            <li>新对话默认值显示</li>
-            <li>POPO 空态操作化</li>
             <li>自动化运行状态</li>
-            <li>轨迹页信息结构</li>
+            <li>技能描述 tooltip</li>
+            <li>会话列表搜索 / 筛选</li>
           </ul>
         </div>
         <div class="phase">
@@ -622,8 +490,6 @@ timestamp: 2026-12-23T11:25:52+08:00</pre></details>
           <h3>效率与细节</h3>
           <div class="when">下一阶段</div>
           <ul>
-            <li>会话列表搜索 / 筛选</li>
-            <li>技能描述 tooltip</li>
             <li>小命中区统一 ≥ 24px</li>
             <li>Agent JSON 区加高级说明</li>
           </ul>
@@ -634,7 +500,7 @@ timestamp: 2026-12-23T11:25:52+08:00</pre></details>
   </main>
 
   <footer>
-    <span>Muse · UI/UX Refresh · Nielsen heuristic review → result prototype · 2026-12-23</span>
+    <span>Muse · UI/UX Refresh v2 · 按反馈删减 · 2026-12-23</span>
     <span>方案文档：docs/ui-ux-optimization-plan.md</span>
   </footer>
 
