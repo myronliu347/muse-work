@@ -247,7 +247,9 @@ function buildAssistantRows(lines: AssistantLine[]): AssistantDisplayRow[] {
       current.done === before.done &&
       current.total === before.total
     ) {
-      const rounds = (before.rounds ?? 1) + 1;
+      // 服务端分页会把页内连着的同进度回合折成一条并带 rounds；翻页时同一条
+      // 进度可能跨页，前端合并要把两页的轮数相加，不能只加 1。
+      const rounds = (before.rounds ?? 1) + (current.rounds ?? 1);
       merged[merged.length - 1] = {
         ...prev,
         line: { ...prev.line, event: { ...before, rounds } },

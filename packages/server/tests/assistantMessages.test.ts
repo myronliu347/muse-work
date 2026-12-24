@@ -158,6 +158,109 @@ describe("assistant message log", () => {
     expect(log.page().messages[1]?.event).toBeUndefined();
   });
 
+  it("folds consecutive same-progress issue-turn events into one with rounds", () => {
+    let id = 0;
+    const log = createAssistantMessageLog({
+      home: home(),
+      now: () => id,
+      newId: () => `id-${++id}`,
+    });
+    log.append("user", "旧消息");
+    for (let i = 0; i < 200; i++) {
+      log.appendEvent({
+        kind: "issue-turn",
+        issueId: "issue-1",
+        title: "改登录",
+        done: 3,
+        total: 5,
+      });
+    }
+    log.append("user", "新消息");
+
+    const page = log.page();
+    expect(page.messages.map((line) => line.message)).toEqual([
+      "旧消息",
+      "",
+      "新消息",
+    ]);
+    expect(page.messages[1]?.event).toMatchObject({
+      kind: "issue-turn",
+      issueId: "issue-1",
+      done: 3,
+      total: 5,
+      rounds: 200,
+    });
+    expect(page.hasMore).toBe(false);
+  });
+
+  it("does not fold equal issue-turn events across a real message or a progress change", () => {
+    let id = 0;
+    const log = createAssistantMessageLog({
+      home: home(),
+      now: () => id,
+      newId: () => `id-${++id}`,
+    });
+    const turn = (done: number) => ({
+      kind: "issue-turn" as const,
+      issueId: "issue-1",
+      title: "改登录",
+      done,
+      total: 5,
+    });
+    log.appendEvent(turn(3));
+    log.appendEvent(turn(3));
+    log.appendEvent(turn(4));
+    log.appendEvent(turn(4));
+    log.append("user", "中间说一句");
+    log.appendEvent(turn(4));
+
+    const events = log
+      .page()
+      .messages.map((line) => line.event)
+      .filter((event) => event?.kind === "issue-turn");
+    expect(events.map((event) => event?.rounds)).toEqual([2, 2, 1]);
+    expect(events.map((event) => event?.kind === "issue-turn" && event.done)).toEqual([
+      3, 4, 4,
+    ]);
+  });
+
+  it("keeps folding issue-turn events when paging backwards", () => {
+    let id = 0;
+    const log = createAssistantMessageLog({
+      home: home(),
+      now: () => id,
+      newId: () => `id-${++id}`,
+    });
+    for (let i = 0; i < 6; i++) log.append("user", `旧-${i}`);
+    for (let i = 0; i < 100; i++) {
+      log.appendEvent({
+        kind: "issue-turn",
+        issueId: "issue-1",
+        title: "改登录",
+        done: 3,
+        total: 5,
+      });
+    }
+    log.append("user", "新消息");
+
+    const newest = log.page({ limit: 3 });
+    expect(newest.messages.map((line) => line.message)).toEqual([
+      "旧-5",
+      "",
+      "新消息",
+    ]);
+    expect(newest.hasMore).toBe(true);
+
+    const older = log.page({
+      before: newest.messages[0]?.id,
+      limit: 10,
+    });
+    expect(older.messages.map((line) => line.message)).toEqual(
+      Array.from({ length: 5 }, (_, i) => `旧-${i}`),
+    );
+    expect(older.hasMore).toBe(false);
+  });
+
   it("keeps attached files on the stored line", () => {
     const log = createAssistantMessageLog({
       home: home(),

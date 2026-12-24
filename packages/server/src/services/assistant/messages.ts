@@ -59,6 +59,8 @@ export type AssistantChatEvent =
       done: number;
       total: number;
       type?: string;
+      /** 连在一起的同进度回合，界面折叠成一条时带回轮数。 */
+      rounds?: number;
     }
   | {
       kind: "automation";
@@ -270,6 +272,17 @@ function sliceCodePoints(text: string, max: number): { text: string; truncated: 
   return { text: chars.slice(0, max).join(""), truncated: true };
 }
 
+/**
+ * 相邻且进度相同的 issue-turn 事件只是同一件事在空转。
+ * 取页时把它们折成一条并带 rounds，避免几百条空事件把真正说过的历史挤出一页。
+ * 返回 undefined 表示这条不参与折叠。
+ */
+function issueTurnEventKey(line: MuseChatLine): string | undefined {
+  const event = line.event;
+  if (!event || event.kind !== "issue-turn") return undefined;
+  return `${event.issueId}\u0000${event.done}\u0000${event.total}`;
+}
+
 export function createAssistantMessageLog(options: {
   home: string;
   now?: () => number;
@@ -353,6 +366,7 @@ export function createAssistantMessageLog(options: {
     const names = listSliceNames(dir);
     const collected: MuseChatLine[] = [];
     let seenBefore = !args?.before;
+    let previousEventKey: string | undefined;
 
     for (let i = names.length - 1; i >= 0 && collected.length <= limit; i--) {
       const parsed = readSlice(dir, names[i]);
@@ -362,7 +376,25 @@ export function createAssistantMessageLog(options: {
           if (line.id === args?.before) seenBefore = true;
           continue;
         }
-        collected.push(line);
+        const eventKey = issueTurnEventKey(line);
+        if (eventKey !== undefined && eventKey === previousEventKey) {
+          const previous = collected[collected.length - 1];
+          if (previous?.event?.kind === "issue-turn") {
+            previous.event = {
+              ...previous.event,
+              rounds: (previous.event.rounds ?? 1) + 1,
+            };
+            // 折叠后保留这段里最早的时间，时间分隔线仍落在真实位置。
+            previous.at = line.at;
+            continue;
+          }
+        }
+        previousEventKey = eventKey;
+        collected.push(
+          line.event?.kind === "issue-turn"
+            ? { ...line, event: { ...line.event, rounds: 1 } }
+            : line,
+        );
         if (collected.length > limit) break;
       }
     }

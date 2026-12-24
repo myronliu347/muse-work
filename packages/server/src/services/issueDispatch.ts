@@ -324,7 +324,10 @@ export function createIssueDispatcher(opts: {
   const { issues, sessions, runner, hub, recordIssueUpdate } = opts;
   const home = resolveHome(opts.home);
   const inflight = new Map<string, { issueId: string; itemId: string }>();
-  const lastOutcome = new Map<string, { itemId: string; ok: boolean }>();
+  const lastOutcome = new Map<
+    string,
+    { itemId: string; ok: boolean; error?: string }
+  >();
   const dutyNudges = new Map<string, number>();
 
   function ensureExecutionSession(issueId: string): string {
@@ -512,7 +515,11 @@ export function createIssueDispatcher(opts: {
       return;
     }
     const last = lastOutcome.get(issue.id);
-    if (last && last.ok === false) {
+    // 只有「被中断」才由系统自动重派。鉴权过期之类的硬失败重派也只会立刻
+    // 再次失败，会在规划/执行会话之间刷成死循环（每次失败都写一条 issue-turn
+    // 事件，很快挤掉助手对话的真实历史）。这类失败交给规划看报告后决定，
+    // 下面的 duty nudge 也有次数上限。
+    if (last && last.ok === false && isInterruptedExecResult(last)) {
       const same = issue.items.find(
         (entry) => entry.id === last.itemId && entry.status === "pending",
       );
@@ -564,7 +571,11 @@ export function createIssueDispatcher(opts: {
       return;
     }
     inflight.delete(sessionId);
-    lastOutcome.set(mapped.issueId, { itemId: mapped.itemId, ok: result.ok });
+    lastOutcome.set(mapped.issueId, {
+      itemId: mapped.itemId,
+      ok: result.ok,
+      ...(result.error ? { error: result.error } : {}),
+    });
     issues.patchItem(mapped.issueId, mapped.itemId, { status: "pending" });
     const issue = issues.get(mapped.issueId);
     const item = issue?.items.find((entry) => entry.id === mapped.itemId);

@@ -46,6 +46,24 @@ function AssistantWelcome() {
   );
 }
 
+/**
+ * Opening an Issue's detail keeps whatever scroll position the previous Issue
+ * had. 「看总结」 must land on the 完成结论 at the top, even when the same
+ * closed Issue was already selected (so selecting it again is a state no-op).
+ */
+function scrollIssueDetailToTop(container: HTMLElement | null): void {
+  if (typeof requestAnimationFrame !== "function") return;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      container
+        ?.querySelectorAll<HTMLElement>(".dock-detail-scroll")
+        .forEach((el) => {
+          el.scrollTop = 0;
+        });
+    });
+  });
+}
+
 export function AssistantFrame({
   leftPanelWidth,
   botListsWide,
@@ -420,6 +438,7 @@ export function AssistantFrame({
                 selectBotPanel({ kind: "issue", issueId });
                 workspace.selectDock(DOCK_DETAIL_TAB);
                 setAssistantDockOpen(true);
+                scrollIssueDetailToTop(chatContainerRef.current);
               }}
               emptyState={<AssistantWelcome />}
               viewSwitchHost={botSwitchHost}

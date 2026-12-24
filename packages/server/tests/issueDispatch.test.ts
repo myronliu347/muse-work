@@ -580,6 +580,67 @@ describe("issueDispatch", () => {
     fs.rmSync(home, { recursive: true, force: true });
   });
 
+  it("does not auto-redispatch after a hard failure such as an expired login", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-dispatch-auth-"));
+    const issues = createIssueStore({ home });
+    const sessions = createSessionStore({ home });
+    const sends: Array<{ id: string; content: string }> = [];
+    const dispatcher = createIssueDispatcher({
+      issues,
+      sessions,
+      runner: {
+        sendMessage: async (id: string, content: string) => {
+          sends.push({ id, content });
+          return { accepted: true as const };
+        },
+        getMessages: async () => [],
+      } as never,
+      hub: { broadcastAll: () => {} } as never,
+    });
+    const issue = issues.create({ title: "改登录" });
+    const planning = sessions.create({
+      workdir: "/tmp/proj",
+      model: "m",
+      title: "改登录",
+      agentName: "plan",
+    });
+    issues.setPlanning(issue.id, {
+      planningSessionId: planning.id,
+      workdir: "/tmp/proj",
+      worktreeEnabled: false,
+    });
+    issues.setItems(issue.id, [
+      { id: "i1", content: "改登录", status: "pending" },
+      { id: "i2", content: "补测试", status: "pending" },
+    ]);
+    const first = await dispatcher.dispatch(issue.id, "i1");
+    const execSends = () =>
+      sends.filter((s) => s.id === first.executionSessionId);
+    expect(execSends()).toHaveLength(1);
+
+    // 登录态过期时一轮会立刻失败；这种失败不能被当成「被中断」而自动重派，
+    // 否则规划/执行回合会双双失败并互相再触发，无限刷 issue-turn 事件。
+    dispatcher.handleTurnSettled(first.executionSessionId, {
+      ok: false,
+      error: "Unauthorized",
+    });
+    await vi.waitFor(() => {
+      expect(sends.some((s) => s.id === planning.id)).toBe(true);
+    });
+    for (let i = 0; i < 10; i++) {
+      dispatcher.handleTurnSettled(planning.id, { ok: true });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(execSends()).toHaveLength(1);
+    expect(issues.get(issue.id)?.items.find((i) => i.id === "i1")?.status).toBe(
+      "pending",
+    );
+    // 交给规划处理的催办有上限，不会每失败一次就再开一轮。
+    expect(sends.filter((s) => s.id === planning.id).length).toBeLessThanOrEqual(4);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
   it("nudges planning to dispatch after a successful item, and does not auto-pick the next item", async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-dispatch-nudge-"));
     const issues = createIssueStore({ home });

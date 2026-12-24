@@ -334,8 +334,51 @@ describe("AssistantPage", () => {
     expect(actions).toEqual(["看事项", "看总结"]);
     fireEvent.click(screen.getByText("看事项"));
     expect(onOpenIssue).toHaveBeenCalledWith("i1");
+    fireEvent.click(screen.getByText("看总结"));
+    expect(onOpenIssue).toHaveBeenCalledTimes(2);
     // 事件卡带时间，右侧不再空着。
     expect(document.querySelectorAll(".assistant-event-time")).toHaveLength(3);
+  });
+
+  it("adds the rounds of adjacent issue-turn groups when older pages are prepended", async () => {
+    const api = {
+      listAssistantMessages: vi.fn().mockResolvedValue({
+        messages: [
+          {
+            id: "e1",
+            at: 1,
+            role: "assistant",
+            message: "",
+            event: {
+              kind: "issue-turn",
+              issueId: "i1",
+              title: "跑测试",
+              done: 3,
+              total: 5,
+              rounds: 40,
+            },
+          },
+          {
+            id: "e2",
+            at: 2,
+            role: "assistant",
+            message: "",
+            event: {
+              kind: "issue-turn",
+              issueId: "i1",
+              title: "跑测试",
+              done: 3,
+              total: 5,
+              rounds: 6,
+            },
+          },
+        ],
+        hasMore: false,
+      }),
+    };
+    render(<AssistantPage api={api as never} />);
+    expect(await screen.findByText("又跑了 46 轮 · 还是 3/5")).toBeTruthy();
+    expect(screen.getAllByTestId("assistant-event")).toHaveLength(1);
   });
 
   it("renders jsonl roles and sends a user line", async () => {
