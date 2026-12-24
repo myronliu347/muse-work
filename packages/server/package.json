@@ -1,6 +1,6 @@
 {
   "name": "@muse-work/server",
-  "version": "0.2.33",
+  "version": "0.2.34",
   "private": true,
   "files": [
     "dist",
