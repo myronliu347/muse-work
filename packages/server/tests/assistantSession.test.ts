@@ -40,7 +40,6 @@ describe("ensureAssistantSession", () => {
     // 有 chat 事件先回一句再干活：放在主链路里，别只沉在 1.4.1 里。
     expect(first.systemPrompt).toContain("用户一开口就先回一句");
     expect(first.systemPrompt).toContain("先回，再派活、查证");
-    expect(first.systemPrompt).toContain("群里被 @ 也一样：先在群里回一句，再读群记录");
     expect(first.systemPrompt).toContain("用户说话的 `chat` 事件不在其中");
     expect(first.systemPrompt).toContain("只汇报不算动作");
     expect(first.systemPrompt).toContain("这一轮完成后你做什么");
@@ -73,7 +72,7 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("`Bash` 不做长时间任务");
     expect(first.systemPrompt).toContain("哪怕只觉得是「顺手看一眼」，也算调查");
     expect(first.systemPrompt).toContain("这一轮你只做协调");
-    expect(first.systemPrompt).toContain("改记忆、跑 `Skill`、读事项台账/记忆、翻群聊天记录（为了找上下文）是你自己的事");
+    expect(first.systemPrompt).toContain("改记忆、跑 `Skill`、读事项台账和记忆是你自己的事");
     expect(first.systemPrompt).toContain("调用 `AbortMessageIssue`");
     expect(first.systemPrompt).toContain("派出去就告诉用户开始了");
     expect(first.systemPrompt).toContain("只 `CreateIssue` 或 `OpenIssue` 不算派活");
