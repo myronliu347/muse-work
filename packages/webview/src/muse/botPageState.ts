@@ -1,6 +1,11 @@
 import type { PanelGroupState } from "../stores/panelGroupStore";
 import type { FileViewState } from "../types";
-import type { BotWorkspaceState, DockChrome, PanelSelection } from "../components/desktop/botWorkspace";
+import type {
+  BotWorkspaceState,
+  ConversationTab,
+  DockChrome,
+  PanelSelection,
+} from "../components/desktop/botWorkspace";
 import { initialBotWorkspace } from "../components/desktop/botWorkspace";
 
 export const BOT_PAGE_STATE_KEY = "muse.botPageState";
@@ -107,9 +112,9 @@ function parseDock(value: unknown): DockChrome {
   return DOCKS.find((dock) => dock === value) ?? "detail";
 }
 
-function parseDocks(value: unknown, openIssueIds: readonly string[]): Record<string, DockChrome> {
+function parseDocks(value: unknown, openTabIds: readonly string[]): Record<string, DockChrome> {
   if (!isRecord(value)) return {};
-  const allowed = new Set<string>(["bot", ...openIssueIds]);
+  const allowed = new Set<string>(["bot", ...openTabIds]);
   const docks: Record<string, DockChrome> = {};
   for (const [key, item] of Object.entries(value)) {
     if (!allowed.has(key)) continue;
@@ -119,17 +124,43 @@ function parseDocks(value: unknown, openIssueIds: readonly string[]): Record<str
   return docks;
 }
 
+function parseConversationTabs(value: unknown): ConversationTab[] {
+  if (!Array.isArray(value)) return [];
+  const tabs: ConversationTab[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    if (typeof item.sessionId !== "string" || !item.sessionId) continue;
+    if (item.kind !== "manual" && item.kind !== "worker") continue;
+    if (typeof item.issueId !== "string" || !item.issueId) continue;
+    tabs.push({
+      sessionId: item.sessionId,
+      kind: item.kind,
+      issueId: item.issueId,
+      title:
+        typeof item.title === "string" && item.title
+          ? item.title.slice(0, 200)
+          : item.sessionId,
+      ...(typeof item.workdir === "string" && item.workdir
+        ? { workdir: item.workdir }
+        : {}),
+    });
+    if (tabs.length >= 30) break;
+  }
+  return tabs;
+}
+
 function parseWorkspace(value: unknown): BotWorkspaceState | null {
   if (!isRecord(value)) return null;
-  const openIssueIds = stringList(value.openIssueIds, 30);
+  const openTabs = parseConversationTabs(value.openTabs);
+  const openTabIds = openTabs.map((tab) => tab.sessionId);
   const active = typeof value.active === "string" && value.active ? value.active : "bot";
   const lastIssueId = typeof value.lastIssueId === "string" && value.lastIssueId ? value.lastIssueId : null;
   const dock = parseDock(value.dock);
-  const docks = parseDocks(value.docks, openIssueIds);
+  const docks = parseDocks(value.docks, openTabIds);
   if (!docks[active]) docks[active] = dock;
   return {
-    active: active === "bot" || openIssueIds.includes(active) ? active : "bot",
-    openIssueIds,
+    active: active === "bot" || openTabIds.includes(active) ? active : "bot",
+    openTabs,
     panel: parsePanel(value.panel),
     dock,
     docks,
@@ -255,7 +286,7 @@ export function saveBotWorkspace(state: BotWorkspaceState): void {
   const current = loadBotPageSnapshot() ?? emptySnapshot();
   current.workspace = {
     active: state.active,
-    openIssueIds: state.openIssueIds.slice(0, 30),
+    openTabs: state.openTabs.slice(0, 30),
     panel: state.panel,
     dock: state.dock,
     docks: state.docks,
@@ -454,9 +485,11 @@ export function pruneBotWorkspace(
 ): BotWorkspaceState {
   if (issueIds.length === 0) return state;
   const knownOpen = new Set(issueIds);
-  // Closed issues cannot stay as tabs, but their detail is still viewable.
+  // Closed issues keep their manual/worker tabs viewable.
   const knownViewable = new Set([...issueIds, ...(viewableIssueIds ?? [])]);
-  const openIssueIds = state.openIssueIds.filter((id) => knownOpen.has(id));
+  const openTabs = state.openTabs.filter((tab) =>
+    knownViewable.has(tab.issueId),
+  );
   const panel =
     state.panel.kind === "issue" && !knownViewable.has(state.panel.issueId)
       ? { kind: "none" as const }
@@ -465,10 +498,12 @@ export function pruneBotWorkspace(
     state.lastIssueId && knownViewable.has(state.lastIssueId)
       ? state.lastIssueId
       : null;
-  const active = state.active === "bot" || openIssueIds.includes(state.active) ? state.active : "bot";
+  const openTabIds = new Set(openTabs.map((tab) => tab.sessionId));
+  const active =
+    state.active === "bot" || openTabIds.has(state.active) ? state.active : "bot";
   const docks: Record<string, DockChrome> = {};
   for (const [key, dock] of Object.entries(state.docks ?? {})) {
-    if (key === "bot" || openIssueIds.includes(key)) docks[key] = dock;
+    if (key === "bot" || openTabIds.has(key)) docks[key] = dock;
   }
   // 事项从列表里消失时只回收中间栏和详情绑定；右侧停在哪个标签不跟着变。
   // 只有 变更 没有事项可看时才退回详情。
@@ -482,13 +517,13 @@ export function pruneBotWorkspace(
     active === state.active &&
     lastIssueId === state.lastIssueId &&
     panel === state.panel &&
-    openIssueIds.length === state.openIssueIds.length &&
+    openTabs.length === state.openTabs.length &&
     dock === state.dock &&
     docksUnchanged
   ) {
     return state;
   }
-  return { ...state, active, openIssueIds, panel, lastIssueId, dock, docks };
+  return { ...state, active, openTabs, panel, lastIssueId, dock, docks };
 }
 
 export function readInitialBotWorkspace(

@@ -1,6 +1,3 @@
-import type { DesktopIssueGroup } from "../../types";
-import { resolveIssuePlanningSessionId } from "../../utils/issueGroups";
-
 export type PanelSelection =
   | { kind: "issue"; issueId: string }
   | { kind: "queue"; id: string }
@@ -8,12 +5,26 @@ export type PanelSelection =
 
 export type DockChrome = "detail" | "file" | "terminal" | "preview" | "diff";
 
+/** A normal conversation tab opened in the left chat column. */
+export type ConversationTabKind = "manual" | "worker";
+
+export interface ConversationTab {
+  /** Ordinary session id — manual follow session or a worker session. */
+  sessionId: string;
+  kind: ConversationTabKind;
+  issueId: string;
+  title: string;
+  workdir?: string;
+}
+
 export interface BotWorkspaceState {
+  /** "bot" (小盏) or a session id from `openTabs`. */
   active: "bot" | string;
-  openIssueIds: string[];
+  /** 小盏 + manual follow / worker sessions, keyed by sessionId. */
+  openTabs: ConversationTab[];
   panel: PanelSelection;
   dock: DockChrome;
-  /** Per center-tab chrome: Muse Bot and each issue remember their own dock. */
+  /** Per center-tab chrome: Muse Bot and each session tab remember their own dock. */
   docks: Record<string, DockChrome>;
   lastIssueId: string | null;
 }
@@ -31,7 +42,7 @@ function withDockForTab(
 export function initialBotWorkspace(firstIssueId: string | null): BotWorkspaceState {
   return {
     active: "bot",
-    openIssueIds: [],
+    openTabs: [],
     panel: firstIssueId ? { kind: "issue", issueId: firstIssueId } : { kind: "none" },
     dock: "detail",
     docks: {},
@@ -42,17 +53,10 @@ export function initialBotWorkspace(firstIssueId: string | null): BotWorkspaceSt
 export function selectPanel(
   state: BotWorkspaceState,
   panel: Exclude<PanelSelection, { kind: "none" }>,
-  opts?: { followTab?: boolean },
+  _opts?: { followTab?: boolean },
 ): BotWorkspaceState {
-  // 已经在某条 Issue 会话里时，点开着的卡片要切到对应标签。
-  // 在 Muse Bot 主页上只改右侧详情，不把主页换成会话。
-  // 已结束的 Issue 只读详情，不切中心会话。
-  const followTab =
-    opts?.followTab !== false &&
-    state.active !== "bot" &&
-    panel.kind === "issue" &&
-    state.openIssueIds.includes(panel.issueId);
-  const active = followTab ? panel.issueId : state.active;
+  // Selecting an Issue drives the detail pane only; conversation tabs keep
+  // the session the user was reading.
   const lastIssueId = panel.kind === "issue" ? panel.issueId : state.lastIssueId;
   const samePanel =
     state.panel.kind === panel.kind &&
@@ -62,19 +66,12 @@ export function selectPanel(
       (state.panel.kind === "queue" &&
         panel.kind === "queue" &&
         state.panel.id === panel.id));
-  if (samePanel && state.active === active && state.lastIssueId === lastIssueId) {
-    return state;
-  }
-  // 选中哪条 Issue 只决定右侧看什么，不决定右侧停在哪个标签。详情、变更、
-  // 文件都跟着新事项换内容；用户正在看的那个标签保持不变。切到另一条已
-  // 打开的 Issue 标签时，这条标签也记住当前标签，之后点标签回来不会再被
-  // 拉回详情。待处理条目没有对应的变更 / 文件，仍把详情带到前面。
+  if (samePanel && state.lastIssueId === lastIssueId) return state;
   const dock = panel.kind === "issue" ? state.dock : "detail";
   const docks = { ...state.docks, [state.active]: state.dock };
-  docks[active] = dock;
+  docks[state.active] = dock;
   return {
     ...state,
-    active,
     panel,
     dock,
     lastIssueId,
@@ -82,59 +79,70 @@ export function selectPanel(
   };
 }
 
-export function openIssueSession(state: BotWorkspaceState, issueId: string): BotWorkspaceState {
-  return {
-    ...state,
-    active: issueId,
-    openIssueIds: state.openIssueIds.includes(issueId)
-      ? state.openIssueIds
-      : [...state.openIssueIds, issueId],
-  };
+/** Open (or focus) a normal conversation tab keyed by its sessionId. */
+export function openSessionTab(
+  state: BotWorkspaceState,
+  tab: ConversationTab,
+): BotWorkspaceState {
+  const exists = state.openTabs.some((item) => item.sessionId === tab.sessionId);
+  const openTabs = exists
+    ? state.openTabs.map((item) => (item.sessionId === tab.sessionId ? tab : item))
+    : [...state.openTabs, tab];
+  if (state.active === tab.sessionId && exists) {
+    return { ...state, openTabs };
+  }
+  const next = { ...state, openTabs };
+  return { ...next, active: tab.sessionId, ...withDockForTab(next, tab.sessionId) };
+}
+
+/** Companion for people opening a worker / manual session that is already in `state`. */
+export function openIssueSession(
+  state: BotWorkspaceState,
+  issueId: string,
+): BotWorkspaceState {
+  // Kept for callers that only know the issue: focus an existing tab for it.
+  const tab = state.openTabs.find((item) => item.issueId === issueId);
+  if (!tab) return state;
+  return focusTab(state, tab.sessionId);
+}
+
+export function findSessionTab(
+  state: BotWorkspaceState,
+  sessionId: string | undefined,
+): ConversationTab | undefined {
+  if (!sessionId) return undefined;
+  return state.openTabs.find((item) => item.sessionId === sessionId);
 }
 
 export function focusTab(state: BotWorkspaceState, tab: "bot" | string): BotWorkspaceState {
-  if (tab !== "bot" && !state.openIssueIds.includes(tab)) return state;
+  if (
+    tab !== "bot" &&
+    !state.openTabs.some((item) => item.sessionId === tab)
+  ) {
+    return state;
+  }
   if (tab === "bot") {
     if (state.active === "bot") return state;
     return { ...state, active: tab, ...withDockForTab(state, tab) };
   }
-  if (
-    state.active === tab &&
-    state.panel.kind === "issue" &&
-    state.panel.issueId === tab &&
-    state.lastIssueId === tab
-  ) {
-    return state;
-  }
-  return {
-    ...state,
-    active: tab,
-    panel: { kind: "issue", issueId: tab },
-    lastIssueId: tab,
-    ...withDockForTab(state, tab),
-  };
+  if (state.active === tab) return state;
+  return { ...state, active: tab, ...withDockForTab(state, tab) };
 }
 
-export function closeIssueTab(state: BotWorkspaceState, issueId: string): BotWorkspaceState {
-  const hadTab = state.openIssueIds.includes(issueId);
-  const panelWasThis =
-    state.panel.kind === "issue" && state.panel.issueId === issueId;
-  const lastWasThis = state.lastIssueId === issueId;
-  const activeWasThis = state.active === issueId;
-  if (!hadTab && !panelWasThis && !lastWasThis && !activeWasThis) return state;
-  // 关标签只回收中间栏。Issue 还在右侧「事项」列表里（进行中或已完成），
-  // 详情绑定必须留着——否则关掉会话标签会把它从列表旁边变成空态。
-  // 真正从两个列表里消失时由 pruneBotWorkspace 回收详情绑定。
+export function closeSessionTab(
+  state: BotWorkspaceState,
+  sessionId: string,
+): BotWorkspaceState {
+  if (!state.openTabs.some((item) => item.sessionId === sessionId)) return state;
+  const hadActive = state.active === sessionId;
   const docks = { ...state.docks };
-  delete docks[issueId];
-  const active = activeWasThis ? "bot" : state.active;
+  delete docks[sessionId];
+  const active = hadActive ? "bot" : state.active;
   const dock = state.dock;
   docks[active] = dock;
   return {
     ...state,
-    openIssueIds: hadTab
-      ? state.openIssueIds.filter((id) => id !== issueId)
-      : state.openIssueIds,
+    openTabs: state.openTabs.filter((item) => item.sessionId !== sessionId),
     active,
     dock,
     docks,
@@ -150,17 +158,12 @@ export function selectDock(state: BotWorkspaceState, dock: DockChrome): BotWorks
   };
 }
 
-/** 执行会话优先；否则用规划会话。两个都没有时打不开这条 Issue。 */
-export function issueTabSessionId(group: DesktopIssueGroup): string | undefined {
-  if (group.executionSessionId) return group.executionSessionId;
-  return resolveIssuePlanningSessionId(group);
-}
-
-export function sessionActionLabel(
+/** The manual-follow chat tab for an issue, when one has been opened. */
+export function issueFollowTab(
   state: BotWorkspaceState,
   issueId: string,
-): "打开会话" | "切到会话" | null {
-  if (!state.openIssueIds.includes(issueId)) return "打开会话";
-  if (state.active === issueId) return null;
-  return "切到会话";
+): ConversationTab | undefined {
+  return state.openTabs.find(
+    (tab) => tab.issueId === issueId && tab.kind === "manual",
+  );
 }

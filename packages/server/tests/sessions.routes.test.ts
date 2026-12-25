@@ -24,14 +24,14 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
     expect(created.model).toBe("m1");
 
     await fetch(`${app.baseUrl}/sessions/${created.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ pinned: true, title: "t1" }),
     });
 
@@ -79,28 +79,29 @@ describe("sessions HTTP routes", () => {
 
     const { issue } = await fetch(`${app.baseUrl}/issues`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ title: "修登录" }),
     }).then((r) => r.json());
 
-    const { sessionId } = await fetch(
-      `${app.baseUrl}/issues/${issue.id}/planning-session`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workdir: "/tmp/proj", worktreeEnabled: false }),
-      },
-    ).then((r) => r.json());
+    const follow = app.ctx.store.create({
+      workdir: app.home,
+      model: "m1",
+      title: "人工跟进",
+    });
+    app.ctx.issueStore.updateIssue(issue.id, {
+      followMode: "manual",
+      followSessionId: follow.id,
+    });
 
     // Normal session that appears in recent (title ≠ 新对话 → isStartedSession).
     const normal = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
     await fetch(`${app.baseUrl}/sessions/${normal.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ title: "普通会话" }),
     });
 
@@ -111,22 +112,21 @@ describe("sessions HTTP routes", () => {
     expect(grouped.issueGroups[0]).toMatchObject({
       issueId: issue.id,
       title: "修登录",
-      status: "planning",
-      description: "",
+      status: "pending",
+      followMode: "manual",
+      followSessionId: follow.id,
     });
-    expect(grouped.issueGroups[0].sessions).toHaveLength(1);
-    expect(grouped.issueGroups[0].sessions[0].id).toBe(sessionId);
-    expect(grouped.issueGroups[0].planningSessionId).toBe(sessionId);
-    expect(grouped.issueGroups[0].agentMode).toBe("split");
-    expect(grouped.recent.map((s: { id: string }) => s.id)).not.toContain(
-      grouped.issueGroups[0].sessions[0].id,
-    );
+    expect(grouped.issueGroups[0].sessions.map((s: { id: string }) => s.id)).toEqual([
+      follow.id,
+    ]);
+    expect(grouped.issueGroups[0].priority).toBeUndefined();
+    expect(grouped.issueGroups[0].items).toBeUndefined();
+    expect(grouped.recent.map((s: { id: string }) => s.id)).not.toContain(follow.id);
     expect(grouped.recent.map((s: { id: string }) => s.id)).toContain(normal.id);
 
-    await fetch(`${app.baseUrl}/issues/${issue.id}/complete`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ note: "做完了" }),
+    app.ctx.issueStore.setIssueState(issue.id, {
+      status: "done",
+      conclusion: "做完了",
     });
     const afterClose = await fetch(`${app.baseUrl}/sessions?grouped=1`).then(
       (r) => r.json(),
@@ -135,18 +135,15 @@ describe("sessions HTTP routes", () => {
     expect(afterClose.closedIssueGroups).toHaveLength(1);
     expect(afterClose.closedIssueGroups[0]).toMatchObject({
       issueId: issue.id,
-      status: "completed",
+      status: "done",
     });
-    expect(afterClose.closedIssueGroups[0].closedAt).toEqual(expect.any(Number));
-    // Closing the issue deletes its sessions.
-    expect(afterClose.closedIssueGroups[0].sessions).toEqual([]);
-    expect(app.ctx.store.get(sessionId)).toBeUndefined();
-    expect(afterClose.recent.map((s: { id: string }) => s.id)).not.toContain(
-      sessionId,
-    );
-    expect(afterClose.recent.map((s: { id: string }) => s.id)).toContain(
-      normal.id,
-    );
+    // Sessions are kept after close in the new model (viewable, not deleted).
+    expect(afterClose.closedIssueGroups[0].sessions.map((s: { id: string }) => s.id)).toEqual([
+      follow.id,
+    ]);
+    expect(app.ctx.store.get(follow.id)).toBeTruthy();
+    expect(afterClose.recent.map((s: { id: string }) => s.id)).not.toContain(follow.id);
+    expect(afterClose.recent.map((s: { id: string }) => s.id)).toContain(normal.id);
   });
 
   it("grouped exposes the latest issue progress", async () => {
@@ -156,60 +153,32 @@ describe("sessions HTTP routes", () => {
 
     const { issue } = await fetch(`${app.baseUrl}/issues`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ title: "有进展" }),
     }).then((r) => r.json());
 
-    app.ctx.issueProgress.append(issue.id, {
-      kind: "assistant",
+    app.ctx.issueStore.addProgress({
+      issueId: issue.id,
+      kind: "issue-status",
       summary: "做了一半",
     });
-    app.ctx.issueProgress.append(issue.id, {
-      kind: "assistant",
+    app.ctx.issueStore.addProgress({
+      issueId: issue.id,
+      kind: "issue-status",
       summary: "做完了",
-      next: "等你确认",
-      files: ["/tmp/report.html"],
     });
 
     const grouped = await fetch(`${app.baseUrl}/sessions?grouped=1`).then((r) =>
       r.json(),
     );
-    expect(grouped.issueGroups[0].latestUpdate.summary).toBe("做完了");
-    expect(grouped.issueGroups[0].updates.map((u: { summary: string }) => u.summary)).toEqual([
-      "做完了",
-      "做了一半",
-    ]);
-    expect(grouped.issueGroups[0].updateCount).toBe(2);
+    expect(grouped.issueGroups[0].latestProgress.summary).toBe("做完了");
+    expect(grouped.issueGroups[0].taskCounts).toMatchObject({ total: 0 });
 
-    const history = await fetch(`${app.baseUrl}/issues/${issue.id}/updates`).then(
+    const history = await fetch(`${app.baseUrl}/issues/${issue.id}/progress`).then(
       (r) => r.json(),
     );
-    expect(history.updates[0].summary).toBe("做完了");
+    expect(history.nodes[0].summary).toBe("做完了");
     expect(history.hasMore).toBe(false);
-  });
-
-  it("marks permission progress resolved once the runtime stops waiting", async () => {
-    const app = await listenTestApp();
-    server = app.server;
-    home = app.home;
-
-    const { issue } = await fetch(`${app.baseUrl}/issues`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: "授权" }),
-    }).then((r) => r.json());
-
-    app.ctx.issueProgress.append(issue.id, {
-      kind: "permission",
-      summary: "等待批准：AskUserQuestion",
-      sessionId: "plan-1",
-      permissionId: "perm-1",
-    });
-    const grouped = await fetch(`${app.baseUrl}/sessions?grouped=1`).then((r) =>
-      r.json(),
-    );
-    expect(grouped.issueGroups[0].updates[0]).toMatchObject({ resolved: true });
-    expect(grouped.issueGroups[0].latestUpdate).toMatchObject({ resolved: true });
   });
 
   it("grouped caps recent after removing issue sessions", async () => {
@@ -219,20 +188,21 @@ describe("sessions HTTP routes", () => {
 
     const { issue } = await fetch(`${app.baseUrl}/issues`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ title: "修登录" }),
     }).then((r) => r.json());
-    const { sessionId } = await fetch(
-      `${app.baseUrl}/issues/${issue.id}/planning-session`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workdir: "/tmp/proj", worktreeEnabled: false }),
-      },
-    ).then((r) => r.json());
+    const follow = app.ctx.store.create({
+      workdir: app.home,
+      model: "m1",
+      title: "跟进",
+    });
+    app.ctx.issueStore.updateIssue(issue.id, {
+      followMode: "manual",
+      followSessionId: follow.id,
+    });
     // The issue session is the most recent one, so it would take a slot in a
     // cap-then-filter list and leave only 49 ordinary sessions.
-    app.ctx.store.update(sessionId, { lastActiveAt: Date.now() + 10_000 });
+    app.ctx.store.update(follow.id, { lastActiveAt: Date.now() + 10_000 });
     for (let i = 0; i < 55; i += 1) {
       const normal = app.ctx.store.create({
         workdir: "/tmp/proj",
@@ -246,9 +216,7 @@ describe("sessions HTTP routes", () => {
       r.json(),
     );
     expect(grouped.recent).toHaveLength(50);
-    expect(grouped.recent.map((s: { id: string }) => s.id)).not.toContain(
-      sessionId,
-    );
+    expect(grouped.recent.map((s: { id: string }) => s.id)).not.toContain(follow.id);
   });
 
   it("grouped keeps closed-issue sessions out of recent beyond the archive page", async () => {
@@ -256,25 +224,24 @@ describe("sessions HTTP routes", () => {
     server = app.server;
     home = app.home;
 
-    // Legacy state: these issues were closed before closing deleted their
-    // sessions, and the archive tree only carries its first page. Their
-    // sessions used to surface as ordinary 工作空间 entries.
     const total = 21;
     const sessionIds: string[] = [];
     for (let i = 0; i < total; i += 1) {
-      const issue = app.ctx.issueStore.create({ title: `旧事项 ${i}` });
+      const issue = app.ctx.issueStore.createIssue({ title: `旧事项 ${i}` });
       const session = app.ctx.store.create({
-        workdir: "/tmp/proj",
+        workdir: app.home,
         model: "m1",
         title: `旧事项 ${i}`,
       });
-      app.ctx.issueStore.setPlanning(issue.id, {
-        planningSessionId: session.id,
-        workdir: "/tmp/proj",
-        worktreeEnabled: false,
+      app.ctx.issueStore.createWorker({
+        sessionId: session.id,
+        issueId: issue.id,
+        workdir: app.home,
       });
-      // Store-level close skips the route's session deletion on purpose.
-      app.ctx.issueStore.complete(issue.id, "关掉了");
+      app.ctx.issueStore.setIssueState(issue.id, {
+        status: "canceled",
+        cancelReason: "关掉了",
+      });
       sessionIds.push(session.id);
     }
 
@@ -289,6 +256,7 @@ describe("sessions HTTP routes", () => {
     );
     const beyondArchive = sessionIds.filter((id) => !inTree.has(id));
     expect(beyondArchive).toHaveLength(1);
+    // All worker sessions (not only the first archive page) stay out of recent.
     expect(grouped.recent).toEqual([]);
   });
 
@@ -299,7 +267,7 @@ describe("sessions HTTP routes", () => {
 
     const { issue } = await fetch(`${app.baseUrl}/issues`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ title: "待规划" }),
     }).then((r) => r.json());
 
@@ -323,12 +291,12 @@ describe("sessions HTTP routes", () => {
 
     const a = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
     const b = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/b", model: "m2" }),
     }).then((r) => r.json());
 
@@ -337,7 +305,7 @@ describe("sessions HTTP routes", () => {
 
     await fetch(`${app.baseUrl}/sessions/${a.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ model: "m1-updated" }),
     });
 
@@ -358,7 +326,7 @@ describe("sessions HTTP routes", () => {
 
     await fetch(`${app.baseUrl}/providers/active`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({
         providerId: "openai-compatible",
         modelId: "gpt-4.1",
@@ -367,7 +335,7 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a" }),
     }).then((r) => r.json());
     expect(created.model).toBe("deepseek-flash");
@@ -380,7 +348,7 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({
         workdir: "/tmp/a",
         model: "m1",
@@ -395,97 +363,69 @@ describe("sessions HTTP routes", () => {
     expect(loaded.permissionMode).toBe("bypassPermissions");
   });
 
-  it("rejects user messages once the issue is closed", async () => {
+  it("keeps worker transcripts read-only while follow sessions accept messages", async () => {
     const app = await listenTestApp();
     server = app.server;
     home = app.home;
 
     const { issue } = await fetch(`${app.baseUrl}/issues`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ title: "修登录" }),
     }).then((r) => r.json());
-    const { sessionId } = await fetch(
-      `${app.baseUrl}/issues/${issue.id}/planning-session`,
+    const { task } = await fetch(`${app.baseUrl}/issues/${issue.id}/tasks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
+      body: JSON.stringify({ title: "改代码" }),
+    }).then((r) => r.json());
+    const { dispatch } = await fetch(
+      `${app.baseUrl}/tasks/${task.id}/dispatch`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workdir: "/tmp/proj", worktreeEnabled: false }),
+        headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
+        body: JSON.stringify({ workdir: app.home }),
       },
     ).then((r) => r.json());
-    const execution = await fetch(`${app.baseUrl}/sessions`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workdir: "/tmp/proj", model: "m1" }),
-    }).then((r) => r.json());
-    app.ctx.issueStore.setExecutionSessionId(issue.id, execution.id);
 
-    const openSend = await fetch(`${app.baseUrl}/sessions/${sessionId}/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ content: "还在做" }),
+    const workerSend = await fetch(
+      `${app.baseUrl}/sessions/${dispatch.workerId}/messages`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
+        body: JSON.stringify({ content: "往 worker 里发" }),
+      },
+    );
+    expect(workerSend.status).toBe(409);
+    expect(await workerSend.json()).toMatchObject({
+      code: "worker_session_readonly",
     });
-    expect(openSend.status).toBe(200);
 
-    // Close through the store: the HTTP route also deletes the sessions now,
-    // while this guard still protects legacy sessions of closed issues (and a
-    // close whose session deletion failed).
-    app.ctx.issueStore.complete(issue.id, "做完了");
-
-    const planningSend = await fetch(
-      `${app.baseUrl}/sessions/${sessionId}/messages`,
+    const follow = app.ctx.store.create({
+      workdir: app.home,
+      model: "m1",
+      title: "人工跟进",
+    });
+    app.ctx.issueStore.updateIssue(issue.id, {
+      followMode: "manual",
+      followSessionId: follow.id,
+    });
+    const followSend = await fetch(
+      `${app.baseUrl}/sessions/${follow.id}/messages`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content: "再改一下" }),
+        headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
+        body: JSON.stringify({ content: "跟进会话可以聊" }),
       },
     );
-    expect(planningSend.status).toBe(409);
-    expect(await planningSend.json()).toEqual({ error: "issue is closed" });
+    expect(followSend.status).toBe(200);
 
-    const executionSend = await fetch(
-      `${app.baseUrl}/sessions/${execution.id}/messages`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content: "执行会话也别收" }),
-      },
-    );
-    expect(executionSend.status).toBe(409);
-
-    const { issue: cancelled } = await fetch(`${app.baseUrl}/issues`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: "先不做" }),
-    }).then((r) => r.json());
-    const opened = await fetch(
-      `${app.baseUrl}/issues/${cancelled.id}/planning-session`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workdir: "/tmp/proj", worktreeEnabled: false }),
-      },
-    ).then((r) => r.json());
-    app.ctx.issueStore.cancel(cancelled.id, "不做了");
-    const cancelSend = await fetch(
-      `${app.baseUrl}/sessions/${opened.sessionId}/messages`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content: "取消后还想说" }),
-      },
-    );
-    expect(cancelSend.status).toBe(409);
-
+    // system-inject is still allowed on worker sessions (follower work send).
     const injected = await fetch(
-      `${app.baseUrl}/sessions/${opened.sessionId}/messages`,
+      `${app.baseUrl}/sessions/${dispatch.workerId}/messages`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          content: "来源：执行会话\n结束",
-          source: "system-inject",
-        }),
+        headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
+        body: JSON.stringify({ content: "来源：更新", source: "system-inject" }),
       },
     );
     expect(injected.status).toBe(200);
@@ -498,7 +438,7 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
 
@@ -516,7 +456,7 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
 
@@ -541,7 +481,7 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
 
@@ -557,7 +497,7 @@ describe("sessions HTTP routes", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", model: "m1" }),
     }).then((r) => r.json());
 
@@ -565,7 +505,7 @@ describe("sessions HTTP routes", () => {
       `${app.baseUrl}/sessions/${created.id}/queued-messages/mq-1`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
         body: JSON.stringify({ text: "updated" }),
       },
     );
@@ -576,7 +516,7 @@ describe("sessions HTTP routes", () => {
       `${app.baseUrl}/sessions/does-not-exist/queued-messages/mq-1`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
         body: JSON.stringify({ text: "updated" }),
       },
     );
@@ -603,7 +543,7 @@ describe("sessions scenario defaults", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a" }),
     }).then((r) => r.json());
     expect(created.agentName).toBe("default");
@@ -619,7 +559,7 @@ describe("sessions scenario defaults", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", systemPrompt: "完全接管" }),
     }).then((r) => r.json());
     expect(created.systemPrompt).toBe("完全接管");
@@ -646,7 +586,7 @@ describe("sessions scenario defaults", () => {
 
     const created = await fetch(`${app.baseUrl}/sessions`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a" }),
     }).then((r) => r.json());
     expect(created.model).toBe("m-from-scenario");

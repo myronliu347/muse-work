@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ToolPlugin, ToolResult } from "@muse-work/agent";
-import type { IssueStore } from "../../issueStore.js";
+import type {
+  IssueDispatcher,
+  IssueStore,
+} from "../../issue/index.js";
 import type { SessionStore } from "../../sessionStore.js";
 import type { SessionRunner } from "../../sessionRunner/index.js";
 import type { AutomationStore } from "../../automationStore.js";
 import type { WsHub } from "../../wsHub.js";
 import type { AssistantChatEvent, createAssistantMessageLog } from "../messages.js";
-import { openIssueSession } from "../../issueOpen.js";
-import type { ServerWorktree } from "../../gitWorktree.js";
 import type { TavilyOptions } from "../tavily.js";
-import type { IssueUpdate, IssueUpdateInput } from "../../issueProgress.js";
 import type { AssistantTurnContext } from "../runtime.js";
 
 type Log = ReturnType<typeof createAssistantMessageLog>;
@@ -18,24 +18,17 @@ type Log = ReturnType<typeof createAssistantMessageLog>;
 export type AssistantToolDeps = {
   home: string;
   issues: IssueStore;
+  dispatcher: IssueDispatcher;
   sessions: SessionStore;
   runner: SessionRunner;
   automations: AutomationStore;
   log: Log;
   hub: WsHub;
-  recordIssueUpdate?: (
-    issueId: string,
-    input: IssueUpdateInput,
-    opts?: { allowClosed?: boolean },
-  ) => IssueUpdate | undefined;
   getTurnContext?: () => AssistantTurnContext | undefined;
   /** SendMessage 成功时调用，用来判断这一轮有没有回过人。 */
   onReplySent?: () => void;
   apps?: import("@muse-work/plugin-sdk").AssistantApp[];
   extraTools?: import("@muse-work/plugin-sdk").AssistantTool[];
-  openIssue?: typeof openIssueSession;
-  /** 测试可替换。缺省时服务器自己执行 git worktree add。 */
-  createWorktree?: (args: { workdir: string; baseBranch?: string }) => Promise<ServerWorktree>;
   /** 测试可替换 Tavily 的密钥和 fetch。 */
   tavily?: TavilyOptions;
 };

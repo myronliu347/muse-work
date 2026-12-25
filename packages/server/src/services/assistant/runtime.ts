@@ -172,13 +172,10 @@ export function createAssistantRuntime(options: {
     syncAssistant();
     const issueIds = [
       ...new Set(
-        batch.flatMap((event) =>
-          event.type === "issue" ||
-          event.type === "issue-closed" ||
-          event.type === "permission"
-            ? [event.issueId]
-            : [],
-        ),
+        batch.flatMap((event) => {
+          if (event.type === "chat" || event.type === "automation") return [];
+          return event.issueId ? [event.issueId] : [];
+        }),
       ),
     ];
     const turnId = crypto.randomUUID();

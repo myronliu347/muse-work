@@ -19,8 +19,7 @@ import {
   type CreateAgent,
   type SessionAgent,
 } from "../src/services/appContext.js";
-import { createIssueStore } from "../src/services/issueStore.js";
-import { createIssueDispatcher } from "../src/services/issueDispatch.js";
+import { createIssueStore } from "../src/services/issue/store.js";
 import { createAutomationStore } from "../src/services/automationStore.js";
 import { createAutomationRuntime } from "../src/services/automationRuntime.js";
 
@@ -94,13 +93,14 @@ describe("session control routes", () => {
       runner: sessions.runner,
       home,
     });
-    const dispatcher = createIssueDispatcher({
-      issues,
-      sessions: sessions.store,
-      runner: sessions.runner,
-      hub: sessions.hub,
-      home,
-    });
+    const dispatcher = {
+      handleTurnSettled: async () => undefined,
+      handlePermissionRequest: () => undefined,
+      stop: () => undefined,
+      listPermissions: () => [],
+      recoverActiveDispatches: async () => undefined,
+      checkStalled: async () => undefined,
+    } as never;
     sessions.runner.setOnTurnSettled((sessionId, result) => {
       dispatcher.handleTurnSettled(sessionId, result);
     });

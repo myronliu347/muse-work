@@ -8,7 +8,8 @@
   ],
   "type": "module",
   "bin": {
-    "muse-server": "./dist/index.js"
+    "muse-server": "./dist/index.js",
+    "mw": "./plugins/issue/skills/issue-management/scripts/mw.mjs"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copyPlugins.mjs",

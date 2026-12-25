@@ -1,59 +1,81 @@
 # Muse Work — Issue
 
-用户以 Issue 记录一件要做成的事。可从 UI 或普通会话创建。打开会话时选定工作目录和工作模式（选定后不可改）。默认是单 agent：本会话确认需求并改代码。也可以选规划 + 执行：规划会话禁改源码，再 dispatch 到同一个执行会话。关单发生在 UI，或规划/单 agent 对话里用 skill。
+Issue 是给人看的一件事；真正执行拆成 Task，dispatch 给 worker 会话去做。Issue 可以让助手跟进，也可以人工跟进：人工跟进时 Issue 绑定一个会话，人在该会话里聊方案、创建 Task、派发。两种跟进模式随时可以切换。
 
 ## Language
 
 **Issue**:
-用户登记的一件事。带标题、markdown 描述、优先级 p0/p1/p2（默认 p1）、标签。状态见下。每 Issue 最多一个工作/规划会话；规划 + 执行模式下再固定一个执行会话。结构化任务清单挂在 Issue 上，不是独立可调度实体。侧栏暂不展示清单正文。
-_Avoid_: Todo、Task 实体、需求单
+给人看的一件事，带标题、markdown 描述、分类（type）、跟进模式和状态。不直接执行；具体工作由它下面的 Task 完成。一个 Issue 最多绑定一个人工跟进会话。
+_Avoid_: Todo、需求单、任务清单
 
-**工作模式（agentMode）**:
-首次打开会话时选择，写入后不可改。`single`：会话场景 agent（默认 `default`），规划与实现都在本会话；挂 issue 插件只为关单（complete/cancel），不建清单、不 dispatch；不进入执行中/待审核。`split`：规划会话 + 执行会话，清单与 dispatch 走 issue skill。
-_Avoid_: 打开后再改模式、给单 agent 接状态机
+**Task**:
+Issue 下独立可调度的执行项，带 id、title、spec（给 worker 的任务说明：目标、范围/边界、产物、验收标准、相关文件上下文）、deps、status、result、files（complete 时的交付产物路径）。依赖全部 complete 后变成 ready，由当前跟进方 dispatch 给 worker 执行。
+_Avoid_: 清单条目、子任务、Todo
 
-**任务清单（Checklist）**:
-Issue 上的结构化条目：`id`、`content`、`pending | running | done`。对人暂不可见。普通会话可以给 pending Issue 追加清单。规划 AI（仅 split）只能追加或删除尚未执行的项，不能整表覆盖已执行项。执行 AI 按条目干活；全部 `done` 后 Issue 进入待审核。
-_Avoid_: 子任务实体、看板列、侧栏勾选清单
+**Worker**:
+执行 Task 的 agent 会话，带 workdir/worktree。worker 属于一个 Issue，可以串行处理多个 Task，同一时刻只执行一个 Task；Task complete 后不算活跃 worker，但可以复用。worker 不进普通会话列表，只在 Issue/Task 详情里只读打开 transcript。
+_Avoid_: 把 worker 当独立实体、把人工跟进会话当 worker
 
-**打开会话**:
-从 Issue 懒创建、绑定 workdir / worktree / 工作模式。每个 Issue 固定一次。UI 文案用「打开会话」，不再叫「打开规划会话」。
-_Avoid_: 分析会话
+**跟进模式（followMode）**:
+Issue 当前由谁跟进。`assistant` 是助手跟进；`manual` 是人工跟进，需要绑定一个 follow session。可以随时切换：不换 Issue、不换 Task、不丢绑定会话；进行中的 worker 不受影响，之后的 worker 事件发给当前跟进方，并给新接手方一份 Issue 快照。只有当前跟进方能改 Issue/Task 状态、创建 Task、dispatch。例外：Issue 进入 done/canceled 时，另外始终发一条 `issue-closed` 给助手。
+_Avoid_: 工作模式、single、split
 
-**规划会话（Planning session）**:
-仅 `split`。用于多轮确认需求与技术方案。可读代码做分析、可写文档；禁止在本会话改源码，改代码必须 dispatch 到执行会话。
-_Avoid_: 把单 agent 工作会话叫规划会话并禁写源码
-
-**工作会话（单 agent）**:
-`single` 模式下打开的那条会话。确认需求后直接改代码；系统拒绝 dispatch；不维护清单。仍挂 issue skill，用户明确说完成/取消时 `complete` / `cancel`。
-_Avoid_: 单 agent 用清单调度、dispatch
-
-**执行会话（Execution session）**:
-仅 `split`。规划 AI 调度来改代码的会话。每个 Issue 固定一个，配置继承规划会话；审核阶段仍可往同一会话 `dispatch`。
-_Avoid_: 每个清单项一个会话
+**人工跟进会话（follow session）**:
+manual 模式下与 Issue 1:1 绑定的协调会话。人在这个会话里聊方案，并用 Issue 工具创建 Task、dispatch；它不是 worker。首次切到 manual 时选工作目录/worktree 新建会话，或选一个未绑定其他 Issue 的已有会话。Issue done/canceled 后会话仍保留可查看。
+_Avoid_: 规划会话、执行会话
 
 **Dispatch**:
-规划会话调用工具，向该 Issue 的执行会话投入一轮工作（指定清单项 + 提示）。执行回合结束后系统把结果回写规划会话：一条 `system-inject` 短信封，正文以 `来源：执行会话` 开头（哪一项、结束/中断/失败、未完成清单、**执行结论**；有改动则附文件路径）。规划须对照清单审核产物：产物不一定是文件，也可能是结论里的表格或分析。完整工具过程按需用 `exec-turn` 读取，不强制。规划达标须先把该项标为 done 再派下一项；中断/失败只重派同一项。执行回合结束**不会**自动把该项标为 done。未标 done 时系统拒绝派下一项。执行中若规划回合结束仍未再派：中断则系统重派同一项；成功仍有未完成项则再催规划（不替规划选下一项）。同时更新清单项状态。单 agent 调用 dispatch 返回 409。
-_Avoid_: 子代理冒充执行会话
+当前跟进方把某个 Task 交给一个 worker 会话执行一轮；每次派发是一条 attempt 记录，带当时 spec 的快照，状态是 `pending | dispatched | completed | failed`。进入 dispatched 只能通过 dispatch；worker 可以是该 Issue 下空闲的 worker，需要并行时新建 worker。被 dispatch 的 Task 必须依赖已满足。
+_Avoid_: 子代理冒充 worker
 
-**待审核**:
-仅 `split`。清单全部 `done` 后的状态。人与规划 AI 继续对话；可选 E2E / code review 子代理；仍可 dispatch。没有「审核不通过」「审核中」。只有完成或取消能离开此状态（完成前若又 dispatch，状态仍待审核）。
-_Avoid_: 审核失败、打回规划中、单 agent 进待审核
+**活跃 worker**:
+有 `pending` / `dispatched` 的 Dispatch 的 worker 会话。Task complete 之后不算活跃 worker。
+
+**Issue 进展（IssueProgressNode）**:
+Issue 的自动事件流：服务端在 Issue/Task 状态变化、Dispatch、worker 阶段汇报、提问回答、交付文件时自动写入。worker 的 `mw work progress` 是其中 `worker-progress` 的进度 node，挂在 `dispatchId` 上；Task 详情按 Dispatch 过滤显示。
+
+**交付产物**:
+complete Task 的 `files`。Issue 详情的「交付产物」是全部 complete Task 的 files 聚合视图（带 taskId/title）。
+
+**needs_you 问题**:
+Issue 等用户回答时填的 question：一段 Markdown 说明 + 2~4 个推荐选项，用户可以选一个选项或自己输入。用户在详情页提交后答案存进 Issue 的 answer，并发事件给当前跟进方；状态不自动改，由当前跟进方处理。
 
 ## 状态
 
-待规划 → 打开会话后为规划中。
+Issue 状态：
 
-`split`：规划中 → 执行中（创建/唤醒执行会话并开始 dispatch）→ 待审核（清单全部 done）→ 已完成。任意未完成可取消。
+- `pending`：已记下，没有 worker 在推进。
+- `working`：有 worker 在推进。
+- `waiting`：等待外部条件，必须填 waitReason。
+- `needs_you`：等待用户回答，必须带 question。
+- `done`：完成，必须填 conclusion；不要求全部 Task complete。
+- `canceled`：取消，必须填 cancelReason。
+
+Issue 状态由助手或当前跟进方改；程序只在 dispatch 时自动把 `pending` 改成 `working`。Issue 进入 `done` 或 `canceled` 会停掉活跃 worker：`canceled` 把未完成 Task 全部置为 `failed`；`done` 只把 dispatched 的 Task 置为 `failed`，其他未完成 Task 保留原状态。`done`/`canceled` 可以重开：回到 `pending`，清空 `conclusion`/`cancelReason`，Task 状态不变。
+
+Task 状态：
+
+- `pending`：依赖未全部 `complete`。
+- `ready`：依赖已满足，可以 dispatch（无依赖的新 Task 直接是 ready）。
+- `dispatched`：已派给一个 worker，正在执行。
+- `failed`：失败，必须带 reason。
+- `complete`：成功，必须录 result；可带交付文件 files。
+- `blocked`：阻塞，必须带 reason。
+
+Task 状态由助手或当前跟进方改，worker 也可以把自己正在执行的 Task 改成 complete/failed/blocked；只有 dispatch 能进入 dispatched。依赖变化时，未 dispatched 的 pending/ready 按依赖事实重新计算。Task 离开 complete/failed/blocked 时清空对应的 result/files/reason。Task 的 spec/deps 在 dispatched 时冻结；把 Task 改离 dispatched 前会停掉当前 worker 的回合。无下游依赖、未 dispatched 且非 complete 的 Task 可以删除。
+
+## 数据
+
+Issue、Task 和 worker 绑定存入 SQLite：`db/issues.sqlite`。旧 `issues.json` / `issues-closed/` 不再读取，原样归档。
+
+## 操作入口
+
+Issue / Task / Dispatch 操作统一走 `mw` 命令，由 skill 驱动：助手和人工跟进会话用 `issue-management` skill，worker 用 `task-worker` skill。命令清单见设计文档。
 
 ## 每日收工（AssistantHandoff）
 
-助手到点自己写一份交接，写进 `HANDOFF.md`；服务端提供 Issue 台账和当天记录作素材，写不出来就不换。写成交接后只清空助手的模型上下文并把交接注入新上下文；用户可见的聊天记录保留，界面上不出现收工通知。默认开启，可关；手动收工不受开关限制。只换助手，不换 Issue 工作会话。
+助手到点自己写一份交接，写进 `HANDOFF.md`；服务端提供 Issue 台账和当天记录作素材，写不出来就不换。写成交接后只清空助手的模型上下文并把交接注入新上下文；用户可见的聊天记录保留，界面上不出现收工通知。默认开启，可关；手动收工不受开关限制。只换助手，不换 Issue、Task、worker 或人工跟进会话。
 _Avoid_: 自动清空聊天、换 Issue 会话、删历史
-
-`single`：打开后保持规划中，直到完成或取消；不因清单或 dispatch 进入执行中/待审核。
-
-已完成、已取消写入 `db/issues-closed/YYYY-MM.jsonl`（按月 JSONL），不出现在侧栏。
 
 # Muse Work — 自动化
 
@@ -70,7 +92,7 @@ _Avoid_: 把运行当成 Issue、Todo、Task 实体；用删除代替停用
 _Avoid_: 把运行混进置顶/工作空间/待办事项
 
 **触发器**:
-v1 仅定时（周期 / 按间隔 / 单次，人不用写 cron）与本机 Issue 生命周期（创建、待审核、完成、取消，可按标签、优先级过滤）。一条规则可挂多个。
+v1 仅定时（周期 / 按间隔 / 单次，人不用写 cron）与本机 Issue 生命周期（创建、进入新状态、重开）。一条规则可挂多个。
 _Avoid_: GitHub 轮询、HTTP webhook、把外部频道当触发器
 
 **停用 / 启用**:

@@ -1,10 +1,8 @@
-import { useCallback, type ReactNode, type MutableRefObject, type RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
 import type { MessageInputHandle } from "./MessageInput";
-import { IssueSessionHeader, type IssueViewTab } from "../issue/IssueSessionHeader";
-import { isSplitIssueGroup, resolveIssuePlanningSessionId } from "../../utils/issueGroups";
 import type { ChatAppCore } from "../../hooks/useChatAppCore";
-import type { ChatState, DesktopHostProps, DesktopIssueGroup, VsCodeApi } from "../../types";
+import type { ChatState, DesktopHostProps, VsCodeApi } from "../../types";
 
 type Send = (
   text: string,
@@ -12,19 +10,14 @@ type Send = (
   force?: boolean,
 ) => void;
 
-/** Issue header plus the composer. Sends from an execution tab go to planning. */
+/**
+ * Builds the normal chat composer. Manual follow / worker conversation tabs
+ * reuse it unchanged — a manual follow tab is just an ordinary conversation,
+ * while a worker tab renders without a composer at all.
+ */
 export function useIssueComposer(input: {
-  activeIssueGroup: DesktopIssueGroup | undefined;
-  issueViewTab: IssueViewTab;
-  handleIssueTabChange: (tab: IssueViewTab) => void;
-  shownIssueGroup: DesktopIssueGroup | undefined;
-  assistantVisible: boolean;
-  openIssueViewTab: IssueViewTab;
-  setIssueTabChoice: (choice: { issueId: string; tab: IssueViewTab }) => void;
-  issueSendSessionRef: MutableRefObject<string | undefined>;
   handleSendMessage: Send;
   messageInputRef: RefObject<MessageInputHandle>;
-  issueStreaming: boolean;
   state: ChatState;
   handleAbortMessage: () => void;
   handleSubmitQueuedEdit: ChatComposerProps["onSubmitQueuedEdit"];
@@ -54,25 +47,10 @@ export function useIssueComposer(input: {
   currentModel: string | undefined;
   handleModelSelect: (model: string) => void;
   handleModelPopupClose: () => void;
-  issueClosed: boolean;
-}): {
-  showIssueChrome: boolean;
-  issueSessionHeader: ReactNode;
-  sendIssueMessage: Send;
-  composer: ReactNode;
-} {
+}): { composer: ReactNode } {
   const {
-    activeIssueGroup,
-    issueViewTab,
-    handleIssueTabChange,
-    shownIssueGroup,
-    assistantVisible,
-    openIssueViewTab,
-    setIssueTabChoice,
-    issueSendSessionRef,
     handleSendMessage,
     messageInputRef,
-    issueStreaming,
     state,
     handleAbortMessage,
     handleSubmitQueuedEdit,
@@ -102,55 +80,13 @@ export function useIssueComposer(input: {
     currentModel,
     handleModelSelect,
     handleModelPopupClose,
-    issueClosed,
   } = input;
-  const showIssueChrome = Boolean(activeIssueGroup);
-  const issueSessionHeader =
-    showIssueChrome && activeIssueGroup ? (
-      <IssueSessionHeader
-        title={activeIssueGroup.title}
-        activeTab={issueViewTab}
-        onTabChange={handleIssueTabChange}
-        showTabs={Boolean(
-          activeIssueGroup && isSplitIssueGroup(activeIssueGroup),
-        )}
-        executionEnabled={Boolean(activeIssueGroup.executionSessionId)}
-      />
-    ) : undefined;
-
-  // 执行会话不收用户消息。从执行标签发出去时，改投规划会话并切过去。
-  const sendIssueMessage = useCallback(
-    (
-      text: string,
-      images?: Array<{ data: string; mediaType: string }>,
-      force?: boolean,
-    ) => {
-      const planningId =
-        shownIssueGroup && isSplitIssueGroup(shownIssueGroup)
-          ? resolveIssuePlanningSessionId(shownIssueGroup)
-          : undefined;
-      if (
-        assistantVisible &&
-        shownIssueGroup &&
-        planningId &&
-        openIssueViewTab === "execution" &&
-        (text.trim() || (images && images.length > 0))
-      ) {
-        issueSendSessionRef.current = planningId;
-        setIssueTabChoice({ issueId: shownIssueGroup.issueId, tab: "planning" });
-      }
-      handleSendMessage(text, images, force);
-    },
-    [assistantVisible, shownIssueGroup, openIssueViewTab, handleSendMessage],
-  );
 
   const composer = (
     <ChatComposer
       ref={messageInputRef}
-      onSendMessage={sendIssueMessage}
-      isStreaming={
-        assistantVisible && shownIssueGroup ? issueStreaming : state.isStreaming
-      }
+      onSendMessage={handleSendMessage}
+      isStreaming={state.isStreaming}
       onAbortMessage={handleAbortMessage}
       onSubmitQueuedEdit={handleSubmitQueuedEdit}
       editingQueuedId={state.editingQueuedId}
@@ -186,10 +122,9 @@ export function useIssueComposer(input: {
       currentModel={currentModel}
       onModelSelect={handleModelSelect}
       onModelPopupClose={handleModelPopupClose}
-      closed={issueClosed}
-      showDraftControls={isDraftSession && !(assistantVisible && shownIssueGroup)}
+      showDraftControls={isDraftSession}
     />
   );
 
-  return { showIssueChrome, issueSessionHeader, sendIssueMessage, composer };
+  return { composer };
 }

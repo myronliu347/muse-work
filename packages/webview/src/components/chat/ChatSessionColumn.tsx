@@ -48,8 +48,6 @@ export function ChatSessionColumn(input: {
   handleConfirmation: (confirmationId: string, decision?: ConfirmationDecision) => void;
   handleRejection: (confirmationId: string) => void;
   composer: ReactNode;
-  issueSessionHeader: ReactNode;
-  showIssueChrome: boolean;
   /** Measured width of this chat container (chat + dock). */
   chatColumnWidth: number;
   chatMinWidth: number;
@@ -87,8 +85,6 @@ export function ChatSessionColumn(input: {
     handleConfirmation,
     handleRejection,
     composer,
-    issueSessionHeader,
-    showIssueChrome,
     chatColumnWidth,
     chatMinWidth,
   } = input;
@@ -163,8 +159,6 @@ export function ChatSessionColumn(input: {
       onConfirm={handleConfirmation}
       onReject={handleRejection}
       composer={composer}
-      issueSessionHeader={issueSessionHeader}
-      hideChatTitle={showIssueChrome}
       chatColumnWidth={chatColumnWidth}
       chatMinWidth={chatMinWidth}
     />

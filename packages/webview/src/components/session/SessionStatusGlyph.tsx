@@ -95,9 +95,7 @@ export function issueGroupActivity(
     presence,
     label: issueSidebarStatusLabel({
       status: group.status,
-      agentMode: group.agentMode,
-      running,
-      sessionStatus: statusSession?.sessionStatus,
+      followMode: group.followMode,
     }),
   };
 }
@@ -109,7 +107,9 @@ export function issueSessionBusy(
   opts: { currentSessionId?: string; isStreaming?: boolean },
 ): boolean {
   if (!sessionId) return false;
-  const session = group.sessions.find((item) => item.sessionId === sessionId);
+  const session = (group.sessions ?? []).find(
+    (item) => item.sessionId === sessionId,
+  );
   if (session?.waitingConfirmation) return false;
   if (session?.running) return true;
   return sessionId === opts.currentSessionId && Boolean(opts.isStreaming);

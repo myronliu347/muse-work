@@ -263,16 +263,14 @@ export interface MuseWorktreeSession {
   isNew: boolean;
 }
 
-export type MuseIssuePriority = "p0" | "p1" | "p2";
 export type MuseIssueStatus =
   | "pending"
-  | "planning"
-  | "executing"
-  | "review"
-  | "awaiting_close"
-  | "completed"
-  | "cancelled";
-export type MuseChecklistItemStatus = "pending" | "running" | "done";
+  | "working"
+  | "waiting"
+  | "needs_you"
+  | "done"
+  | "canceled";
+export type MuseFollowMode = "assistant" | "manual";
 export type MuseIssueType =
   | "bug"
   | "feature"
@@ -281,10 +279,11 @@ export type MuseIssueType =
   | "review"
   | "work";
 
-export interface MuseChecklistItem {
-  id: string;
-  content: string;
-  status: MuseChecklistItemStatus;
+export interface MuseIssueQuestion {
+  /** Markdown 问题说明。 */
+  text: string;
+  /** 2~4 个推荐选项；用户也可以自己输入。 */
+  options: string[];
 }
 
 /** Issue 实体，字段与 server `Issue` 对齐。 */
@@ -292,88 +291,197 @@ export interface MuseIssue {
   id: string;
   title: string;
   description: string;
-  priority: MuseIssuePriority;
   type: MuseIssueType;
   status: MuseIssueStatus;
-  agentMode?: "single" | "split";
-  workdir?: string;
-  worktreeEnabled?: boolean;
-  baseBranch?: string;
-  planningSessionId?: string;
-  executionSessionId?: string;
-  items: MuseChecklistItem[];
-  closeNote?: string;
+  followMode: MuseFollowMode;
+  /** manual 绑定的人工跟进会话，严格 1:1。 */
+  followSessionId?: string;
+  /** 仅 needs_you。 */
+  question?: MuseIssueQuestion;
+  /** 用户提交的最终文本；仅 needs_you。 */
+  answer?: string;
+  /** 仅 waiting。 */
+  waitReason?: string;
+  /** 仅 done。 */
+  conclusion?: string;
+  /** 仅 canceled。 */
+  cancelReason?: string;
   createdAt: number;
   updatedAt: number;
 }
 
-export type MuseIssueUpdateKind =
-  | "assistant"
-  | "turn"
-  | "status"
-  | "checklist"
-  | "permission"
-  | "result";
+export type MuseTaskStatus =
+  | "pending"
+  | "ready"
+  | "dispatched"
+  | "failed"
+  | "complete"
+  | "blocked";
 
-export interface MuseIssueUpdate {
+export interface MuseIssueTask {
   id: string;
-  at: number;
-  kind: MuseIssueUpdateKind;
-  summary: string;
-  detail?: string;
-  sessionId?: string;
-  messageId?: string;
-  sessionMessageId?: string;
-  changedFiles?: string[];
-  files?: string[];
-  next?: string;
-  status?: MuseIssueStatus;
-  turnId?: string;
-  permissionId?: string;
-  /** 服务端标记：这条审批请求已经不在等待中。 */
-  resolved?: boolean;
-  userPresent?: true;
-}
-
-/** 已结束 Issue 的轻量列表项；归档分页用，不带描述/清单/会话。 */
-export interface MuseClosedIssueSummary {
   issueId: string;
   title: string;
-  priority: string;
-  type?: string;
-  status: string;
-  closeNote?: string;
-  closedAt: number;
-  workdir?: string;
-  baseBranch?: string;
+  spec: string;
+  deps: string[];
+  status: MuseTaskStatus;
+  result?: string;
+  files?: string[];
+  reason?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
-/** Issue 侧栏分组：规划/执行会话（sessions 为 MuseSession，emit 时再 toEntry）。 */
+export interface MuseIssueWorkerWorktree {
+  name: string;
+  branch: string;
+  baseBranch?: string;
+  repoRoot: string;
+}
+
+export interface MuseIssueWorker {
+  /** 对应的 agent 会话 id。 */
+  id: string;
+  issueId: string;
+  workdir: string;
+  worktree?: MuseIssueWorkerWorktree;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MuseIssueWorkerView extends MuseIssueWorker {
+  session?: {
+    id: string;
+    title: string;
+    status: string;
+    workdir: string;
+    lastActiveAt: number;
+  } | null;
+}
+
+export type MuseDispatchStatus =
+  | "pending"
+  | "dispatched"
+  | "completed"
+  | "failed";
+
+export interface MuseDispatch {
+  id: string;
+  taskId: string;
+  workerId: string;
+  status: MuseDispatchStatus;
+  specSnapshot: string;
+  createdAt: number;
+  lastActivityAt: number;
+  dispatchedAt?: number;
+  endedAt?: number;
+  result?: string;
+  reason?: string;
+}
+
+export type MuseIssueProgressKind =
+  | "issue-created"
+  | "issue-status"
+  | "follow-mode"
+  | "task-created"
+  | "task-status"
+  | "dispatch-started"
+  | "dispatch-finished"
+  | "worker-progress"
+  | "dispatch-message"
+  | "question-asked"
+  | "question-answered"
+  | "artifact-added";
+
+export interface MuseIssueProgressNode {
+  id: string;
+  issueId: string;
+  kind: MuseIssueProgressKind | string;
+  summary: string;
+  detail?: string;
+  taskId?: string;
+  dispatchId?: string;
+  createdAt: number;
+}
+
+export interface MuseDispatchMessage {
+  id: string;
+  dispatchId: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface MuseDispatchQuestion {
+  id: string;
+  dispatchId: string;
+  text: string;
+  options?: string[];
+  answer?: string;
+  createdAt: number;
+  answeredAt?: number;
+}
+
+export interface MuseDeliverable {
+  path: string;
+  taskId: string;
+  taskTitle: string;
+  completedAt: number;
+}
+
+export interface MusePermissionInfo {
+  permissionId: string;
+  dispatchId: string;
+  issueId: string;
+  taskId: string;
+  sessionId: string;
+  toolName: string;
+  description: string;
+  createdAt: number;
+}
+
+/** GET /issues/:id 的详情响应。 */
+export interface MuseIssueDetail {
+  issue: MuseIssue;
+  tasks: MuseIssueTask[];
+  workers: MuseIssueWorkerView[];
+  dispatches: MuseDispatch[];
+  progress: MuseIssueProgressNode[];
+  deliverables: MuseDeliverable[];
+  questions: MuseDispatchQuestion[];
+  permissions: MusePermissionInfo[];
+}
+
+/** Issue 侧栏分组：人工跟进 + worker 会话（sessions 为 MuseSession，emit 时再 toEntry）。 */
 export interface MuseIssueGroup {
   issueId: string;
   title: string;
   description?: string;
-  priority: string;
   type?: string;
   status: string;
-  items: MuseChecklistItem[];
-  latestUpdate?: MuseIssueUpdate;
-  updates?: MuseIssueUpdate[];
-  updateCount?: number;
-  planningSessionId?: string;
-  executionSessionId?: string;
-  agentMode?: "single" | "split";
-  closeNote?: string;
+  followMode?: MuseFollowMode;
+  followSessionId?: string;
+  question?: MuseIssueQuestion;
+  answer?: string;
+  waitReason?: string;
+  conclusion?: string;
+  cancelReason?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  latestProgress?: MuseIssueProgressNode;
+  taskCounts?: {
+    total: number;
+    pending: number;
+    ready: number;
+    dispatched: number;
+    failed: number;
+    complete: number;
+    blocked: number;
+  };
   /** 关闭时间（毫秒）。 */
   closedAt?: number;
-  /** 最近更新时间（毫秒）；详情正文按需拉取时用它做缓存键。 */
-  updatedAt?: number;
   /** 侧栏悬停卡用的短预览；完整正文按需拉取。 */
   descriptionPreview?: string;
-  /** 正文最后一次被改的时间；详情按需拉取时用作缓存键。 */
-  descriptionUpdatedAt?: number;
   workdir?: string;
-  baseBranch?: string;
   sessions: MuseSession[];
 }
 
@@ -381,9 +489,9 @@ export interface MuseSessionsGrouped {
   pinned: MuseSession[];
   recent: MuseSession[];
   activeSessionId?: string;
-  /** Issue 分组：规划会话 + 执行会话（侧栏按 Issue 折叠展示）。 */
+  /** Issue 分组：人工跟进会话 + worker 会话（侧栏按 Issue 折叠展示）。 */
   issueGroups?: MuseIssueGroup[];
-  /** 已完成 / 已取消，不与进行中 Issue 混在 issueGroups。 */
+  /** done / canceled，不与进行中 Issue 混在 issueGroups。 */
   closedIssueGroups?: MuseIssueGroup[];
 }
 
@@ -394,7 +502,15 @@ export type MuseAutomationRunStatus =
   | "failed"
   | "stopped"
   | "skipped";
-export type MuseIssueEvent = "created" | "review" | "completed" | "cancelled";
+export type MuseIssueEvent =
+  | "created"
+  | "pending"
+  | "working"
+  | "waiting"
+  | "needs_you"
+  | "done"
+  | "canceled"
+  | "reopened";
 
 export type MuseAutomationTrigger =
   | { type: "cron"; expr: string }
@@ -402,8 +518,6 @@ export type MuseAutomationTrigger =
   | {
       type: "issue";
       events: MuseIssueEvent[];
-      tags?: string[];
-      priority?: "p0" | "p1" | "p2";
     };
 
 export interface MuseAutomation {
@@ -438,9 +552,7 @@ export interface MuseAutomationRun {
       id: string;
       title: string;
       status: string;
-      priority: string;
       type?: string;
-      tags?: string[];
     };
   };
   skipReason?: "rule_running" | "global_concurrency";
@@ -507,6 +619,66 @@ async function parseJson<T>(res: Response): Promise<T> {
     throw new Error(`Muse API ${res.status}: ${detail}`);
   }
   return (await res.json()) as T;
+}
+
+type Loose = Record<string, unknown>;
+
+function looseRecord(value: unknown): Loose {
+  return value && typeof value === "object" ? (value as Loose) : {};
+}
+
+function ts(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+function normalizeProgressNode(value: unknown): MuseIssueProgressNode {
+  const raw = looseRecord(value);
+  return {
+    id: typeof raw.id === "string" ? raw.id : String(raw.id ?? ""),
+    issueId: typeof raw.issueId === "string" ? raw.issueId : "",
+    kind: typeof raw.kind === "string" ? raw.kind : "issue-status",
+    summary: typeof raw.summary === "string" ? raw.summary : "",
+    ...(typeof raw.detail === "string" ? { detail: raw.detail } : {}),
+    ...(typeof raw.taskId === "string" ? { taskId: raw.taskId } : {}),
+    ...(typeof raw.dispatchId === "string" ? { dispatchId: raw.dispatchId } : {}),
+    createdAt: ts(raw.createdAt ?? raw.at),
+  };
+}
+
+function normalizeProgressList(value: unknown): MuseIssueProgressNode[] {
+  return Array.isArray(value) ? value.map(normalizeProgressNode) : [];
+}
+
+function normalizeIssueDetail(value: unknown): MuseIssueDetail {
+  // The detail endpoint returns `{issue, tasks, workers, dispatches, progress,
+  // deliverables, questions, permissions}`. Accept either a flat payload or
+  // the shape where the list fields sit beside a nested `issue` too; both
+  // normalize to the same result.
+  const raw = looseRecord(value);
+  const nested = looseRecord(raw.detail);
+  const issue = looseRecord(raw.issue ?? nested.issue ?? raw);
+  const pick = <T>(key: string, fallback: T): T => {
+    const found = raw[key] ?? nested[key];
+    return (found === undefined ? fallback : (found as T));
+  };
+  const progress = normalizeProgressList(
+    pick("progress", pick("nodes", normalizeProgressList(raw.updates))),
+  );
+  return {
+    issue: issue as unknown as MuseIssue,
+    tasks: (pick("tasks", []) ?? []) as MuseIssueTask[],
+    workers: (pick("workers", []) ?? []) as MuseIssueWorkerView[],
+    dispatches: (pick("dispatches", []) ?? []) as MuseDispatch[],
+    progress,
+    deliverables: (pick("deliverables", []) ?? []) as MuseDeliverable[],
+    questions: (pick("questions", []) ?? []) as MuseDispatchQuestion[],
+    permissions: (pick("permissions", []) ?? []) as MusePermissionInfo[],
+  };
 }
 
 export class MuseApiClient {
@@ -1324,130 +1496,118 @@ export class MuseApiClient {
     return parseJson(res);
   }
 
-  async listIssues(): Promise<{ issues: MuseIssue[] }> {
-    const res = await this.request("/issues");
-    return parseJson(res);
+  async listIssues(opts?: {
+    all?: boolean;
+    status?: MuseIssueStatus;
+  }): Promise<{ issues: MuseIssue[] }> {
+    const params = new URLSearchParams();
+    if (opts?.all) params.set("all", "1");
+    if (opts?.status) params.set("status", opts.status);
+    const query = params.toString();
+    const res = await this.request(`/issues${query ? `?${query}` : ""}`);
+    const data = (await parseJson(res)) as { issues?: MuseIssue[] };
+    return { issues: Array.isArray(data.issues) ? data.issues : [] };
   }
 
-  async generateIssueSummary(id: string): Promise<string> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/summary`,
-      { method: "POST" },
-    );
-    const data = (await parseJson(res)) as { summary?: unknown };
-    if (typeof data.summary !== "string") {
-      throw new Error("empty summary");
-    }
-    return data.summary;
-  }
-
-  async listClosedIssues(
-    offset = 0,
-    limit = 20,
-  ): Promise<{
-    issues: MuseClosedIssueSummary[];
-    hasMore: boolean;
-    total: number;
-  }> {
-    const params = new URLSearchParams({
-      offset: String(Math.max(0, Math.floor(offset))),
-      limit: String(Math.max(1, Math.floor(limit))),
-    });
-    const res = await this.request(`/issues/closed?${params.toString()}`);
-    return parseJson(res);
-  }
-
-  async getIssue(id: string): Promise<{ issue: MuseIssue }> {
+  async getIssue(id: string): Promise<MuseIssueDetail> {
     const res = await this.request(`/issues/${encodeURIComponent(id)}`);
-    return parseJson(res);
+    return normalizeIssueDetail(await parseJson(res));
   }
 
-  async listIssueUpdates(
+  async listIssueProgress(
     id: string,
     opts?: { limit?: number; before?: string },
-  ): Promise<{ updates: MuseIssueUpdate[]; hasMore: boolean }> {
+  ): Promise<{ nodes: MuseIssueProgressNode[]; hasMore: boolean }> {
     const params = new URLSearchParams();
     if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
     if (opts?.before) params.set("before", opts.before);
     const query = params.toString();
     const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/updates${query ? `?${query}` : ""}`,
+      `/issues/${encodeURIComponent(id)}/progress${query ? `?${query}` : ""}`,
     );
-    return parseJson(res);
+    const data = (await parseJson(res)) as Loose;
+    const nodes = normalizeProgressList(data.nodes ?? data.progress ?? data.updates);
+    const hasMore =
+      typeof data.hasMore === "boolean"
+        ? data.hasMore
+        : nodes.length >= (opts?.limit ?? 50);
+    return { nodes, hasMore };
   }
 
-  async createIssue(input: {
-    title: string;
-    description?: string;
-    priority?: MuseIssuePriority;
-    type?: MuseIssueType;
-  }): Promise<{ issue: MuseIssue }> {
-    const res = await this.request("/issues", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    return parseJson(res);
-  }
-
-  /** 删除一条还没开过会话的待办事项。 */
-  async deleteIssue(id: string): Promise<{ ok: true }> {
-    const res = await this.request(`/issues/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    return parseJson(res);
-  }
-
-  async updateIssue(
+  private postUserIssue<T>(
     id: string,
-    patch: {
-      title?: string;
-      description?: string;
-      priority?: MuseIssuePriority;
-      type?: MuseIssueType;
-    },
-  ): Promise<{ issue: MuseIssue }> {
-    const res = await this.request(`/issues/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    return parseJson(res);
+    action: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.request(
+      `/user/issues/${encodeURIComponent(id)}/${action}`,
+      {
+        method: "POST",
+        ...(body === undefined
+          ? {}
+          : {
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+      },
+    ).then((res) => parseJson<T>(res));
+  }
+
+  async answerIssue(id: string, text: string): Promise<{ issue: MuseIssue }> {
+    return this.postUserIssue(id, "answer", { text });
+  }
+
+  /** Ask the issue's AI session to draft a concise completion conclusion. */
+  async generateIssueSummary(id: string): Promise<string> {
+    const data = await this.postUserIssue<{ summary?: unknown }>(id, "summary");
+    if (typeof data.summary !== "string" || !data.summary.trim()) {
+      throw new Error("empty summary");
+    }
+    return data.summary;
   }
 
   async completeIssue(
     id: string,
-    note: string,
+    conclusion: string,
   ): Promise<{ issue: MuseIssue }> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/complete`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ note }),
-      },
-    );
-    return parseJson(res);
+    return this.postUserIssue(id, "complete", { conclusion });
   }
 
-  async undoIssueClose(id: string): Promise<{ issue: MuseIssue }> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/undo-close`,
-      { method: "POST" },
-    );
-    return parseJson(res);
+  async cancelIssue(
+    id: string,
+    cancelReason: string,
+  ): Promise<{ issue: MuseIssue }> {
+    return this.postUserIssue(id, "cancel", { cancelReason });
   }
 
-  async cancelIssue(id: string, note: string): Promise<{ issue: MuseIssue }> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/cancel`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ note }),
-      },
-    );
-    return parseJson(res);
+  async reopenIssue(id: string): Promise<{ issue: MuseIssue }> {
+    return this.postUserIssue(id, "reopen");
+  }
+
+  async setIssueFollowMode(
+    id: string,
+    input: {
+      mode: MuseFollowMode;
+      sessionId?: string;
+      workdir?: string;
+      worktree?: MuseIssueWorkerWorktree;
+    },
+  ): Promise<{
+    issue: MuseIssue;
+    session?: { id: string; title?: string; workdir?: string };
+  }> {
+    return this.postUserIssue(id, "follow-mode", input);
+  }
+
+  async bindIssueFollowSession(
+    id: string,
+    input: {
+      sessionId?: string;
+      workdir?: string;
+      worktree?: MuseIssueWorkerWorktree;
+    },
+  ): Promise<{ issue: MuseIssue }> {
+    return this.postUserIssue(id, "follow-session", input);
   }
 
   async listAutomations(): Promise<{ automations: MuseAutomation[] }> {
@@ -1535,63 +1695,6 @@ export class MuseApiClient {
 
   async getSession(id: string): Promise<MuseSession> {
     const res = await this.request(`/sessions/${encodeURIComponent(id)}`);
-    return parseJson(res);
-  }
-
-  async openPlanningSession(
-    id: string,
-    body: {
-      workdir: string;
-      worktreeEnabled: boolean;
-      baseBranch?: string;
-      worktreeName?: string;
-      worktreeBranch?: string;
-      worktreeRepoRoot?: string;
-      agentMode?: "single" | "split";
-    },
-  ): Promise<{ sessionId: string; workdir: string }> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/planning-session`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      },
-    );
-    return parseJson(res);
-  }
-
-  async setIssueItems(
-    id: string,
-    items: Array<{
-      id?: string;
-      content: string;
-      status?: MuseChecklistItemStatus;
-    }>,
-  ): Promise<{ issue: MuseIssue }> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/items`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ items }),
-      },
-    );
-    return parseJson(res);
-  }
-
-  async dispatchIssue(
-    id: string,
-    input: { itemId: string; prompt?: string },
-  ): Promise<{ executionSessionId: string }> {
-    const res = await this.request(
-      `/issues/${encodeURIComponent(id)}/dispatch`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-      },
-    );
     return parseJson(res);
   }
 

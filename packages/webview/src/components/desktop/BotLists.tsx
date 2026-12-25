@@ -48,19 +48,16 @@ export type BotListQueueItem = {
 export type BotListIssue = {
   issueId: string;
   title: string;
-  priority: string;
   /** bug | feature | research | analysis | review | work。缺省 work。 */
   type?: string;
+  status?: string;
+  followMode?: "assistant" | "manual";
   /** 侧栏同一套：等待确认、正在运行、未读完成。 */
   presence?: IssuePresence | null;
-  /** 进行中 / 空闲 / 失败 / 执行中 等。 */
+  /** 待处理 / 进行中 / 等待外部 / 等你回答 / 已完成 / 已取消。 */
   statusLabel?: string;
-  /** 已经有规划 / 执行会话；没有就是待办。 */
-  started?: boolean;
-  /** 悬停时盖在行右侧。已经停在这条会话上时为空。 */
-  openLabel?: "打开会话" | "切到会话" | null;
-  /** 最近一条进展。 */
-  latestUpdate?: { summary: string; at: number };
+  /** 最近一条自动进展。 */
+  latestProgress?: { summary: string; createdAt: number };
   /** 未读进展条数。 */
   unreadCount?: number;
 };
@@ -180,10 +177,6 @@ const toolStyle: CSSProperties = {
   padding: 0,
 };
 
-function priorityLabel(priority: string): string {
-  return /^p\d$/i.test(priority) ? priority.toUpperCase() : priority;
-}
-
 function formatQueueTime(time: number | undefined): string {
   if (typeof time !== "number" || !Number.isFinite(time)) return "";
   const date = new Date(time);
@@ -288,15 +281,17 @@ export function IssueRowContent({ issue }: { issue: BotListIssue }) {
           {issue.statusLabel ? (
             <span className="bot-list-status">{issue.statusLabel}</span>
           ) : null}
-          <span className="bot-list-priority">{priorityLabel(issue.priority)}</span>
+          {issue.followMode === "manual" ? (
+            <span className="bot-list-status">人工跟进</span>
+          ) : null}
         </span>
-        {issue.latestUpdate ? (
+        {issue.latestProgress ? (
           <span className="bot-list-sub-line">
             <span className="bot-list-preview">
-              <span className="bot-list-preview-text">{issue.latestUpdate.summary}</span>
+              <span className="bot-list-preview-text">{issue.latestProgress.summary}</span>
             </span>
             <span className="bot-list-time">
-              {formatUpdateTime(issue.latestUpdate.at)}
+              {formatUpdateTime(issue.latestProgress.createdAt)}
             </span>
           </span>
         ) : null}
@@ -345,15 +340,6 @@ export function IssueRows({
             >
               <IssueRowContent issue={issue} />
             </button>
-            {issue.openLabel && onOpenIssue ? (
-              <button
-                type="button"
-                className="bot-list-open"
-                onClick={() => onOpenIssue(issue.issueId)}
-              >
-                {issue.openLabel}
-              </button>
-            ) : null}
           </li>
         );
       })}

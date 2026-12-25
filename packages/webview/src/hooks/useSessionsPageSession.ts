@@ -17,7 +17,6 @@ export function useSessionsPageSession({
   postToHost,
   assistantVisible,
   workspaceActive,
-  openIssueSessionId,
 }: {
   hostRef: React.MutableRefObject<DesktopHostProps | undefined>;
   currentSession: { id?: string; workdir?: string } | undefined;
@@ -27,7 +26,6 @@ export function useSessionsPageSession({
   postToHost: (message: Record<string, unknown>) => void;
   assistantVisible: boolean;
   workspaceActive: string;
-  openIssueSessionId: string | undefined;
 }) {
   const state = { currentSession };
   const workspace = { active: workspaceActive };
@@ -115,14 +113,12 @@ export function useSessionsPageSession({
       return;
     }
 
-    if (!assistantVisible || workspace.active === "bot" || !openIssueSessionId) return;
-    if (currentId === openIssueSessionId) return;
-    postToHost({ command: "desktopSelectSession", sessionId: openIssueSessionId });
+    void assistantVisible;
+    void workspace;
   }, [
     assistantVisible,
     onSessionsSurface,
     workspace.active,
-    openIssueSessionId,
     state.currentSession?.id,
     state.currentSession?.workdir,
     postToHost,

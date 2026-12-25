@@ -17,6 +17,7 @@ import {
   lintMemoryDir,
 } from "../src/services/memoryDreamLint.js";
 import { rebuildFlatIndex } from "../src/services/memoryDreamIndex.js";
+import { createIssueStore } from "../src/services/issue/store.js";
 import {
   applyDream,
   listBackups,
@@ -51,6 +52,18 @@ import type { MemoryDreamTarget } from "../src/services/memoryDreams.js";
 
 function tempHome(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "muse-dream-"));
+}
+
+/** Seed issue_progress rows at the given createdAt values. */
+function seedIssueProgress(home: string, times: number[]): void {
+  let tick = Math.min(...times, 1);
+  const store = createIssueStore({ home, now: () => tick });
+  const issue = store.createIssue({ title: "seed" });
+  for (const at of times) {
+    tick = at;
+    store.addProgress({ issueId: issue.id, kind: "issue-status", summary: "s" });
+  }
+  store.close();
 }
 
 function writeMemory(
@@ -214,29 +227,14 @@ describe("memoryDreamStore", () => {
 describe("memoryDreamGate", () => {
   it("counts only progress records newer than the cutoff", () => {
     const home = tempHome();
-    const dir = path.join(home, ".muse-work", "db", "issue-progress");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "i1.jsonl"),
-      [
-        JSON.stringify({ kind: "turn", at: 100 }),
-        JSON.stringify({ kind: "status", at: 200 }),
-        "",
-      ].join("\n"),
-    );
+    seedIssueProgress(home, [100, 200]);
     expect(countIssueProgressSince(home, 150)).toBe(1);
     expect(countIssueProgressSince(home, 1000)).toBe(0);
   });
 
-  it("ignores torn lines", () => {
+  it("returns zero when the issue database does not exist", () => {
     const home = tempHome();
-    const dir = path.join(home, ".muse-work", "db", "issue-progress");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "i1.jsonl"),
-      `${JSON.stringify({ at: 200 })}\n{"at": 30`,
-    );
-    expect(countIssueProgressSince(home, 150)).toBe(1);
+    expect(countIssueProgressSince(home, 150)).toBe(0);
   });
 
   it("detects memory files changed after the cutoff", () => {
@@ -408,12 +406,7 @@ describe("memoryDreamGate", () => {
     expect(none.skipReason).toBe("no_change");
 
     // Issue progress alone triggers the assistant target.
-    const progressDir = path.join(home, ".muse-work", "db", "issue-progress");
-    fs.mkdirSync(progressDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(progressDir, "i1.jsonl"),
-      JSON.stringify({ kind: "turn", at: now }) + "\n",
-    );
+    seedIssueProgress(home, [now]);
     const viaIssue = evaluateDreamGate({
       home,
       target: { ...target, lastRunAt: now - 60_000 },

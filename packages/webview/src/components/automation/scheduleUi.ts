@@ -28,9 +28,13 @@ export const CYCLE_OPTIONS: Array<{
 
 export const ISSUE_EVENTS: Array<{ value: MuseIssueEvent; label: string }> = [
   { value: "created", label: "创建" },
-  { value: "review", label: "待审核" },
-  { value: "completed", label: "完成" },
-  { value: "cancelled", label: "取消" },
+  { value: "pending", label: "进入待处理" },
+  { value: "working", label: "进入进行中" },
+  { value: "waiting", label: "进入等待外部" },
+  { value: "needs_you", label: "等你回答" },
+  { value: "done", label: "完成" },
+  { value: "canceled", label: "取消" },
+  { value: "reopened", label: "重开" },
 ];
 
 function parseTime(time: string): { hour: number; minute: number } {
@@ -50,20 +54,8 @@ function formatTime(hour: number, minute: number): string {
 
 export function compileIssueTrigger(input: {
   events: MuseIssueEvent[];
-  tags?: string[];
-  priority?: "p0" | "p1" | "p2";
 }): Extract<MuseAutomationTrigger, { type: "issue" }> {
-  const trigger: Extract<MuseAutomationTrigger, { type: "issue" }> = {
-    type: "issue",
-    events: [...input.events],
-  };
-  if (input.tags && input.tags.length > 0) {
-    trigger.tags = [...input.tags];
-  }
-  if (input.priority) {
-    trigger.priority = input.priority;
-  }
-  return trigger;
+  return { type: "issue", events: [...input.events] };
 }
 
 export function compileSchedule(ui: MuseScheduleUi): MuseAutomationTrigger {

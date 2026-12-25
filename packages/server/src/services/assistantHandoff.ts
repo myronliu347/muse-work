@@ -4,8 +4,11 @@ import { getMuseHomeDir } from "@muse-work/provider";
 import { getLogger } from "../utils/logger.js";
 import { resolveAssistantWorkdir } from "./assistant/session.js";
 import type { createAssistantMessageLog } from "./assistant/messages.js";
-import type { Issue, IssueStore } from "./issueStore.js";
-import type { IssueProgressStore, IssueUpdate } from "./issueProgress.js";
+import type {
+  Issue,
+  IssueProgressNode,
+  IssueStore,
+} from "./issue/index.js";
 import type { WsHub } from "./wsHub.js";
 
 /**
@@ -87,8 +90,7 @@ export interface AssistantHandoffOptions {
   home: string;
   sessions: { list(): HandoffSession[] };
   runner: HandoffRunner;
-  issues: Pick<IssueStore, "listActive">;
-  issueProgress: Pick<IssueProgressStore, "latest" | "list">;
+  issues: Pick<IssueStore, "listActiveIssues" | "listProgress">;
   assistantLog: HandoffLog;
   hub: Pick<WsHub, "broadcastAll">;
   /** 助手的运行时是否正在处理或队列里还有事件。 */
@@ -109,16 +111,13 @@ export interface AssistantHandoffService {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: "待规划",
-  planning: "规划中",
-  executing: "执行中",
-  review: "待审核",
-  awaiting_close: "待关闭",
-  completed: "已完成",
-  cancelled: "已取消",
+  pending: "待处理",
+  working: "进行中",
+  waiting: "等待外部",
+  needs_you: "等你回答",
+  done: "已完成",
+  canceled: "已取消",
 };
-
-const PRIORITY_RANK: Record<string, number> = { p0: 0, p1: 1, p2: 2 };
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -234,22 +233,21 @@ function writeAtomically(file: string, content: string): void {
 
 export interface HandoffIssueFacts {
   issue: Issue;
-  latest?: IssueUpdate;
-  updates: IssueUpdate[];
+  latest?: IssueProgressNode;
+  updates: IssueProgressNode[];
 }
 
 export function collectHandoffFacts(args: {
   issues: Issue[];
-  issueProgress: Pick<IssueProgressStore, "latest" | "list">;
+  issueStore: Pick<IssueStore, "listProgress">;
   since: number;
 }): HandoffIssueFacts[] {
   return args.issues.map((issue) => {
-    const latest = args.issueProgress.latest(issue.id);
-    const listed = args.issueProgress.list(issue.id, { limit: 30 }).updates;
+    const listed = args.issueStore.listProgress(issue.id, { limit: 30 });
     return {
       issue,
-      ...(latest ? { latest } : {}),
-      updates: listed.filter((update) => update.at > args.since),
+      ...(listed.nodes[0] ? { latest: listed.nodes[0] } : {}),
+      updates: listed.nodes.filter((node) => node.createdAt > args.since),
     };
   });
 }
@@ -262,30 +260,24 @@ export function buildHandoffMaterial(args: {
     message: string;
   }>;
 }): string {
-  const sorted = [...args.facts].sort((a, b) => {
-    const priority =
-      (PRIORITY_RANK[a.issue.priority] ?? 9) -
-      (PRIORITY_RANK[b.issue.priority] ?? 9);
-    return priority !== 0 ? priority : b.issue.updatedAt - a.issue.updatedAt;
-  });
+  const sorted = [...args.facts].sort(
+    (a, b) => b.issue.updatedAt - a.issue.updatedAt,
+  );
 
   const updates = sorted
     .flatMap(({ issue, updates: issueUpdates }) =>
       issueUpdates.map((update) => ({ issue, update })),
     )
-    .sort((a, b) => b.update.at - a.update.at)
+    .sort((a, b) => b.update.createdAt - a.update.createdAt)
     .slice(0, MAX_UPDATES);
 
   const waiting = sorted.filter(
-    ({ issue }) =>
-      issue.status === "review" ||
-      issue.status === "awaiting_close" ||
-      issue.replyPending,
+    ({ issue }) => issue.status === "waiting" || issue.status === "needs_you",
   );
 
   const nextSteps: string[] = [];
   for (const { issue, latest } of sorted) {
-    const next = latest?.next?.trim();
+    const next = latest?.summary?.trim();
     if (!next) continue;
     if (nextSteps.some((item) => item === next)) continue;
     nextSteps.push(next);
@@ -313,20 +305,10 @@ export function buildHandoffMaterial(args: {
             .slice(0, MAX_ISSUES)
             .map(({ issue, latest }) => {
               const status = STATUS_LABEL[issue.status] ?? issue.status;
-              const done = issue.items.filter(
-                (item) => item.status === "done",
-              ).length;
-              const checklist =
-                issue.items.length > 0
-                  ? ` · 清单 ${done}/${issue.items.length}`
-                  : "";
-              const head = `- **${issue.priority} · ${oneLine(issue.title, 80)}**（\`${issue.id}\`）· ${status}${checklist}`;
+              const head = `- **${oneLine(issue.title, 80)}**（\`${issue.id}\`）· ${issue.type} · ${status}`;
               const lines = [head];
               if (latest?.summary) {
                 lines.push(`  - 最新：${oneLine(latest.summary)}`);
-              }
-              if (latest?.next) {
-                lines.push(`  - 下一步：${oneLine(latest.next)}`);
               }
               return lines.join("\n");
             })
@@ -342,7 +324,7 @@ export function buildHandoffMaterial(args: {
         : updates
             .map(
               ({ issue, update }) =>
-                `- ${clock(new Date(update.at))} ${oneLine(issue.title, 40)}：${oneLine(update.summary)}`,
+                `- ${clock(new Date(update.createdAt))} ${oneLine(issue.title, 40)}：${oneLine(update.summary)}`,
             )
             .join("\n"),
     ].join("\n\n"),
@@ -356,12 +338,10 @@ export function buildHandoffMaterial(args: {
         : waiting
             .map(({ issue }) => {
               const label =
-                issue.status === "review"
-                  ? "待审核"
-                  : issue.status === "awaiting_close"
-                    ? "待关闭"
-                    : "等你回话";
-              return `- ${oneLine(issue.title, 80)}：${label}`;
+                issue.status === "waiting"
+                  ? issue.waitReason || "等待外部"
+                  : issue.question?.text || "等你回话";
+              return `- ${oneLine(issue.title, 80)}：${oneLine(label, 80)}`;
             })
             .join("\n"),
     ].join("\n\n"),
@@ -511,10 +491,10 @@ export function createAssistantHandoff(
     const displaySince = config.lastRunAt ?? atMs - 24 * 60 * 60 * 1000;
 
     try {
-      const active = options.issues.listActive();
+      const active = options.issues.listActiveIssues();
       const facts = collectHandoffFacts({
         issues: active,
-        issueProgress: options.issueProgress,
+        issueStore: options.issues,
         since: displaySince,
       });
       const recentMessages = options.assistantLog.page({ limit: 50 }).messages;

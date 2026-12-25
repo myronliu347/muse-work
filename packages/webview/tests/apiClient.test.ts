@@ -83,59 +83,122 @@ describe("MuseApiClient", () => {
 });
 
 describe("MuseApiClient issues", () => {
-  it("listIssues GETs /issues", async () => {
+  const issue = {
+    id: "i1",
+    title: "修登录",
+    description: "",
+    type: "bug",
+    status: "working",
+    followMode: "assistant",
+    createdAt: 1,
+    updatedAt: 2,
+  };
+
+  it("listIssues GETs /issues and keeps the new Issue fields", async () => {
     const fetches: string[] = [];
     const client = new MuseApiClient({
       baseUrl: "http://127.0.0.1:9",
       fetch: async (url, init) => {
         fetches.push(`${init?.method ?? "GET"} ${url}`);
-        return new Response(
+        return new Response(JSON.stringify({ issues: [issue] }), { status: 200 });
+      },
+    });
+    const body = await client.listIssues();
+    expect(fetches[0]).toBe("GET http://127.0.0.1:9/issues");
+    expect(body.issues[0]?.followMode).toBe("assistant");
+    expect(body.issues[0]?.status).toBe("working");
+  });
+
+  it("getIssue normalizes the detail payload", async () => {
+    const client = new MuseApiClient({
+      baseUrl: "http://127.0.0.1:9",
+      fetch: async () =>
+        new Response(
           JSON.stringify({
-            issues: [
+            issue,
+            tasks: [
               {
-                id: "i1",
-                title: "修登录",
-                description: "",
-                priority: "p1",
-                type: "bug",
-                status: "pending",
-                items: [],
+                id: "t1",
+                issueId: "i1",
+                title: "修",
+                spec: "s",
+                deps: [],
+                status: "complete",
+                result: "ok",
+                files: ["/tmp/a.md"],
                 createdAt: 1,
-                updatedAt: 1,
+                updatedAt: 2,
               },
             ],
+            workers: [],
+            dispatches: [],
+            progress: [{ id: "p1", issueId: "i1", kind: "task-status", summary: "done", createdAt: 3 }],
+            deliverables: [
+              { path: "/tmp/a.md", taskId: "t1", taskTitle: "修", completedAt: 2 },
+            ],
+            questions: [],
+            permissions: [],
+          }),
+          { status: 200 },
+        ),
+    });
+    const detail = await client.getIssue("i1");
+    expect(detail.issue.title).toBe("修登录");
+    expect(detail.tasks[0]?.status).toBe("complete");
+    expect(detail.progress[0]?.createdAt).toBe(3);
+    expect(detail.deliverables[0]?.path).toBe("/tmp/a.md");
+  });
+
+  it("listIssueProgress pages with before and reads {nodes,hasMore}", async () => {
+    const urls: string[] = [];
+    const client = new MuseApiClient({
+      baseUrl: "http://127.0.0.1:9",
+      fetch: async (url) => {
+        urls.push(String(url));
+        return new Response(
+          JSON.stringify({
+            nodes: [{ id: "p2", issueId: "i1", kind: "issue-status", summary: "s", createdAt: 4 }],
+            hasMore: true,
           }),
           { status: 200 },
         );
       },
     });
-    const body = await client.listIssues();
-    expect(fetches[0]).toBe("GET http://127.0.0.1:9/issues");
-    expect(body.issues[0]?.priority).toBe("p1");
+    const page = await client.listIssueProgress("i1", { limit: 10, before: "p3" });
+    expect(urls[0]).toBe("http://127.0.0.1:9/issues/i1/progress?limit=10&before=p3");
+    expect(page.nodes[0]?.id).toBe("p2");
+    expect(page.hasMore).toBe(true);
   });
 
-  it("createIssue POSTs /issues with body", async () => {
-    const fetches: Array<{ method?: string; url: string; body?: string }> = [];
+  it("human writes use /user/issues endpoints with the new field names", async () => {
+    const fetches: Array<{ url: string; body?: string }> = [];
     const client = new MuseApiClient({
       baseUrl: "http://127.0.0.1:9",
       fetch: async (url, init) => {
-        fetches.push({ method: init?.method, url, body: init?.body as string });
-        return new Response(JSON.stringify({ issue: { id: "i9" } }), {
-          status: 201,
+        fetches.push({
+          url: String(url),
+          ...(init?.body ? { body: init.body as string } : {}),
         });
+        return new Response(JSON.stringify({ issue }), { status: 200 });
       },
     });
-    await client.createIssue({
-      title: "x",
-      priority: "p0",
-      type: "bug",
+    await client.answerIssue("i1", "A");
+    await client.completeIssue("i1", "done");
+    await client.cancelIssue("i1", "stop");
+    await client.reopenIssue("i1");
+    await client.setIssueFollowMode("i1", { mode: "manual", sessionId: "s1" });
+    expect(fetches[0]).toEqual({
+      url: "http://127.0.0.1:9/user/issues/i1/answer",
+      body: JSON.stringify({ text: "A" }),
     });
-    expect(fetches[0]?.method).toBe("POST");
-    expect(fetches[0]?.url).toBe("http://127.0.0.1:9/issues");
-    expect(JSON.parse(fetches[0]?.body ?? "{}")).toEqual({
-      title: "x",
-      priority: "p0",
-      type: "bug",
+    expect(fetches[1]?.url).toBe("http://127.0.0.1:9/user/issues/i1/complete");
+    expect(JSON.parse(fetches[1]?.body ?? "{}")).toEqual({ conclusion: "done" });
+    expect(JSON.parse(fetches[2]?.body ?? "{}")).toEqual({ cancelReason: "stop" });
+    expect(fetches[3]?.url).toBe("http://127.0.0.1:9/user/issues/i1/reopen");
+    expect(fetches[3]?.body).toBeUndefined();
+    expect(JSON.parse(fetches[4]?.body ?? "{}")).toEqual({
+      mode: "manual",
+      sessionId: "s1",
     });
   });
 });

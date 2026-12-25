@@ -55,10 +55,7 @@ export function useHostStartupEffects({
       postToHost({ command: "desktopClearUnread", sessionIds });
     };
   }, [host?.issueGroups, postToHost, clearIssueUnreadRef]);
-  useEffect(() => {
-    if (workspaceActive === "bot") return;
-    clearIssueUnreadRef.current(workspaceActive);
-  }, [workspaceActive, host?.issueGroups, clearIssueUnreadRef]);
+  void workspaceActive;
   useEffect(() => {
     if (!queueEditWarning) return;
     const timer = setTimeout(() => patchPane({ queueEditWarning: null }), 4000);

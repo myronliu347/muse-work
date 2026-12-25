@@ -1046,7 +1046,9 @@ describe("sessionRunner concurrency / dispose", () => {
     });
     await runner.sendMessage(exec.id, "hi");
     await expect.poll(() => seen.length).toBe(2);
-    expect(JSON.stringify(seen[1].plugins ?? [])).not.toContain("plugins/issue");
+    // Worker sessions are normal sessions now: the issue plugin (mw + skills)
+    // is mounted so workers can report via `mw work ...`.
+    expect(JSON.stringify(seen[1].plugins ?? [])).toContain("plugins/issue");
     expect(seen[1].tools).toEqual(["WebSearch"]);
 
     const automation = store.create({

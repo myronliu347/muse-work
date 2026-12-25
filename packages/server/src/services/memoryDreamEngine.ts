@@ -16,7 +16,7 @@ import {
   type MemoryLintResult,
 } from "./memoryDreamLint.js";
 import { rebuildFlatIndex } from "./memoryDreamIndex.js";
-import { lastAssistantText } from "./issueDispatch.js";
+import { lastAssistantText } from "./issue/events.js";
 import {
   buildAnalyzerSystemPrompt,
   buildAnalyzerTask,

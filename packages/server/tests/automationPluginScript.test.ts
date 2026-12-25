@@ -127,7 +127,7 @@ describe("automation plugin script (automation.mjs)", () => {
         "--cron",
         "0 18 * * *",
         "--issue-events",
-        "created,review",
+        "created,working",
         "--model",
         "fast",
         "--agent",
@@ -150,7 +150,7 @@ describe("automation plugin script (automation.mjs)", () => {
     expect(created.triggers).toEqual([
       { type: "cron", expr: "0 9 * * *" },
       { type: "cron", expr: "0 18 * * *" },
-      { type: "issue", events: ["created", "review"] },
+      { type: "issue", events: ["created", "working"] },
     ]);
 
     const listed = JSON.parse((await runScript(["list"], env)).stdout) as {
@@ -216,7 +216,7 @@ describe("automation plugin script (automation.mjs)", () => {
     expect(parsed.prompt).toBe("");
   });
 
-  it("create --issue-events review --tags auth --priority p0 持久化 issue 过滤字段", async () => {
+  it("create --issue-events persists the new issue lifecycle events", async () => {
     const app = await listenTestApp();
     server = app.server;
     home = app.home;
@@ -226,17 +226,13 @@ describe("automation plugin script (automation.mjs)", () => {
       [
         "create",
         "--name",
-        "审核 auth",
+        "跟进完成",
         "--prompt",
         "检查",
         "--workdir",
         app.home,
         "--issue-events",
-        "review",
-        "--tags",
-        "auth",
-        "--priority",
-        "p0",
+        "working,done,reopened",
       ],
       env,
     );
@@ -249,12 +245,9 @@ describe("automation plugin script (automation.mjs)", () => {
       }>;
     };
     expect(parsed.triggers).toEqual([
-      {
-        type: "issue",
-        events: ["review"],
-        tags: ["auth"],
-        priority: "p0",
-      },
+      { type: "issue", events: ["working", "done", "reopened"] },
     ]);
+    expect(parsed.triggers[0]?.tags).toBeUndefined();
+    expect(parsed.triggers[0]?.priority).toBeUndefined();
   });
 });

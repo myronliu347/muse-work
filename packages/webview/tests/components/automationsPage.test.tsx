@@ -155,10 +155,8 @@ describe("automations dedicated page", () => {
               {
                 issueId: "issue-1",
                 title: "侧栏 Issue",
-                priority: "p2",
                 type: "research",
                 status: "pending",
-                items: [],
                 sessions: [
                   {
                     sessionId: "plan-1",

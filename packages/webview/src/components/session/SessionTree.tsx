@@ -3,7 +3,6 @@ import { OverflowText } from "../shared/OverflowText";
 import { Tooltip } from "../shared/Tooltip";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import { WorktreeInfoCard } from "../shared/WorktreeInfoCard";
-import { IssueChecklistCard } from "../issue/IssueChecklistCard";
 import { IssueTypeIcon } from "../issue/IssueTypeIcon";
 import { formatRelativeActiveAt } from "../../utils/time";
 import type {
@@ -12,7 +11,7 @@ import type {
   DesktopIssueGroup,
 } from "../../types";
 import { bodyPortal } from "../../utils/bodyPortal";
-import { issueSidebarStatusLabel } from "../../utils/issueStatusLabel";
+import { issueStatusLabel } from "../../utils/issueStatusLabel";
 import { displayHomePath } from "../../utils/filePathDisplay";
 import { SessionStatusGlyph } from "./SessionStatusGlyph";
 import { TrashIcon } from "../shared/HeaderIcons";
@@ -26,42 +25,6 @@ const dirName = (workdir: string): string =>
 const isMacPlatform = (): boolean =>
   typeof navigator !== "undefined" &&
   navigator.platform.toUpperCase().startsWith("MAC");
-
-/** 去掉会话标题末尾的「· 规划/执行」，避免和侧栏前缀叠两层。 */
-export function stripIssueSessionRoleSuffix(title: string): string {
-  return title.replace(/\s*·\s*(规划|执行)\s*$/u, "").trim() || title;
-}
-
-export function isSingleAgentIssue(
-  group: Pick<
-    DesktopIssueGroup,
-    "agentMode" | "executionSessionId" | "sessions"
-  >,
-): boolean {
-  if (group.agentMode === "split") return false;
-  if (group.agentMode === "single") return true;
-  return !group.executionSessionId && (group.sessions?.length ?? 0) <= 1;
-}
-
-export function issueSessionRole(
-  sessionId: string,
-  group: Pick<DesktopIssueGroup, "planningSessionId" | "executionSessionId">,
-): "planning" | "execution" | undefined {
-  if (group.planningSessionId && sessionId === group.planningSessionId) {
-    return "planning";
-  }
-  if (group.executionSessionId && sessionId === group.executionSessionId) {
-    return "execution";
-  }
-  return undefined;
-}
-
-/** 嵌套在 Issue 标题下，只标角色，不再重复父标题。 */
-export function formatIssueSessionTitle(
-  role: "planning" | "execution",
-): string {
-  return role === "planning" ? "规划" : "执行";
-}
 
 /**
  * Auto-minted task projects live under `~/.muse-work/projects/<id>` (or
@@ -164,7 +127,7 @@ export interface SessionTreeProps {
   sessionTree?: DesktopSessionGroup[];
   pinnedSessions?: DesktopSessionEntry[];
   recentSessions?: DesktopSessionEntry[];
-  /** Issue 分组：规划会话 + 执行会话（侧栏「待办事项」折叠展示）。 */
+  /** Issue 分组：人工跟进 + worker 会话（侧栏「待办事项」折叠展示）。 */
   issueGroups?: DesktopIssueGroup[];
   currentSessionId?: string;
   visibleSessionIds?: string[];
@@ -178,16 +141,8 @@ export interface SessionTreeProps {
   onOpenInEditor?: (workdir: string) => void;
   onOpenInTerminal?: (workdir: string) => void;
   onRevealInFinder?: (workdir: string) => void;
-  /** 待办事项 section 头「+」：打开新建 Issue 对话框。 */
-  onNewIssue?: () => void;
-  /** 无会话的 Issue 空态：「打开会话」。 */
-  onOpenPlanning?: (issueId: string) => void;
-  /** 进入 Issue 详情（规划/执行 Tab 在主区，侧栏不再展开子会话）。 */
+  /** 进入 Issue 详情。 */
   onSelectIssue?: (issueId: string) => void;
-  /** 分组行更多菜单「完成」。note 是一句结果结论。 */
-  onCompleteIssue?: (issueId: string, note: string) => void;
-  /** 分组行更多菜单「取消」。note 是一句原因。 */
-  onCancelIssue?: (issueId: string, note: string) => void;
 }
 
 function CollapsibleBody({
@@ -227,23 +182,13 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
   onOpenInEditor,
   onOpenInTerminal,
   onRevealInFinder,
-  onNewIssue,
-  onOpenPlanning,
   onSelectIssue,
-  onCompleteIssue,
-  onCancelIssue,
 }) => {
   const [pendingDelete, setPendingDelete] = useState<{
     sessionId: string;
     title: string;
     description?: string;
   } | null>(null);
-  const [pendingIssueAction, setPendingIssueAction] = useState<{
-    issueId: string;
-    title: string;
-    kind: "complete" | "cancel";
-  } | null>(null);
-  const [closeNote, setCloseNote] = useState("");
   const [collapsedWorkdirs, setCollapsedWorkdirs] = useState<Set<string>>(
     () => new Set(),
   );
@@ -257,18 +202,10 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
     y: number;
     workdir: string;
   } | null>(null);
-  const [issueMenu, setIssueMenu] = useState<{
-    x: number;
-    y: number;
-    issueId: string;
-  } | null>(null);
 
   useEffect(() => {
-    if (!workdirMenu && !issueMenu) return;
-    const close = () => {
-      setWorkdirMenu(null);
-      setIssueMenu(null);
-    };
+    if (!workdirMenu) return;
+    const close = () => setWorkdirMenu(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
@@ -278,7 +215,7 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
       document.removeEventListener("mousedown", close);
       document.removeEventListener("keydown", onKey);
     };
-  }, [workdirMenu, issueMenu]);
+  }, [workdirMenu]);
 
   const { pinnedSessions, recentSessions } = resolveSidebarSessions({
     sessionTree,
@@ -593,7 +530,7 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
     );
   };
 
-  /** 待办事项 section：Issue 分组（规划/执行会话）。 */
+  /** 待办事项 section：新的 Issue 列表（状态 / 类型 / 最新进展）。 */
   const renderIssuesSection = () => {
     const open = !collapsedSections.has("issues");
     const groups = issueGroups ?? [];
@@ -606,22 +543,7 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
           sectionId: "issues",
           title: "待办事项",
           testId: "desktop-session-section-issues",
-          trailing: onNewIssue ? (
-            <Tooltip text="新建 Issue" position="top">
-              <button
-                type="button"
-                className="desktop-session-section-add"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNewIssue();
-                }}
-                data-testid="desktop-session-section-issues-add"
-                aria-label="新建 Issue"
-              >
-                <span className="codicon codicon-add" aria-hidden="true" />
-              </button>
-            </Tooltip>
-          ) : null,
+          trailing: null,
         })}
         <CollapsibleBody open={open}>
           {groups.length === 0 ? (
@@ -629,194 +551,38 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
               暂无 Issue
             </div>
           ) : (
-            <>
-              {groups.map((group) => {
-                const priority = group.priority || "p1";
-                const sessions = group.sessions ?? [];
-                const issueCurrent = Boolean(
-                  currentSessionId &&
-                    sessions.some((s) => s.sessionId === currentSessionId),
-                );
-                const issueVisible =
-                  !issueCurrent &&
-                  Boolean(
-                    visibleSessionIds?.some((id) =>
-                      sessions.some((s) => s.sessionId === id),
-                    ),
-                  );
-                const statusSession =
-                  sessions.find(
-                    (s) =>
-                      s.waitingConfirmation ||
-                      s.running ||
-                      s.unreadDone,
-                  ) ?? sessions[0];
-                // Require a real session id — `undefined === undefined` would
-                // otherwise paint every empty Issue as running while streaming
-                // (e.g. assistant/automations view clears currentSessionId).
-                const statusCurrent = Boolean(
-                  statusSession?.sessionId &&
-                    statusSession.sessionId === currentSessionId,
-                );
-                const statusRunning =
-                  Boolean(statusSession?.running) ||
-                  (statusCurrent && isStreaming);
-                const statusLabel = issueSidebarStatusLabel({
-                  status: group.status,
-                  agentMode: group.agentMode,
-                  running: statusRunning,
-                  sessionStatus: statusSession?.sessionStatus,
-                });
-                const statusWaiting = Boolean(statusSession?.waitingConfirmation);
-                const statusUnread =
-                  Boolean(statusSession?.unreadDone) && !statusCurrent;
-                const statusIcon = statusWaiting ? (
-                  <SessionStatusGlyph kind="waiting" />
-                ) : statusRunning ? (
-                  <SessionStatusGlyph kind="running" />
-                ) : statusUnread ? (
-                  <span className="desktop-session-unread-dot" />
-                ) : null;
-                const worktreeSession = sessions.find((s) => s.hasWorktree);
-                const activeSession =
-                  sessions.find((s) => s.sessionId === currentSessionId) ??
-                  statusSession;
-                return (
-                  <div
-                    key={group.issueId}
-                    className="issue-sidebar-group"
-                    data-testid={`desktop-session-issue-group-${group.issueId}`}
+            <ul className="desktop-session-items issue-sidebar-items">
+              {groups.map((group) => (
+                <li key={group.issueId}>
+                  <button
+                    type="button"
+                    className="issue-sidebar-row"
+                    data-testid={`desktop-session-issue-row-${group.issueId}`}
+                    title={group.title}
+                    onClick={() => onSelectIssue?.(group.issueId)}
                   >
-                    <Tooltip
-                      text=""
-                      content={
-                        <IssueChecklistCard
-                          issueId={group.issueId}
-                          title={group.title}
-                          type={group.type}
-                          description={group.descriptionPreview}
-                          status={group.status}
-                          statusLabel={statusLabel}
-                          items={group.items ?? []}
-                        />
-                      }
-                      position="right"
-                      wrap={false}
-                    >
-                      <div
-                        className={`issue-sidebar-row${issueCurrent ? " issue-sidebar-row--current" : ""}${issueVisible ? " issue-sidebar-row--visible" : ""}`}
-                        onClick={(e) => {
-                          if (sessions.length === 0 && onOpenPlanning) {
-                            onOpenPlanning(group.issueId);
-                            return;
-                          }
-                          if (onSelectIssue) {
-                            if (isMacPlatform() ? e.metaKey : e.ctrlKey) {
-                              const sid =
-                                group.planningSessionId ??
-                                sessions[0]?.sessionId;
-                              const wd =
-                                sessions.find((s) => s.sessionId === sid)
-                                  ?.workdir ?? "";
-                              if (sid) onOpenPane(wd, sid);
-                            } else {
-                              onSelectIssue(group.issueId);
-                            }
-                            return;
-                          }
-                        }}
-                        data-testid={`desktop-session-issue-row-${group.issueId}`}
-                        aria-label={
-                          sessions.length === 0 && onOpenPlanning
-                            ? `打开会话：${group.title}`
-                            : undefined
-                        }
-                      >
-                        <span className="issue-sidebar-icon-slot">
-                          <IssueTypeIcon type={group.type} />
-                          {statusIcon ? (
-                            <span
-                              className="issue-sidebar-status-cover"
-                              aria-hidden="true"
-                            >
-                              {statusIcon}
-                            </span>
-                          ) : null}
-                        </span>
+                    <span className="issue-sidebar-icon-slot">
+                      <IssueTypeIcon type={group.type} />
+                    </span>
+                    <span className="issue-sidebar-main">
+                      <span className="issue-sidebar-title">{group.title}</span>
+                      <span className="issue-sidebar-meta">
                         <span
-                          className="issue-sidebar-title"
-                          title={group.title}
+                          className={`issue-sidebar-status issue-sidebar-status-${group.status}`}
                         >
-                          {group.title}
+                          {issueStatusLabel(group.status)}
                         </span>
-                        <span className="issue-sidebar-meta">
-                          {statusLabel ? (
-                            <span
-                              className={`issue-sidebar-status issue-sidebar-status-${group.status}`}
-                            >
-                              {statusLabel}
-                            </span>
-                          ) : null}
-                          {worktreeSession ? (
-                            <span
-                              className="desktop-session-worktree-badge"
-                              data-testid={`desktop-session-worktree-badge-${worktreeSession.sessionId}`}
-                              title={
-                                worktreeSession.worktreeName
-                                  ? `worktree ${worktreeSession.worktreeName}`
-                                  : undefined
-                              }
-                            >
-                              <span
-                                className="codicon codicon-worktree"
-                                aria-hidden="true"
-                              />
-                            </span>
-                          ) : null}
-                          {activeSession?.lastActiveAt ? (
-                            <span
-                              className="desktop-session-active-at"
-                              data-testid={`desktop-session-active-at-${activeSession.sessionId}`}
-                              title={new Date(
-                                activeSession.lastActiveAt,
-                              ).toLocaleString()}
-                            >
-                              {formatRelativeActiveAt(activeSession.lastActiveAt)}
-                            </span>
-                          ) : null}
-                          <span
-                            className={`issue-sidebar-priority issue-sidebar-priority-${priority}`}
-                          >
-                            {priority.toUpperCase()}
+                        {group.latestProgress ? (
+                          <span className="issue-sidebar-preview">
+                            {group.latestProgress.summary}
                           </span>
-                          {onCompleteIssue || onCancelIssue ? (
-                            <button
-                              type="button"
-                              className="desktop-session-workdir-add issue-sidebar-more"
-                              data-testid={`desktop-session-issue-more-${group.issueId}`}
-                              aria-label="更多"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setIssueMenu({
-                                  x: e.clientX,
-                                  y: e.clientY,
-                                  issueId: group.issueId,
-                                });
-                              }}
-                            >
-                              <span
-                                className="codicon codicon-ellipsis"
-                                aria-hidden="true"
-                              />
-                            </button>
-                          ) : null}
-                        </span>
-                      </div>
-                    </Tooltip>
-                  </div>
-                );
-              })}
-            </>
+                        ) : null}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </CollapsibleBody>
       </div>
@@ -982,101 +748,6 @@ export const SessionTree: React.FC<SessionTreeProps> = ({
           onCancel={() => setPendingDelete(null)}
         />
       )}
-      {pendingIssueAction && (
-        <ConfirmDialog
-          title={
-            pendingIssueAction.kind === "complete"
-              ? `完成「${pendingIssueAction.title}」？`
-              : `取消「${pendingIssueAction.title}」？`
-          }
-          description="关闭后不能再接着做，对应的会话记录会一起删除。若该 Issue 使用了 worktree，会同时删除隔离目录和对应分支。"
-          confirmText={
-            pendingIssueAction.kind === "complete" ? "完成" : "取消 Issue"
-          }
-          confirmDisabled={!closeNote.trim()}
-          onConfirm={() => {
-            const note = closeNote.trim();
-            if (!note) return;
-            if (pendingIssueAction.kind === "complete") {
-              onCompleteIssue?.(pendingIssueAction.issueId, note);
-            } else {
-              onCancelIssue?.(pendingIssueAction.issueId, note);
-            }
-            setCloseNote("");
-            setPendingIssueAction(null);
-          }}
-          onCancel={() => {
-            setCloseNote("");
-            setPendingIssueAction(null);
-          }}
-        >
-          <textarea
-            className="confirm-dialog-note"
-            data-testid="issue-close-note"
-            rows={2}
-            value={closeNote}
-            autoFocus
-            placeholder={
-              pendingIssueAction.kind === "complete"
-                ? "写成了什么。缺陷写上原因和方案"
-                : "一句取消原因"
-            }
-            onChange={(e) => setCloseNote(e.target.value)}
-          />
-        </ConfirmDialog>
-      )}
-      {issueMenu &&
-        bodyPortal(
-        <div
-          className="desktop-context-menu"
-          style={{ left: issueMenu.x, top: issueMenu.y }}
-          data-testid={`desktop-session-issue-menu-${issueMenu.issueId}`}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          {onCompleteIssue ? (
-            <button
-              type="button"
-              className="desktop-context-menu-item"
-              data-testid={`desktop-session-issue-complete-${issueMenu.issueId}`}
-              onClick={() => {
-                const group = (issueGroups ?? []).find(
-                  (g) => g.issueId === issueMenu.issueId,
-                );
-                setIssueMenu(null);
-                setCloseNote("");
-                setPendingIssueAction({
-                  issueId: issueMenu.issueId,
-                  title: group?.title ?? issueMenu.issueId,
-                  kind: "complete",
-                });
-              }}
-            >
-              完成
-            </button>
-          ) : null}
-          {onCancelIssue ? (
-            <button
-              type="button"
-              className="desktop-context-menu-item"
-              data-testid={`desktop-session-issue-cancel-${issueMenu.issueId}`}
-              onClick={() => {
-                const group = (issueGroups ?? []).find(
-                  (g) => g.issueId === issueMenu.issueId,
-                );
-                setIssueMenu(null);
-                setCloseNote("");
-                setPendingIssueAction({
-                  issueId: issueMenu.issueId,
-                  title: group?.title ?? issueMenu.issueId,
-                  kind: "cancel",
-                });
-              }}
-            >
-              取消
-            </button>
-          ) : null}
-        </div>,
-        )}
       {workdirMenu &&
         bodyPortal(
         <div

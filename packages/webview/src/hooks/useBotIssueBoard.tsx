@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readBotQueue, type BotListQueueItem } from "../components/desktop/BotLists";
 import type { BotWorkspaceContextValue } from "../components/desktop/BotTabs";
-import {
-  issueTabSessionId,
-  sessionActionLabel,
-  type PanelSelection,
-} from "../components/desktop/botWorkspace";
-import { issueGroupActivity } from "../components/session/SessionStatusGlyph";
+import type { PanelSelection } from "../components/desktop/botWorkspace";
+import { issueGroupActivity, type IssuePresence } from "../components/session/SessionStatusGlyph";
 import type { MuseApiClient } from "../muse/apiClient";
 import type { ChatState, DesktopHostProps } from "../types";
 import {
@@ -16,7 +12,7 @@ import {
   useIssueSeen,
 } from "../muse/issueSeen";
 
-/** Muse Bot queue, issue rows, and which issue column is on screen. */
+/** Muse Bot queue, issue rows, and which issue is selected for the detail dock. */
 export function useBotIssueBoard({
   assistantVisible,
   museApi,
@@ -60,8 +56,13 @@ export function useBotIssueBoard({
     };
   }, [assistantVisible, museApi]);
   const seen = useIssueSeen();
+
+  const allGroups = [
+    ...(host?.issueGroups ?? []),
+    ...(host?.closedIssueGroups ?? []),
+  ];
   const issueActivityById = new Map(
-    (host?.issueGroups ?? []).map((group) => [
+    allGroups.map((group) => [
       group.issueId,
       issueGroupActivity(group, {
         currentSessionId: state.currentSession?.id,
@@ -72,60 +73,42 @@ export function useBotIssueBoard({
   const botIssues = (host?.issueGroups ?? []).map((group) => {
     const activity = issueActivityById.get(group.issueId);
     const presence = activity?.presence ?? null;
-    const latest = group.latestUpdate;
-    const unreadCount = (group.updates ?? []).filter(
-      (update) =>
-        !update.userPresent &&
-        isIssueUpdateUnread(group.issueId, update.at, seen),
-    ).length;
+    const latest = group.latestProgress;
+    const unreadCount = latest
+      ? isIssueUpdateUnread(group.issueId, latest.createdAt, seen)
+        ? 1
+        : 0
+      : 0;
     return {
       issueId: group.issueId,
       title: group.title,
-      priority: group.priority,
       type: group.type,
-      presence:
-        presence === "unread" && !workspace.openIssueIds.includes(group.issueId)
-          ? null
-          : presence,
+      status: group.status,
+      followMode: group.followMode,
+      presence,
       statusLabel: activity?.label,
-      started: Boolean(issueTabSessionId(group)),
-      openLabel: issueTabSessionId(group)
-        ? sessionActionLabel(workspace, group.issueId)
-        : null,
       ...(latest
-        ? { latestUpdate: { summary: latest.summary, at: latest.at } }
+        ? {
+            latestProgress: {
+              summary: latest.summary,
+              createdAt: latest.createdAt,
+            },
+          }
         : {}),
       ...(unreadCount > 0 ? { unreadCount } : {}),
     };
   });
-  const issueTabPresence: Record<string, ReturnType<typeof issueGroupActivity>["presence"]> = {};
-  for (const [issueId, activity] of issueActivityById) {
-    issueTabPresence[issueId] = activity.presence;
+  // Presence is per ordinary session now (manual follow / worker tabs).
+  const sessionPresence: Record<string, IssuePresence | null> = {};
+  for (const group of allGroups) {
+    for (const session of group.sessions ?? []) {
+      if (session.waitingConfirmation) sessionPresence[session.sessionId] = "waiting";
+      else if (session.running) sessionPresence[session.sessionId] = "running";
+      else if (session.unreadDone) sessionPresence[session.sessionId] = "unread";
+      else sessionPresence[session.sessionId] = null;
+    }
   }
   const clearIssueUnreadRef = useRef<(issueId: string) => void>(() => {});
-  // Reclaim a tab only when its issue moved from the open list to the closed
-  // list. An issue that was already closed can still be opened read-only from
-  // the detail rail; selecting it or opening its session must not clear it.
-  const seenOpenRef = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (host?.type !== "desktop") return;
-    const open = new Set((host.issueGroups ?? []).map((group) => group.issueId));
-    const closed = new Set(
-      (host.closedIssueGroups ?? []).map((group) => group.issueId),
-    );
-    const previousOpen = seenOpenRef.current;
-    seenOpenRef.current = open;
-    if (!previousOpen) return;
-    const justClosed = new Set(
-      [...previousOpen].filter(
-        (issueId) => !open.has(issueId) && closed.has(issueId),
-      ),
-    );
-    if (justClosed.size === 0) return;
-    for (const issueId of workspace.openIssueIds) {
-      if (justClosed.has(issueId)) workspace.closeIssueTab(issueId);
-    }
-  }, [host?.type, host?.issueGroups, host?.closedIssueGroups, workspace]);
   const selectBotPanel = useCallback(
     (
       panel: Exclude<PanelSelection, { kind: "none" }>,
@@ -142,8 +125,7 @@ export function useBotIssueBoard({
   );
   useEffect(() => {
     if (workspace.panel.kind === "issue") markIssueSeen(workspace.panel.issueId);
-    if (workspace.active !== "bot") markIssueSeen(workspace.active);
-  }, [workspace.panel, workspace.active]);
+  }, [workspace.panel]);
 
   const markAllProgressSeen = useCallback(() => {
     markIssuesSeen(
@@ -153,19 +135,6 @@ export function useBotIssueBoard({
     );
   }, [botIssues]);
 
-  const openIssueGroup =
-    workspace.active === "bot"
-      ? undefined
-      : ((host?.issueGroups ?? []).find(
-          (group) => group.issueId === workspace.active,
-        ) ??
-        (host?.closedIssueGroups ?? []).find(
-          (group) => group.issueId === workspace.active,
-        ));
-  // One session at a time: the issue column shows the active issue, there is
-  // no second bot+issue split view.
-  const shownIssueGroup = openIssueGroup;
-
   return {
     botSwitchHost,
     setBotSwitchHost,
@@ -173,10 +142,9 @@ export function useBotIssueBoard({
     setBotMenu,
     botQueue,
     botIssues,
-    issueTabPresence,
+    sessionPresence,
     clearIssueUnreadRef,
     selectBotPanel,
-    shownIssueGroup,
     markAllProgressSeen,
   };
 }

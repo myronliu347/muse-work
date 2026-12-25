@@ -40,18 +40,13 @@ function issueGroup(
     issueId: "issue-1",
     title: "设计评审",
     description: "评审登录方案",
-    priority: "p1",
-    status: "pending",
-    items: [
-      { id: "i1", content: "写方案", status: "done" },
-      { id: "i2", content: "改登录", status: "pending" },
-    ],
+    type: "work",
+    status: "working",
+    followMode: "assistant",
     sessions: [
-      entry({ sessionId: "plan-1", title: "设计评审 · 规划" }),
-      entry({ sessionId: "exec-1", title: "设计评审 · 执行" }),
+      entry({ sessionId: "manual-1", title: "人工跟进会话" }),
+      entry({ sessionId: "worker-1", title: "worker 会话" }),
     ],
-    planningSessionId: "plan-1",
-    executionSessionId: "exec-1",
     ...overrides,
   };
 }
@@ -709,7 +704,7 @@ describe("DesktopSidebar pin/recent sessions", () => {
   it("keeps issue groups out of the session list", () => {
     renderSidebar({
       pinnedSessions: [entry({ sessionId: "p1", workdir: "/repo/alpha" })],
-      issueGroups: [issueGroup({ priority: "p0", title: "设计评审" })],
+      issueGroups: [issueGroup({ title: "设计评审" })],
       recentSessions: [
         entry({
           sessionId: "t1",
@@ -726,10 +721,10 @@ describe("DesktopSidebar pin/recent sessions", () => {
     expect(within(list).getByTestId("desktop-new-session")).toBeTruthy();
   });
 
-  it("does not list planning or execution sessions from issue groups", () => {
-    renderSidebar({ issueGroups: [issueGroup({ agentMode: "split" })] });
-    expect(screen.queryByTestId("desktop-session-item-plan-1")).toBeNull();
-    expect(screen.queryByTestId("desktop-session-item-exec-1")).toBeNull();
+  it("does not list worker or manual follow sessions as ordinary rows", () => {
+    renderSidebar({ issueGroups: [issueGroup()] });
+    expect(screen.queryByTestId("desktop-session-item-manual-1")).toBeNull();
+    expect(screen.queryByTestId("desktop-session-item-worker-1")).toBeNull();
     expect(screen.queryByTestId("desktop-session-section-issues")).toBeNull();
   });
 
@@ -752,9 +747,6 @@ describe("DesktopSidebar pin/recent sessions", () => {
     );
     expect(css).toMatch(
       /\.issue-sidebar-status\s*\{[^}]*display:\s*none/s,
-    );
-    expect(css).toMatch(
-      /\.issue-sidebar-row:hover \.issue-sidebar-priority/s,
     );
   });
 

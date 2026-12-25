@@ -218,7 +218,7 @@ export interface DesktopHostProps {
    */
   sessionTree: DesktopSessionGroup[];
   /**
-   * Issue 分组（侧栏「待办事项」折叠）：每个 Issue 的规划会话 + 执行会话归一组，
+   * Issue 分组（侧栏「待办事项」折叠）：每个 Issue 的人工跟进 / worker 会话归一组，
    * 与 sessionTree 同一 `desktopSessionTree` 消息推送。
    */
   issueGroups?: DesktopIssueGroup[];
@@ -269,67 +269,87 @@ export interface DesktopSessionGroup {
   sessions: DesktopSessionEntry[];
 }
 
-export type DesktopIssueUpdateKind =
-  | "assistant"
-  | "turn"
-  | "status"
-  | "checklist"
-  | "permission"
-  | "result";
+export type DesktopIssueStatus =
+  | "pending"
+  | "working"
+  | "waiting"
+  | "needs_you"
+  | "done"
+  | "canceled";
 
-/** 一条 Issue 进展；服务端存 `db/issue-progress/<issueId>.jsonl`。 */
-export interface DesktopIssueUpdate {
-  id: string;
-  at: number;
-  kind: DesktopIssueUpdateKind;
-  summary: string;
-  detail?: string;
-  sessionId?: string;
-  messageId?: string;
-  sessionMessageId?: string;
-  changedFiles?: string[];
-  files?: string[];
-  next?: string;
-  status?: string;
-  turnId?: string;
-  permissionId?: string;
-  /** 服务端标记：这条审批请求已经不在等待中。 */
-  resolved?: boolean;
-  userPresent?: true;
+export type DesktopFollowMode = "assistant" | "manual";
+
+export interface DesktopIssueQuestion {
+  text: string;
+  options: string[];
 }
 
-/** Issue 分组：同一 Issue 的规划会话 + 执行会话（侧栏按 Issue 折叠展示）。 */
+export type DesktopIssueProgressKind =
+  | "issue-created"
+  | "issue-status"
+  | "follow-mode"
+  | "task-created"
+  | "task-status"
+  | "dispatch-started"
+  | "dispatch-finished"
+  | "worker-progress"
+  | "dispatch-message"
+  | "question-asked"
+  | "question-answered"
+  | "artifact-added";
+
+/** 一条自动 Issue 进展（issue_progress 事件流）。 */
+export interface DesktopIssueProgress {
+  id: string;
+  issueId?: string;
+  kind: string;
+  summary: string;
+  detail?: string;
+  taskId?: string;
+  dispatchId?: string;
+  /** 事件创建时间（epoch ms）。 */
+  createdAt: number;
+}
+
+export interface DesktopTaskCounts {
+  total: number;
+  pending: number;
+  ready: number;
+  dispatched: number;
+  failed: number;
+  complete: number;
+  blocked: number;
+}
+
+/**
+ * Issue 列表项（sessions grouped 的 issueGroups / closedIssueGroups）。
+ * 只带列表需要的字段；Task、Dispatch、完整进展在 GET /issues/:id 里按需拉取。
+ */
 export interface DesktopIssueGroup {
   issueId: string;
   title: string;
   description?: string;
-  /** p0 | p1 | p2 */
-  priority: string;
   /** bug | feature | research | analysis | review | work。缺省按 work 展示。 */
   type?: string;
-  status: string;
-  items: Array<{ id: string; content: string; status: string }>;
-  latestUpdate?: DesktopIssueUpdate;
-  updates?: DesktopIssueUpdate[];
-  updateCount?: number;
-  planningSessionId?: string;
-  executionSessionId?: string;
-  /** single = 本会话规划并改代码；split = 规划 + 执行。 */
-  agentMode?: "single" | "split";
-  /** 完成时的结果结论，或取消时的原因。 */
-  closeNote?: string;
-  /** 关闭时间（毫秒）；已完成的列表按它分组。 */
-  closedAt?: number;
-  /** 最近更新时间（毫秒）；详情正文按需拉取时用它做缓存键。 */
+  status: DesktopIssueStatus | string;
+  followMode?: DesktopFollowMode;
+  followSessionId?: string;
+  question?: DesktopIssueQuestion;
+  answer?: string;
+  waitReason?: string;
+  conclusion?: string;
+  cancelReason?: string;
+  createdAt?: number;
   updatedAt?: number;
-  /** 侧栏悬停卡用的短预览；完整正文按需拉取。 */
+  /** 关闭时间（毫秒）；终态列表按它分组。 */
+  closedAt?: number;
+  /** 侧栏列表用的短预览；完整正文在详情里按需拉取。 */
   descriptionPreview?: string;
-  /** 正文最后一次被改的时间；详情按需拉取时用作缓存键。 */
-  descriptionUpdatedAt?: number;
+  /** 最新一条自动进展（侧栏 / 列表预览）。 */
+  latestProgress?: DesktopIssueProgress;
+  taskCounts?: DesktopTaskCounts;
   workdir?: string;
-  /** 创建 worktree 时使用的基准分支。 */
-  baseBranch?: string;
-  sessions: DesktopSessionEntry[];
+  sessions?: DesktopSessionEntry[];
 }
 
 /** A session in the desktop sidebar tree, derived from the session index (FR-024). */
@@ -415,7 +435,6 @@ export interface ThemeState {
 export type ToastAction =
   | { type: "quitAndInstall" }
   | { type: "openDownloadPage"; url: string }
-  | { type: "undoIssueClose"; issueId: string }
   | { type: "revealInFinder"; path: string };
 
 /** A non-modal in-app toast (VS Code-style, bottom-right). Desktop host only. */
@@ -757,8 +776,6 @@ export interface ChatHeaderProps {
   panelToggle?: PanelToggleProps;
   /** Conversation info trigger (rendered in the right-side header actions). */
   sessionInfo?: React.ReactNode;
-  /** Issue 详情：标题与 Tab 已在 IssueSessionHeader 展示，隐藏会话标题。 */
-  hideTitle?: boolean;
   /** Desktop: read-only branch / worktree badge in the title bar. */
   gitContext?: { branch?: string; worktreeName?: string; workdir?: string };
 }

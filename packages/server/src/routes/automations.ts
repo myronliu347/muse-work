@@ -59,25 +59,18 @@ function validateTriggers(triggers: AutomationTrigger[]): void {
       if (!Array.isArray(trigger.events) || trigger.events.length === 0) {
         throw new Error("empty events");
       }
-      const events = new Set(["created", "review", "completed", "cancelled"]);
+      const events = new Set([
+        "created",
+        "pending",
+        "working",
+        "waiting",
+        "needs_you",
+        "done",
+        "canceled",
+        "reopened",
+      ]);
       if (trigger.events.some((event) => !events.has(event))) {
         throw new Error("invalid events");
-      }
-      if (
-        trigger.priority !== undefined &&
-        trigger.priority !== "p0" &&
-        trigger.priority !== "p1" &&
-        trigger.priority !== "p2"
-      ) {
-        throw new Error("invalid priority");
-      }
-      if (trigger.tags !== undefined) {
-        if (
-          !Array.isArray(trigger.tags) ||
-          trigger.tags.some((tag) => typeof tag !== "string")
-        ) {
-          throw new Error("invalid tags");
-        }
       }
     } else {
       throw new Error("invalid trigger");

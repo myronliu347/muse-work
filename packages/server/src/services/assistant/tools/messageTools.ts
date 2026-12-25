@@ -1,5 +1,4 @@
 import type { AssistantApp } from "@muse-work/plugin-sdk";
-import { ISSUE_UPDATE_FILES_MAX } from "../../issueProgress.js";
 import { userMessageText } from "../../sessionRunner/serialization.js";
 import { ASSISTANT_TEXT_MAX } from "../messages.js";
 import {
@@ -14,6 +13,7 @@ import {
 } from "./toolKit.js";
 
 const SEND_MESSAGE_BODY_MAX = 200;
+const SEND_MESSAGE_FILES_MAX = 10;
 
 function userWantsFullText(log: AssistantToolDeps["log"]): boolean {
   const messages = log.page({ limit: 50 }).messages;
@@ -132,7 +132,7 @@ function truncateCodePoints(input: string, max: number): { text: string; truncat
 export function createMessageTools(deps: AssistantToolDeps) {
   const channels = deps.apps ?? [];
   const sendDescription = [
-    "人只能看见这次调用。回合正文不会发出去，写在那里等于没说。短回复也走这里。这条只对人说话，不写 Issue 进展——进展用 RecordProgress。app 为 muse。ats 用来 @；引用 Issue 任何渠道都能传，@ 人的类型看各 app 说明。本地图片和文件用 files 传绝对路径，链接用 links。正文超过 200 字且没有 files 会被拒绝。",
+    "人只能看见这次调用。回合正文不会发出去，写在那里等于没说。短回复也走这里。这条只对人说话。app 为 muse。ats 用来 @；引用 Issue 任何渠道都能传，@ 人的类型看各 app 说明。本地图片和文件用 files 传绝对路径，链接用 links。正文超过 200 字且没有 files 会被拒绝。",
     ...channels.map((app) => app.description),
   ].join("");
   return [
@@ -161,11 +161,6 @@ export function createMessageTools(deps: AssistantToolDeps) {
           },
           files: { type: "array", items: { type: "string" } },
           links: { type: "array", items: { type: "string" } },
-          issueId: {
-            type: "string",
-            description:
-              "把这条回复归到某条 Issue：聊天按它分组，并撕掉它的 replyPending 纸条。不写进展，进展用 RecordProgress。不带时，如果这一轮只被一个 Issue 事件叫醒，会继承该 Issue；多事件回合不猜。不会自动 @，要引用另外传 ats。",
-          },
         },
         required: ["message", "app"],
       },
@@ -173,24 +168,9 @@ export function createMessageTools(deps: AssistantToolDeps) {
         let message = typeof args.message === "string" ? args.message.trim() : "";
         const files = [...new Set(stringList(args.files))];
         const links = stringList(args.links);
-        if (files.length > ISSUE_UPDATE_FILES_MAX) {
-          return fail(`最多 ${ISSUE_UPDATE_FILES_MAX} 个文件`);
+        if (files.length > SEND_MESSAGE_FILES_MAX) {
+          return fail(`最多 ${SEND_MESSAGE_FILES_MAX} 个文件`);
         }
-        const explicitIssueId = text(args.issueId);
-        if (args.issueId !== undefined && !explicitIssueId) {
-          return fail("issueId required");
-        }
-        const settleId = explicitIssueId;
-        const turn = deps.getTurnContext?.();
-        const issueId =
-          args.app === "muse" ? explicitIssueId || turn?.singleIssueId : undefined;
-        const issue = issueId ? deps.issues.get(issueId) : undefined;
-        if (issueId && !issue) {
-          return fail("issue not found; call ListIssues first");
-        }
-        // 已关闭的 Issue 只是不能再往里派活（MessageIssue）或写进展
-        // （RecordProgress）；跟用户说话不受状态影响——关单后仍要在同一个
-        // 频道把结论说完。
         if (
           files.length === 0 &&
           [...message].length > SEND_MESSAGE_BODY_MAX &&
@@ -214,7 +194,7 @@ export function createMessageTools(deps: AssistantToolDeps) {
           // 从透传的 ats 里摘掉，插件只处理自己的 @ 人。
           const quotes: string[] = [];
           for (const at of issueAts) {
-            const issue = deps.issues.get(at.id);
+            const issue = deps.issues.getIssue(at.id);
             if (!issue) {
               missingAts.push(at.id);
               continue;
@@ -243,11 +223,10 @@ export function createMessageTools(deps: AssistantToolDeps) {
             undefined,
             undefined,
             undefined,
-            issueId || citedIssueId,
-            turn?.turnId,
+            citedIssueId,
+            undefined,
             files,
           );
-          if (issueId) deps.issues.clearReplyPending(issueId);
           deps.hub.broadcastAll({ type: "assistant:chat", line });
           deps.onReplySent?.();
           return ok({
@@ -270,7 +249,6 @@ export function createMessageTools(deps: AssistantToolDeps) {
           return fail(err instanceof Error ? err.message : String(err));
         }
         if (!result.success) return fail(result.error || "send failed");
-        if (settleId) deps.issues.clearReplyPending(settleId);
         let body: Record<string, unknown> = {};
         if (result.content) {
           try {
@@ -287,7 +265,7 @@ export function createMessageTools(deps: AssistantToolDeps) {
             undefined,
             result.line.app,
             result.line.msgIds,
-            settleId || citedIssueId,
+            citedIssueId,
           );
           deps.hub.broadcastAll({ type: "assistant:chat", line });
           body.line = line;
@@ -305,37 +283,36 @@ export function createMessageTools(deps: AssistantToolDeps) {
     ),
     tool(
       "ReadSessionMessages",
-      "查看 Issue 或自动化运行对应会话的最近消息。一次最多 8000 字，超长的最新一条只保留结尾。omitted 大于 0 表示前面还有消息，把本页最早一条的 id 作为 before 再查。issueId 与 runId 至少给一个。",
+      "查看一个会话的最近消息（worker / follow session / 自动化运行）。最多 8000 字，超长的最新一条只保留结尾。omitted 大于 0 表示前面还有消息，把本页最早一条的 id 作为 before 再查。sessionId、dispatchId、runId 至少给一个。",
       {
         type: "object",
         properties: {
-          issueId: { type: "string" },
+          sessionId: { type: "string" },
+          dispatchId: { type: "string" },
           runId: { type: "string" },
           before: { type: "string" },
         },
       },
       async (args) => {
-        const issueId = text(args.issueId);
+        const sessionIdArg = text(args.sessionId);
+        const dispatchId = text(args.dispatchId);
         const runId = text(args.runId);
         const before = text(args.before);
-        if (!issueId && !runId) return fail("issueId or runId required");
+        if (!sessionIdArg && !dispatchId && !runId) {
+          return fail("sessionId, dispatchId or runId required");
+        }
         const readTexts = async (sessionId: string) => {
           const messages = await deps.runner.getMessages(sessionId);
           return windowSessionLines(messages, before);
         };
         const result: Record<string, unknown> = {};
-        if (issueId) {
-          const issue = deps.issues.get(issueId);
-          if (!issue) return fail("not found");
-          if (!issue.planningSessionId && !issue.executionSessionId) {
-            return fail("session not open");
-          }
-          if (issue.planningSessionId) {
-            result.planning = await readTexts(issue.planningSessionId);
-          }
-          if (issue.executionSessionId) {
-            result.execution = await readTexts(issue.executionSessionId);
-          }
+        if (sessionIdArg) {
+          result.messages = await readTexts(sessionIdArg);
+        }
+        if (dispatchId) {
+          const dispatch = deps.issues.getDispatch(dispatchId);
+          if (!dispatch) return fail("dispatch not found");
+          result.messages = await readTexts(dispatch.workerId);
         }
         if (runId) {
           const run = deps.automations.getRun(runId);
@@ -344,7 +321,10 @@ export function createMessageTools(deps: AssistantToolDeps) {
         }
         return ok(result);
       },
-      (params) => compactText(params.issueId) || compactText(params.runId),
+      (params) =>
+        compactText(params.sessionId) ||
+        compactText(params.dispatchId) ||
+        compactText(params.runId),
     ),
     tool(
       "ListMuseMessages",

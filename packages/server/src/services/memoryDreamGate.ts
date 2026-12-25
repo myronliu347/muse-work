@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { getMuseHomeDir } from "@muse-work/provider";
 import { pathEncoder } from "@muse-work/agent";
 import type {
@@ -62,44 +63,35 @@ export function dreamCutoff(target: MemoryDreamTarget, now: number): number {
   return Math.min(Math.max(last, oneDayAgo - sevenDays), now);
 }
 
-export function issueProgressDir(home: string): string {
-  return path.join(getMuseHomeDir(home), "db", "issue-progress");
+export function issueProgressDbPath(home: string): string {
+  return path.join(getMuseHomeDir(home), "db", "issues.sqlite");
 }
 
 /**
  * Count progress records newer than `since` across every issue.
  *
- * Reads the per-issue JSONL files directly: the progress store only exposes
- * per-issue queries, and this scan is a background nightly job, not a hot path.
+ * The progress ledger lives in the issues SQLite DB. This is a background
+ * nightly scan, so opening a short-lived read-only connection is fine.
  */
 export function countIssueProgressSince(home: string, since: number): number {
-  const dir = issueProgressDir(home);
-  let entries: string[];
+  const file = issueProgressDbPath(home);
+  if (!fs.existsSync(file)) return 0;
+  let db: DatabaseSync | undefined;
   try {
-    entries = fs.readdirSync(dir);
+    db = new DatabaseSync(file, { readOnly: true });
+    const row = db
+      .prepare("SELECT COUNT(*) AS n FROM issue_progress WHERE created_at >= ?")
+      .get(since) as { n?: number | bigint } | undefined;
+    return Number(row?.n ?? 0);
   } catch {
     return 0;
-  }
-  let count = 0;
-  for (const entry of entries) {
-    if (!entry.endsWith(".jsonl")) continue;
-    let raw: string;
+  } finally {
     try {
-      raw = fs.readFileSync(path.join(dir, entry), "utf-8");
+      db?.close();
     } catch {
-      continue;
-    }
-    for (const line of raw.split("\n")) {
-      if (!line.includes('"at"')) continue;
-      try {
-        const record = JSON.parse(line) as { at?: unknown };
-        if (typeof record.at === "number" && record.at >= since) count += 1;
-      } catch {
-        // A torn last line while another process appends: ignore it.
-      }
+      /* ignore close errors */
     }
   }
-  return count;
 }
 
 /**

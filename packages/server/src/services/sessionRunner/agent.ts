@@ -16,7 +16,6 @@ import {
   type AgentScenarioKey,
 } from "../agentConfig.js";
 import { createWebSearchTool } from "../assistant/webSearchTool.js";
-import { planningCodeWriteDecision } from "../issuePlanning.js";
 import { pluginDirIfPresent } from "../museSettings.js";
 import { MUSE_IDENTITY_REV } from "../museSystemPrompt.js";
 import type { WsEvent } from "../wsHub.js";
@@ -34,7 +33,6 @@ import {
   toBackgroundTaskSummary,
   toSerializableWorkflowRuns,
 } from "./serialization.js";
-import { markIssueUserPresent } from "../assistant/userPresent.js";
 import { publishCompaction, wrapSystemInject } from "./ctx.js";
 import type {
   AgentLayer,
@@ -142,21 +140,14 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
 
   /**
    * Paths of built-in plugins whose dirs are present.
-   * issue and automation mount for all sessions except issue-exec and
-   * origin=automation (unattended runs and execution turns cannot manage
-   * issues or nested automations). The assistant mounts automation only,
-   * so it can schedule rules.
+   * Normal, assistant, follow and worker sessions all mount issue (mw + skills)
+   * and automation. Unattended automation runs mount neither.
    */
   function enabledPluginDirs(session?: {
     agentName?: string;
     origin?: "user" | "automation" | "assistant";
   }): string[] {
-    if (session?.origin === "assistant") {
-      const automation = pluginDirIfPresent("automation");
-      return automation ? [automation] : [];
-    }
     if (session?.origin === "automation") return [];
-    if (session?.agentName === resolveScenarioAgent("issue-exec", home)) return [];
     const dirs: string[] = [];
     for (const name of ["issue", "automation"]) {
       const dir = pluginDirIfPresent(name);
@@ -477,12 +468,6 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
     homeDir: string,
   ): AgentScenarioKey {
     if (session.origin === "assistant") return "assistant";
-    if (session.agentName === resolveScenarioAgent("issue-exec", homeDir)) {
-      return "issue-exec";
-    }
-    if (session.agentName === resolveScenarioAgent("issue-plan", homeDir)) {
-      return "issue-plan";
-    }
     return "session";
   }
 
@@ -871,14 +856,6 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
         },
       },
       canUseTool: async (context) => {
-        if (options.isIssuePlanningSession?.(sessionId)) {
-          const toolInput =
-            context.toolInput && typeof context.toolInput === "object"
-              ? (context.toolInput as Record<string, unknown>)
-              : undefined;
-          const blocked = planningCodeWriteDecision(context.toolName, toolInput);
-          if (blocked) return blocked;
-        }
         if (
           store.get(sessionId)?.permissionMode === "bypassPermissions" &&
           context.toolName !== "AskUserQuestion"
@@ -1237,7 +1214,6 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       // 系统注入消息包上标记：落盘 + 广播自然携带，webview 据此以独立样式渲染
       const finalContent =
         source === "system-inject" ? wrapSystemInject(contentWithSources) : contentWithSources;
-      if (source === "user-present") markIssueUserPresent(sessionId, finalContent);
       if (queued) holdSendDepth();
       try {
         await agent.sendMessage(finalContent, diskImages);

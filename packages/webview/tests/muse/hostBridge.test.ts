@@ -264,12 +264,28 @@ describe("createHostBridge desktop workdir bootstrap", () => {
           {
             issueId: "issue-1",
             title: "设计评审",
-            priority: "p1",
-            status: "planning",
-            items: [{ id: "c1", content: "写方案", status: "pending" as const }],
+            type: "work",
+            status: "working",
+            followMode: "assistant",
+            latestProgress: {
+              id: "p1",
+              issueId: "issue-1",
+              kind: "task-status",
+              summary: "Task 1 完成",
+              createdAt: 5,
+            },
+            taskCounts: {
+              total: 1,
+              pending: 0,
+              ready: 0,
+              dispatched: 0,
+              failed: 0,
+              complete: 1,
+              blocked: 0,
+            },
             sessions: [
-              { ...baseSession, id: "sess-plan", title: "设计评审" },
-              { ...baseSession, id: "sess-exec", title: "执行" },
+              { ...baseSession, id: "sess-follow", title: "设计评审" },
+              { ...baseSession, id: "sess-worker", title: "执行" },
             ],
           },
         ],
@@ -288,17 +304,19 @@ describe("createHostBridge desktop workdir bootstrap", () => {
       expect.objectContaining({
         command: "desktopSessionTree",
         issueGroups: [
-          {
+          expect.objectContaining({
             issueId: "issue-1",
             title: "设计评审",
-            priority: "p1",
-            status: "planning",
-            items: [{ id: "c1", content: "写方案", status: "pending" }],
+            type: "work",
+            status: "working",
+            followMode: "assistant",
+            latestProgress: expect.objectContaining({ summary: "Task 1 完成" }),
+            taskCounts: expect.objectContaining({ total: 1, complete: 1 }),
             sessions: [
-              expect.objectContaining({ sessionId: "sess-plan" }),
-              expect.objectContaining({ sessionId: "sess-exec" }),
+              expect.objectContaining({ sessionId: "sess-follow" }),
+              expect.objectContaining({ sessionId: "sess-worker" }),
             ],
-          },
+          }),
         ],
       }),
     );
@@ -319,9 +337,9 @@ describe("createHostBridge desktop workdir bootstrap", () => {
                   {
                     issueId: "issue-1",
                     title: "设计评审",
-                    priority: "p1",
-                    status: "planning",
-                    items: [],
+                    type: "work",
+                    status: "working",
+                    followMode: "assistant",
                     sessions: [
                       { ...baseSession, id: "sess-plan", title: "设计评审" },
                     ],
@@ -373,9 +391,9 @@ describe("createHostBridge desktop workdir bootstrap", () => {
     const group = {
       issueId: "issue-wt",
       title: "登录",
-      priority: "p1",
-      status: "planning",
-      items: [] as Array<{ id: string; content: string; status: "pending" }>,
+      type: "work",
+      status: "working",
+      followMode: "assistant",
       sessions: [wtSession],
     };
     let calls = 0;
@@ -2787,9 +2805,9 @@ describe("createHostBridge reconnect", () => {
           {
             issueId: "issue-1",
             title: "修登录",
-            priority: "p1",
-            status: "planning",
-            items: [],
+            type: "work",
+            status: "working",
+            followMode: "assistant",
             sessions: [planningSession],
           },
         ],
@@ -3197,11 +3215,9 @@ describe("turn settle reconcile", () => {
           {
             issueId: "issue-1",
             title: "Issue 1",
-            priority: "p1",
-            status: "running",
-            items: [],
-            agentMode: "single",
-            planningSessionId: "sess-issue",
+            type: "work",
+            status: "working",
+            followMode: "assistant",
             sessions: [
               { ...baseSession, id: "sess-issue", title: "Issue 会话", status: status() },
             ],

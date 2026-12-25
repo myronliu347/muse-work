@@ -138,7 +138,7 @@ describe("assistant runtime", () => {
       message: "一",
       images: [{ data: "aaa", mediaType: "image/png" }],
     });
-    runtime.enqueue({ type: "issue", issueId: "i1", title: "登录", workdir: "/repo", summary: "s" });
+    runtime.enqueue({ type: "worker-turn", issueId: "i1", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "s" });
     runtime.enqueue({
       type: "chat",
       from: "desk",
@@ -151,17 +151,17 @@ describe("assistant runtime", () => {
     const assistantId = sessions.list().find((s) => s.origin === "assistant")!.id;
     expect(sends).toHaveLength(1);
     expect(sends[0].content).toContain("message: 一");
-    expect(sends[0].content).toContain("type: issue");
+    expect(sends[0].content).toContain("type: worker-turn");
     expect(sends[0].content).toContain("message: 二");
-    expect(sends[0].content.indexOf("message: 一")).toBeLessThan(sends[0].content.indexOf("type: issue"));
-    expect(sends[0].content.indexOf("type: issue")).toBeLessThan(sends[0].content.indexOf("message: 二"));
+    expect(sends[0].content.indexOf("message: 一")).toBeLessThan(sends[0].content.indexOf("type: worker-turn"));
+    expect(sends[0].content.indexOf("type: worker-turn")).toBeLessThan(sends[0].content.indexOf("message: 二"));
     expect(sends[0].images?.map((image) => image.data)).toEqual(["aaa", "bbb"]);
     runtime.enqueue({ type: "chat", from: "muse", message: "三" });
-    runtime.enqueue({ type: "issue", issueId: "i2", title: "支付", workdir: "/repo", summary: "later" });
+    runtime.enqueue({ type: "worker-turn", issueId: "i2", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "later" });
     expect(sends).toHaveLength(2);
     expect(sends[1].content).toContain("message: 三");
     expect(sends[1].content).not.toContain("retry: 1");
-    expect(queue.list().map((item) => item.title)).toEqual(["Muse：一", "登录", "desk：二", "支付"]);
+    expect(queue.list().map((item) => item.title)).toEqual(["Muse：一", "worker-turn · idle · s", "desk：二", "worker-turn · idle · later"]);
     expect(queue.list().map((item) => item.active ?? false)).toEqual([true, true, true, false]);
     runtime.onAssistantTurnSettled(assistantId, { ok: false, error: "boom" });
     expect(sends).toHaveLength(3);
@@ -169,12 +169,12 @@ describe("assistant runtime", () => {
     expect(sends[2].content).toContain("summary: s");
     expect(sends[2].content).toContain("retry: 1");
     expect(sends[2].content).not.toContain("message: 三");
-    expect(sends[2].content).not.toContain("title: 支付");
+    expect(sends[2].content).not.toContain("issueId: i2");
     expect(sends[2].content.split("retry: 1").length - 1).toBe(3);
     runtime.onAssistantTurnSettled(assistantId, { ok: false, error: "boom" });
     expect(notes[0]).toContain("type: failure");
     expect(sends).toHaveLength(4);
-    expect(sends[3].content).toContain("title: 支付");
+    expect(sends[3].content).toContain("issueId: i2");
     expect(sends[3].content).not.toContain("message: 一");
     expect(sends[3].content).not.toContain("message: 三");
   });
@@ -232,9 +232,9 @@ describe("assistant runtime", () => {
     runtime.start();
     const assistantId = sessions.list().find((session) => session.origin === "assistant")!.id;
     runtime.enqueue({ type: "chat", from: "muse", message: "正在做" });
-    runtime.enqueue({ type: "issue", issueId: "i1", title: "登录", workdir: "/repo", summary: "先等" });
+    runtime.enqueue({ type: "worker-turn", issueId: "i1", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "先等" });
     expect(sends[0]).toContain(`timestamp: ${formatEventTimestamp(0)}`);
-    runtime.enqueue({ type: "issue", issueId: "i2", title: "支付", workdir: "/repo", summary: "后等" });
+    runtime.enqueue({ type: "worker-turn", issueId: "i2", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "后等" });
     expect(sends).toHaveLength(1);
     advance(89_000);
     expect(aborts).toEqual([]);
@@ -244,10 +244,10 @@ describe("assistant runtime", () => {
     expect(sends).toHaveLength(2);
     expect(sends[1]).toContain("不要停在这里");
     expect(sends[1]).not.toContain("不要自己继续做");
-    expect(sends[1]).toContain("title: 登录");
+    expect(sends[1]).toContain("issueId: i1");
     expect(sends[1]).not.toContain("message: 正在做");
-    expect(sends[1]).not.toContain("title: 支付");
-    expect(runtime.queueItems().map((item) => item.title)).toEqual(["登录", "支付"]);
+    expect(sends[1]).not.toContain("issueId: i2");
+    expect(runtime.queueItems().map((item) => item.title)).toEqual(["worker-turn · idle · 先等", "worker-turn · idle · 后等"]);
     expect(runtime.queueItems().map((item) => item.active ?? false)).toEqual([true, false]);
   });
 
@@ -365,7 +365,7 @@ describe("assistant runtime", () => {
     runtime.start();
     const assistantId = sessions.list().find((session) => session.origin === "assistant")!.id;
     runtime.enqueue({ type: "chat", from: "muse", message: "正在做" });
-    runtime.enqueue({ type: "issue", issueId: "i1", title: "登录", workdir: "/repo", summary: "等" });
+    runtime.enqueue({ type: "worker-turn", issueId: "i1", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "等" });
     advance(90_000);
     expect(aborts).toEqual([]);
     expect(sends).toHaveLength(1);
@@ -380,7 +380,7 @@ describe("assistant runtime", () => {
     expect(sends).toHaveLength(2);
     expect(sends[1]).toContain("不要停在这里");
     expect(sends[1]).not.toContain("不要自己继续做");
-    expect(sends[1]).toContain("title: 登录");
+    expect(sends[1]).toContain("issueId: i1");
     expect(sends[1]).not.toContain("message: 正在做");
   });
   it("re-injects a chat turn that ended without a reply, exactly once", async () => {
@@ -448,10 +448,11 @@ describe("assistant runtime", () => {
     });
     noChat.start();
     noChat.enqueue({
-      type: "issue",
+      type: "worker-turn",
       issueId: "i1",
-      title: "登录",
-      workdir: "/repo",
+      taskId: "t1",
+      dispatchId: "d1",
+      outcome: "idle",
       summary: "做到一半",
     });
     expect(sends).toHaveLength(2);
@@ -480,10 +481,11 @@ describe("assistant runtime", () => {
     runtime.start();
     const assistantId = sessions.list().find((s) => s.origin === "assistant")!.id;
     runtime.enqueue({
-      type: "issue",
+      type: "worker-turn",
       issueId: "issue-1",
-      title: "A",
-      workdir: "/tmp",
+      taskId: "t1",
+      dispatchId: "d1",
+      outcome: "idle",
       summary: "done",
     });
     expect(starts).toEqual([

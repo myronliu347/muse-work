@@ -23,88 +23,59 @@ const CLOSED_ISSUE_PAGE_SIZE = 20;
 
 sessionsRoutes.get("/sessions", (c) => {
   const ctx = c.get("ctx");
+  const ownedSessionIds = new Set<string>([
+    ...ctx.issueStore.listWorkerSessionIds(),
+    ...ctx.issueStore.listFollowSessionIds(),
+  ]);
   if (c.req.query("grouped") === "1") {
-    // The sidebar tree reads ids, titles, statuses and workdirs. `systemPrompt`
-    // is a multi-KB per-session field the webview never reads, and closed
-    // issues never render their description or checklist — carrying them made
-    // every session switch download (and parse) a multi-MB tree.
     const toClientSession = <T extends { systemPrompt?: string }>(
       session: T,
     ): Omit<T, "systemPrompt"> => {
       const { systemPrompt: _systemPrompt, ...rest } = session;
       return rest;
     };
-    const withPermissionState = <
-      T extends {
-        kind: string;
-        sessionId?: string;
-        permissionId?: string;
-      },
-    >(
-      update: T,
-    ): T & { resolved?: true } => {
-      if (
-        update.kind === "permission" &&
-        update.sessionId &&
-        update.permissionId &&
-        !ctx.runner.isPermissionPending(update.sessionId, update.permissionId)
-      ) {
-        return { ...update, resolved: true };
+    const toGroup = (issue: ReturnType<typeof ctx.issueStore.getIssue> & object) => {
+      const tasks = ctx.issueStore.listTasks(issue.id);
+      const taskCounts: Record<string, number> = {
+        total: tasks.length,
+        pending: 0,
+        ready: 0,
+        dispatched: 0,
+        failed: 0,
+        complete: 0,
+        blocked: 0,
+      };
+      for (const task of tasks) {
+        taskCounts[task.status] = (taskCounts[task.status] ?? 0) + 1;
       }
-      return update;
-    };
-    const toGroup = (
-      issue: {
-        id: string;
-        title: string;
-        description?: string;
-        priority: string;
-        type?: string;
-        status: string;
-        items: unknown;
-        planningSessionId?: string;
-        executionSessionId?: string;
-        agentMode?: "single" | "split";
-        closeNote?: string;
-        workdir?: string;
-        baseBranch?: string;
-        descriptionUpdatedAt?: number;
-        updatedAt: number;
-      },
-      closed = false,
-    ) => {
-      const sessions = [];
-      if (issue.planningSessionId) {
-        const planning = ctx.store.get(issue.planningSessionId);
-        if (planning) sessions.push(toClientSession(planning));
-      }
-      if (issue.executionSessionId) {
-        const execution = ctx.store.get(issue.executionSessionId);
-        if (execution) sessions.push(toClientSession(execution));
-      }
-      const updates = closed
-        ? []
-        : ctx.issueProgress
-            .list(issue.id, { limit: 8 })
-            .updates.map(withPermissionState);
-      const latestUpdate = closed
-        ? undefined
-        : (() => {
-            const latest = ctx.issueProgress.latest(issue.id);
-            return latest ? withPermissionState(latest) : undefined;
-          })();
-      const updateCount = closed ? 0 : ctx.issueProgress.count(issue.id);
-      // Only the first 400 units are needed; do not scan a 200KB body.
+      const sessions = [
+        ...(issue.followSessionId ? [ctx.store.get(issue.followSessionId)] : []),
+        ...ctx.issueStore
+          .listWorkers(issue.id)
+          .map((worker) => ctx.store.get(worker.id)),
+      ]
+        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+        .map(toClientSession);
+      const latestProgress = ctx.issueStore.latestProgress(issue.id);
       const descriptionPreview = (issue.description ?? "").slice(0, 400).trim();
       return {
         issueId: issue.id,
         title: issue.title,
-        // The tree carries no long-form body: a 200KB description would ride
-        // on every issue:changed refresh. The detail dock fetches it on demand
-        // (both open and closed) and keys its cache by descriptionUpdatedAt.
-        description: "",
-        // The sidebar hover card only needs a short preview; the dock's full
-        // body is fetched on demand.
+        type: issue.type,
+        status: issue.status,
+        followMode: issue.followMode,
+        ...(issue.followSessionId
+          ? { followSessionId: issue.followSessionId }
+          : {}),
+        ...(issue.question ? { question: issue.question } : {}),
+        ...(issue.answer !== undefined ? { answer: issue.answer } : {}),
+        ...(issue.waitReason !== undefined ? { waitReason: issue.waitReason } : {}),
+        ...(issue.conclusion !== undefined ? { conclusion: issue.conclusion } : {}),
+        ...(issue.cancelReason !== undefined
+          ? { cancelReason: issue.cancelReason }
+          : {}),
+        createdAt: issue.createdAt,
+        updatedAt: issue.updatedAt,
         ...(descriptionPreview
           ? {
               descriptionPreview:
@@ -113,51 +84,20 @@ sessionsRoutes.get("/sessions", (c) => {
                   : descriptionPreview,
             }
           : {}),
-        updatedAt: issue.updatedAt,
-        ...(issue.descriptionUpdatedAt
-          ? { descriptionUpdatedAt: issue.descriptionUpdatedAt }
-          : {}),
-        priority: issue.priority,
-        type: issue.type,
-        status: issue.status,
-        items: closed ? [] : issue.items,
-        planningSessionId: issue.planningSessionId,
-        executionSessionId: issue.executionSessionId,
-        agentMode: issue.agentMode,
-        ...(issue.closeNote ? { closeNote: issue.closeNote } : {}),
-        ...(closed ? { closedAt: issue.updatedAt } : {}),
-        ...(issue.workdir ? { workdir: issue.workdir } : {}),
-        ...(issue.baseBranch ? { baseBranch: issue.baseBranch } : {}),
-        ...(latestUpdate ? { latestUpdate } : {}),
-        ...(updates.length > 0 ? { updates } : {}),
-        ...(updateCount > 0 ? { updateCount } : {}),
+        taskCounts,
+        ...(latestProgress ? { latestProgress } : {}),
         sessions,
       };
     };
-    const activeIssues = ctx.issueStore.listActive();
-    const closedIssues = ctx.issueStore.listClosedPage(0, CLOSED_ISSUE_PAGE_SIZE);
-    const issueGroups = activeIssues.map((issue) => toGroup(issue));
-    const closedIssueGroups = closedIssues.map((issue) =>
-      toGroup(issue, true),
-    );
-    // Every issue session stays out of 工作空间, not only the ones whose group
-    // rides in the tree: the archive only carries its first page, and issues
-    // closed before close-deleted their sessions still have live sessions in
-    // the store. Both would otherwise leak into `recent` as ordinary sessions.
-    // Read the ids without cloning the whole archive on every tree refresh.
-    const issueSessionIds = new Set<string>();
-    for (const issue of activeIssues) {
-      if (issue.planningSessionId) issueSessionIds.add(issue.planningSessionId);
-      if (issue.executionSessionId) issueSessionIds.add(issue.executionSessionId);
-    }
-    for (const id of ctx.issueStore.listClosedSessionIds()) {
-      issueSessionIds.add(id);
-    }
-    // Exclude issue sessions before the 50-item recent cap: they are listed in
-    // 待办事项 / 已关闭, and a closed-issue backlog must not crowd ordinary
-    // workspace sessions out of the sidebar.
+    const issueGroups = ctx.issueStore.listActiveIssues().map(toGroup);
+    const closedIssueGroups = ctx.issueStore
+      .listClosedIssues()
+      .slice(0, CLOSED_ISSUE_PAGE_SIZE)
+      .map(toGroup);
+    // Every issue-owned session (follow + workers) stays out of 工作空间: they
+    // are reached through the issue group or the task's worker entry.
     const grouped = ctx.store.listGrouped({
-      excludeSessionIds: issueSessionIds,
+      excludeSessionIds: ownedSessionIds,
     });
     return c.json({
       ...grouped,
@@ -170,7 +110,12 @@ sessionsRoutes.get("/sessions", (c) => {
   return c.json({
     sessions: ctx.store
       .list()
-      .filter((s) => s.origin !== "automation" && s.origin !== "assistant"),
+      .filter(
+        (s) =>
+          s.origin !== "automation" &&
+          s.origin !== "assistant" &&
+          !ownedSessionIds.has(s.id),
+      ),
     activeSessionId: ctx.store.getActiveSessionId(),
   });
 });
@@ -408,23 +353,11 @@ session.post("/messages", async (c) => {
     return c.json({ error: "content or images is required" }, 400);
   }
   let sendSource: SessionMessageSource = source;
-  if (source === "user") {
-    const issue = ctx.issueStore.getBySession(sessionId);
-    if (issue?.status === "completed" || issue?.status === "cancelled") {
-      return c.json({ error: "issue is closed" }, 409);
-    }
-    if (issue?.status === "awaiting_close") {
-      const resumed = ctx.issueStore.resume(issue.id);
-      if (resumed) {
-        ctx.recordIssueUpdate(resumed.id, {
-          kind: "status",
-          summary: "重新打开，继续推进",
-          status: resumed.status,
-        });
-      }
-      ctx.hub.broadcastAll({ type: "issue:changed" });
-    }
-    if (issue?.planningSessionId === sessionId) sendSource = "user-present";
+  if (source === "user" && ctx.issueStore.getWorker(sessionId)) {
+    return c.json(
+      { error: "worker transcript is read-only", code: "worker_session_readonly" },
+      409,
+    );
   }
   try {
     const result = await ctx.runner.sendMessage(
@@ -585,15 +518,6 @@ session.post("/permissions/:permissionId", async (c) => {
           ? body.newPermissionRule
           : undefined,
     });
-    const issue = ctx.issueStore.getBySession(sessionId);
-    if (issue) {
-      ctx.recordIssueUpdate(issue.id, {
-        kind: "status",
-        summary: behavior === "allow" ? "已批准权限申请" : "已拒绝权限申请",
-        permissionId,
-        status: issue.status,
-      });
-    }
     return c.json(result);
   } catch (err) {
     return c.json(

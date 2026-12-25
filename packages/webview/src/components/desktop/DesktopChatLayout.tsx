@@ -9,8 +9,6 @@ import { DesktopSidebar, resolveSidebarSessions } from "../desktop/DesktopSideba
 import { DesktopSidebarToggle } from "../desktop/DesktopSidebarToggle";
 import type { BotWorkspaceContextValue } from "../desktop/BotTabs";
 import type { ShellSurface } from "../desktop/shellSurface";
-import { NewIssueDialog } from "../issue/NewIssueDialog";
-import { OpenPlanningDialog } from "../issue/OpenPlanningDialog";
 import { SkillsPage } from "../skills/SkillsPage";
 import type { MuseApiClient } from "../../muse/apiClient";
 import { getHostCapabilities } from "../../muse/hostCapabilities";
@@ -36,10 +34,6 @@ export function DesktopChatLayout({
   noPaneRail,
   setNoPaneRail,
   settingsPageRef,
-  showNewIssue,
-  setShowNewIssue,
-  planningIssueId,
-  setPlanningIssueId,
   handleSelectIssue,
   handleLogin,
   handleConfigurationSave,
@@ -67,10 +61,6 @@ export function DesktopChatLayout({
   noPaneRail: ShellSurface;
   setNoPaneRail: (surface: ShellSurface) => void;
   settingsPageRef: React.RefObject<ConfigDialogHandle>;
-  showNewIssue: boolean;
-  setShowNewIssue: (open: boolean) => void;
-  planningIssueId: string | null;
-  setPlanningIssueId: (issueId: string | null) => void;
   handleSelectIssue: (issueId: string) => void;
   handleLogin: () => void;
   handleConfigurationSave: (configData: ConfigurationData) => void;
@@ -88,57 +78,11 @@ export function DesktopChatLayout({
     const issueSidebarProps = {
       issueGroups: host.issueGroups,
       closedIssueGroups: host.closedIssueGroups,
-      onNewIssue: () => setShowNewIssue(true),
       onSelectIssue: (issueId: string) => {
-        setView("chat");
+        setView("assistant");
         handleSelectIssue(issueId);
       },
-      onOpenPlanning: (issueId: string) => setPlanningIssueId(issueId),
-      onCompleteIssue: (issueId: string, note: string) => {
-        void museApi
-          .completeIssue(issueId, note)
-          .then(refreshSessionTree)
-          .catch((err) => {
-            window.alert(
-              err instanceof Error ? err.message : "完成 Issue 失败",
-            );
-          });
-      },
-      onCancelIssue: (issueId: string, note: string) => {
-        void museApi
-          .cancelIssue(issueId, note)
-          .then(refreshSessionTree)
-          .catch((err) => {
-            window.alert(
-              err instanceof Error ? err.message : "取消 Issue 失败",
-            );
-          });
-      },
     };
-    const newIssueDialog = showNewIssue ? (
-      <NewIssueDialog
-        api={museApi}
-        onCancel={() => setShowNewIssue(false)}
-        onCreated={() => {
-          setShowNewIssue(false);
-          refreshSessionTree();
-        }}
-      />
-    ) : null;
-    const openPlanningDialog = planningIssueId ? (
-      <OpenPlanningDialog
-        issueId={planningIssueId}
-        api={museApi}
-        postToHost={postToHost}
-        recentWorkdirs={host.recentWorkdirs}
-        onCancel={() => setPlanningIssueId(null)}
-        onOpened={({ sessionId, workdir }) => {
-          setPlanningIssueId(null);
-          host.onSelectSession(workdir, sessionId);
-          refreshSessionTree();
-        }}
-      />
-    ) : null;
 
     // FR-032 split-view: when the host has pushed a pane layout, DesktopShell
     // owns the row of paneId-scoped ChatApp instances. This instance then only
@@ -161,8 +105,6 @@ export function DesktopChatLayout({
             postToHost={postToHost}
             {...issueSidebarProps}
           />
-          {newIssueDialog}
-          {openPlanningDialog}
           <ChatDialogs {...dialogProps} />
         </>
       );
@@ -392,8 +334,6 @@ export function DesktopChatLayout({
         ) : (
           chatContainer
         )}
-        {newIssueDialog}
-        {openPlanningDialog}
         <ChatDialogs {...dialogProps} />
       </div>
     );

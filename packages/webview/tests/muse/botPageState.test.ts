@@ -82,11 +82,25 @@ describe("bot page persistence", () => {
     const snapshot: BotPageSnapshot = {
       version: 1,
       workspace: {
-        active: "radii",
-        openIssueIds: ["radii", "gone"],
+        active: "manual-radii",
+        openTabs: [
+          {
+            sessionId: "manual-radii",
+            kind: "manual",
+            issueId: "radii",
+            title: "radii 跟进",
+            workdir: "/work/radii",
+          },
+          {
+            sessionId: "manual-gone",
+            kind: "manual",
+            issueId: "gone",
+            title: "gone 跟进",
+          },
+        ],
         panel: { kind: "issue", issueId: "radii" },
         dock: "diff",
-        docks: { radii: "diff" },
+        docks: { "manual-radii": "diff" },
         lastIssueId: "radii",
       },
       assistant: {
@@ -108,9 +122,10 @@ describe("bot page persistence", () => {
 
     expect(loadBotPageSnapshot()?.workspace?.dock).toBe("diff");
     const restored = readInitialBotWorkspace(null, ["radii"]);
-    expect(restored.active).toBe("radii");
-    expect(restored.openIssueIds).toEqual(["radii"]);
+    expect(restored.active).toBe("manual-radii");
+    expect(restored.openTabs.map((tab) => tab.sessionId)).toEqual(["manual-radii"]);
     expect(restored.panel).toEqual({ kind: "issue", issueId: "radii" });
+    expect(restored.docks["manual-radii"]).toBe("diff");
 
     const patches = panelPatchesFromSnapshot(loadBotPageSnapshot()!);
     expect(patches["/work/radii"]?.fileTabs?.[0]).toMatchObject({
@@ -175,8 +190,15 @@ describe("bot page persistence", () => {
       pruneBotWorkspace(
         {
           ...initialBotWorkspace(null),
-          active: "gone",
-          openIssueIds: ["gone"],
+          active: "manual-gone",
+          openTabs: [
+            {
+              sessionId: "manual-gone",
+              kind: "manual" as const,
+              issueId: "gone",
+              title: "gone",
+            },
+          ],
           panel: { kind: "issue", issueId: "gone" },
           lastIssueId: "gone",
         },
@@ -184,26 +206,33 @@ describe("bot page persistence", () => {
       ),
     ).toMatchObject({
       active: "bot",
-      openIssueIds: [],
+      openTabs: [],
       panel: { kind: "none" },
       lastIssueId: null,
     });
   });
 
-  it("keeps a closed issue as the detail selection but not as a tab", () => {
+  it("keeps a closed issue's follow tab and detail selection viewable", () => {
     const pruned = pruneBotWorkspace(
       {
         ...initialBotWorkspace(null),
-        active: "done",
-        openIssueIds: ["done"],
+        active: "manual-done",
+        openTabs: [
+          {
+            sessionId: "manual-done",
+            kind: "manual" as const,
+            issueId: "done",
+            title: "done",
+          },
+        ],
         panel: { kind: "issue", issueId: "done" },
         lastIssueId: "done",
       },
       ["radii"],
       ["done"],
     );
-    expect(pruned.openIssueIds).toEqual([]);
-    expect(pruned.active).toBe("bot");
+    expect(pruned.openTabs.map((tab) => tab.sessionId)).toEqual(["manual-done"]);
+    expect(pruned.active).toBe("manual-done");
     expect(pruned.panel).toEqual({ kind: "issue", issueId: "done" });
     expect(pruned.lastIssueId).toBe("done");
   });
@@ -212,12 +241,19 @@ describe("bot page persistence", () => {
     const pruned = pruneBotWorkspace(
       {
         ...initialBotWorkspace(null),
-        active: "gone",
-        openIssueIds: ["gone"],
+        active: "manual-gone",
+        openTabs: [
+          {
+            sessionId: "manual-gone",
+            kind: "manual" as const,
+            issueId: "gone",
+            title: "gone",
+          },
+        ],
         panel: { kind: "issue", issueId: "gone" },
         lastIssueId: "gone",
         dock: "file",
-        docks: { gone: "file" },
+        docks: { "manual-gone": "file" },
       },
       ["radii"],
     );
@@ -230,12 +266,19 @@ describe("bot page persistence", () => {
     const pruned = pruneBotWorkspace(
       {
         ...initialBotWorkspace(null),
-        active: "gone",
-        openIssueIds: ["gone"],
+        active: "manual-gone",
+        openTabs: [
+          {
+            sessionId: "manual-gone",
+            kind: "manual" as const,
+            issueId: "gone",
+            title: "gone",
+          },
+        ],
         panel: { kind: "issue", issueId: "gone" },
         lastIssueId: "gone",
         dock: "diff",
-        docks: { gone: "diff" },
+        docks: { "manual-gone": "diff" },
       },
       ["radii"],
     );

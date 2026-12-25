@@ -14,14 +14,22 @@ export type AutomationRunStatus =
   | "skipped";
 export type SkipReason = "rule_running" | "global_concurrency";
 
+export type IssueAutomationEvent =
+  | "created"
+  | "pending"
+  | "working"
+  | "waiting"
+  | "needs_you"
+  | "done"
+  | "canceled"
+  | "reopened";
+
 export type AutomationTrigger =
   | { type: "cron"; expr: string }
   | { type: "once"; at: number; firedAt?: number }
   | {
       type: "issue";
-      events: Array<"created" | "review" | "completed" | "cancelled">;
-      tags?: string[];
-      priority?: "p0" | "p1" | "p2";
+      events: IssueAutomationEvent[];
     };
 
 export interface Automation {
@@ -56,10 +64,7 @@ export interface AutomationRun {
       id: string;
       title: string;
       status: string;
-      priority: string;
       type?: string;
-      /** 旧运行记录里可能还有。新记录不再写。 */
-      tags?: string[];
     };
   };
   skipReason?: SkipReason;
@@ -131,14 +136,7 @@ function cloneRun(run: AutomationRun): AutomationRun {
     ...run,
     trigger: {
       ...run.trigger,
-      issue: run.trigger.issue
-        ? {
-            ...run.trigger.issue,
-            ...(run.trigger.issue.tags
-              ? { tags: [...run.trigger.issue.tags] }
-              : {}),
-          }
-        : undefined,
+      issue: run.trigger.issue ? { ...run.trigger.issue } : undefined,
     },
   };
 }
@@ -339,14 +337,7 @@ export function createAutomationStore(options?: { home?: string }) {
       if (patch.trigger !== undefined) {
         run.trigger = {
           ...patch.trigger,
-          issue: patch.trigger.issue
-            ? {
-                ...patch.trigger.issue,
-                ...(patch.trigger.issue.tags
-                  ? { tags: [...patch.trigger.issue.tags] }
-                  : {}),
-              }
-            : undefined,
+          issue: patch.trigger.issue ? { ...patch.trigger.issue } : undefined,
         };
       }
       if (patch.skipReason !== undefined) run.skipReason = patch.skipReason;

@@ -22,12 +22,11 @@ const RADII = "圆角还没对齐";
 const A11Y = "无障碍检查";
 const CLOSED = "已经做完";
 
-function issue(partial: Pick<DesktopIssueGroup, "issueId" | "title" | "priority"> & {
-  planningSessionId?: string;
-}): DesktopIssueGroup {
+function issue(
+  partial: Pick<DesktopIssueGroup, "issueId" | "title"> & Partial<DesktopIssueGroup>,
+): DesktopIssueGroup {
   return {
     status: "pending",
-    items: [],
     sessions: [],
     ...partial,
   };
@@ -84,6 +83,29 @@ function stubAssistant(queue: unknown[]) {
             },
           ],
           active: { providerId: "openai-compatible", modelId: "m" },
+        });
+      }
+      if (url.includes("/issues/")) {
+        const id = /\/issues\/([^/?]+)/.exec(url)?.[1] ?? "issue";
+        const title = id === "a11y" ? A11Y : id === "radii" ? RADII : CLOSED;
+        return jsonResponse({
+          issue: {
+            id,
+            title,
+            description: "",
+            type: "work",
+            status: "working",
+            followMode: "assistant",
+            createdAt: 1,
+            updatedAt: 2,
+          },
+          tasks: [],
+          workers: [],
+          dispatches: [],
+          progress: [],
+          deliverables: [],
+          questions: [],
+          permissions: [],
         });
       }
       return jsonResponse({});
@@ -165,18 +187,14 @@ function listsHost() {
       issue({
         issueId: "radii",
         title: RADII,
-        priority: "p1",
-        planningSessionId: "plan-radii",
       }),
       issue({
         issueId: "a11y",
         title: A11Y,
-        priority: "p2",
-        planningSessionId: "plan-a11y",
       }),
     ],
     closedIssueGroups: [
-      issue({ issueId: "done", title: CLOSED, priority: "p0" }),
+      issue({ issueId: "done", title: CLOSED }),
     ],
   });
   return { host, onSelectSession };
@@ -201,8 +219,8 @@ function ControlledLists({
         { id: "log", kind: "自动化", title: "工作日巡检" },
       ]}
       issues={[
-        { issueId: "radii", title: RADII, priority: "p1" },
-        { issueId: "a11y", title: A11Y, priority: "p2" },
+        { issueId: "radii", title: RADII },
+        { issueId: "a11y", title: A11Y },
       ]}
       onToggleMenu={(next) => setMenu((current) => (current === next ? null : next))}
       onDismissMenu={() => setMenu(null)}
@@ -578,7 +596,7 @@ describe("ChatApp pending and issue lists", () => {
     expect(botListsWideForPanel(900)).toBe(false);
   });
 
-  it("opens an issue session from the list hover button", async () => {
+  it("selects an issue from the list without opening a conversation tab", async () => {
     resetWebviewStores();
     stubAssistant(QUEUE);
     const media = installMatchMedia();
@@ -592,109 +610,16 @@ describe("ChatApp pending and issue lists", () => {
     );
 
     const frame = await screen.findByTestId("assistant-frame");
-    await user.click(
-      await within(frame).findByTestId("assistant-lists-issues-toggle"),
-    );
+    await user.click(await within(frame).findByTestId("assistant-lists-issues-toggle"));
     const lists = await within(frame).findByTestId("assistant-lists-panel");
     const row = within(lists).getByRole("button", { name: new RegExp(A11Y) });
-    await user.hover(row);
-    await user.click(within(row.parentElement as HTMLElement).getByRole("button", { name: "打开会话" }));
-    // Opening an issue activates its session: one session is on screen at a time.
-    expect(onSelectSession).toHaveBeenCalledWith(expect.any(String), "plan-a11y");
-    expect(within(frame).getByRole("button", { name: /^无障碍检查$/ })).toBeInTheDocument();
-    expect(frame.querySelectorAll(".bot-tab")).toHaveLength(2);
-  });
+    await user.click(row);
+    expect(onSelectSession).not.toHaveBeenCalled();
+    expect(frame.querySelectorAll(".bot-tab")).toHaveLength(1);
 
-  it("drops the open tab but keeps the closed issue in the right detail", async () => {
-    resetWebviewStores();
-    stubAssistant(QUEUE);
-    const media = installMatchMedia();
-    media.setWidth(1600);
-    const { host } = listsHost();
-    const user = userEvent.setup();
-    const vscode = createMockVscode();
-    const { rerender } = render(
-      <MuseTheme>
-        <ChatApp vscode={vscode} host={host} />
-      </MuseTheme>,
-    );
-
-    const frame = await screen.findByTestId("assistant-frame");
     await user.click(within(frame).getByTestId("panel-toggle-btn"));
-    await user.click(
-      await within(frame).findByTestId("assistant-lists-issues-toggle"),
-    );
-    const lists = await within(frame).findByTestId("assistant-lists-panel");
-    const row = within(lists).getByRole("button", { name: new RegExp(A11Y) });
-    await user.hover(row);
-    await user.click(
-      within(row.parentElement as HTMLElement).getByRole("button", { name: "打开会话" }),
-    );
-    expect(frame.querySelector('[data-bot-tab="a11y"]')).toBeTruthy();
-    expect(within(frame).getByTestId("desktop-panel-tab-detail")).toHaveTextContent(A11Y);
-
-    const closed = host.issueGroups!.find((group) => group.issueId === "a11y")!;
-    rerender(
-      <MuseTheme>
-        <ChatApp
-          vscode={vscode}
-          host={{
-            ...host,
-            issueGroups: host.issueGroups!.filter((group) => group.issueId !== "a11y"),
-            closedIssueGroups: [
-              ...(host.closedIssueGroups ?? []),
-              { ...closed, status: "completed" },
-            ],
-          }}
-        />
-      </MuseTheme>,
-    );
-
-    await waitFor(() => {
-      expect(frame.querySelector('[data-bot-tab="a11y"]')).toBeNull();
-    });
-    // The issue moved to 已完成 but is still listed in 事项, so the detail
-    // stays on it instead of falling back to the empty page.
-    expect(within(frame).getByTestId("desktop-panel-tab-detail")).toHaveTextContent(A11Y);
-    expect(within(frame).getByTestId("dock-detail-toolbar")).toHaveTextContent("已完成");
-    expect(within(frame).queryByTestId("dock-detail-empty")).toBeNull();
-    expect(within(frame).getByRole("button", { name: "小盏" })).toBeInTheDocument();
-  });
-
-  it("keeps the 事项 detail when its open session tab is closed", async () => {
-    resetWebviewStores();
-    stubAssistant(QUEUE);
-    const media = installMatchMedia();
-    media.setWidth(1600);
-    const user = userEvent.setup();
-    render(
-      <MuseTheme>
-        <ChatApp vscode={createMockVscode()} host={listsHost().host} />
-      </MuseTheme>,
-    );
-
-    const frame = await screen.findByTestId("assistant-frame");
-    await user.click(within(frame).getByTestId("panel-toggle-btn"));
-    await user.click(
-      await within(frame).findByTestId("assistant-lists-issues-toggle"),
-    );
-    const lists = await within(frame).findByTestId("assistant-lists-panel");
-    const row = within(lists).getByRole("button", { name: new RegExp(A11Y) });
-    await user.hover(row);
-    await user.click(
-      within(row.parentElement as HTMLElement).getByRole("button", { name: "打开会话" }),
-    );
-    const tab = frame.querySelector('[data-bot-tab="a11y"]') as HTMLElement;
-    expect(tab).toBeTruthy();
-
-    await user.click(within(tab).getByRole("button", { name: "关闭" }));
-    await waitFor(() => {
-      expect(frame.querySelector('[data-bot-tab="a11y"]')).toBeNull();
-    });
-    // The issue is still listed in 事项, so closing its tab must not clear the
-    // detail selection.
-    expect(within(frame).getByTestId("desktop-panel-tab-detail")).toHaveTextContent(A11Y);
-    expect(within(frame).queryByTestId("dock-detail-empty")).toBeNull();
+    const dock = await within(frame).findByTestId("desktop-panel-dock");
+    expect(await within(dock).findByTestId("issue-detail-title")).toHaveTextContent(A11Y);
   });
 
   it("starts with the detail dock closed and reopens it without a tool", async () => {
@@ -765,8 +690,7 @@ describe("BotLists issue progress", () => {
           {
             issueId: "radii",
             title: RADII,
-            priority: "p1",
-            latestUpdate: { summary: "圆角已对齐，报告已出", at: 1_700_000_000_000 },
+            latestProgress: { summary: "圆角已对齐，报告已出", createdAt: 1_700_000_000_000 },
             unreadCount: 2,
           },
         ]}

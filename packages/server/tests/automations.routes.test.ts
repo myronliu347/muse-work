@@ -129,7 +129,7 @@ describe("automations HTTP", () => {
     expect(still.automation.enabled).toBe(true);
   });
 
-  it("rejects invalid issue trigger events, priority, and tags", async () => {
+  it("rejects invalid issue trigger events and accepts the new issue lifecycle", async () => {
     const app = await listenTestApp();
     server = app.server;
     home = app.home;
@@ -147,27 +147,24 @@ describe("automations HTTP", () => {
       }),
     });
     expect(badEvent.status).toBe(400);
-    const badPriority = await fetch(`${app.baseUrl}/automations/${id}`, {
+    const oldEvent = await fetch(`${app.baseUrl}/automations/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        triggers: [{ type: "issue", events: ["created"], priority: "p9" }],
+        triggers: [{ type: "issue", events: ["review"] }],
       }),
     });
-    expect(badPriority.status).toBe(400);
-    const badTags = await fetch(`${app.baseUrl}/automations/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        triggers: [{ type: "issue", events: ["created"], tags: "auth" }],
-      }),
-    });
-    expect(badTags.status).toBe(400);
+    expect(oldEvent.status).toBe(400);
     const ok = await fetch(`${app.baseUrl}/automations/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        triggers: [{ type: "issue", events: ["created", "review"], priority: "p1", tags: ["auth"] }],
+        triggers: [
+          {
+            type: "issue",
+            events: ["created", "working", "needs_you", "done", "canceled", "reopened"],
+          },
+        ],
       }),
     });
     expect(ok.status).toBe(200);

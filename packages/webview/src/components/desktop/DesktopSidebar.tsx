@@ -77,16 +77,8 @@ export interface DesktopSidebarProps {
   onOpenInTerminal?: (workdir: string) => void;
   /** Reveal the workdir in the system file manager. */
   onRevealInFinder?: (workdir: string) => void;
-  /** 待办事项 section「+」→ 新建 Issue。 */
-  onNewIssue?: () => void;
-  /** 无会话 Issue 空态 → 打开会话。 */
-  onOpenPlanning?: (issueId: string) => void;
-  /** 进入 Issue 详情（主区 Tab 切换规划/执行）。 */
+  /** 进入 Issue 详情。 */
   onSelectIssue?: (issueId: string) => void;
-  /** 分组行更多菜单 → 完成 Issue。note 是一句结果结论。 */
-  onCompleteIssue?: (issueId: string, note: string) => void;
-  /** 分组行更多菜单 → 取消 Issue。note 是一句原因。 */
-  onCancelIssue?: (issueId: string, note: string) => void;
   /** 当前高亮的图标。 */
   activeMenu?: ShellSurface | "newChat";
   /** 图标栏「会话」。 */

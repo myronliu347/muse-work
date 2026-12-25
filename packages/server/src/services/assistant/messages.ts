@@ -30,10 +30,7 @@ export interface MuseChatLine {
   issueId?: string;
   /** 助手本轮的 id；同一轮的多条消息共用。 */
   turnId?: string;
-  /**
-   * 这条消息附带的本地文件绝对路径。进展账本的「产物」直接取它，不再让
-   * 模型在 RecordProgress 里另抄一遍——抄漏了详情页就会挂着上一轮的旧截图。
-   */
+  /** 这条消息附带的本地文件绝对路径（模型不用再手抄到别处）。 */
   files?: string[];
   /**
    * 系统事件行：开单、关单、回合结束、自动化跑完。message 为空，界面上按

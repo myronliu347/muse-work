@@ -140,10 +140,8 @@ function hostWithPanes(): DesktopHostProps {
       {
         issueId: "issue-1",
         title: "侧栏 Issue",
-        priority: "p2",
         type: "research",
         status: "pending",
-        items: [],
         sessions: [entry("plan-1")],
       },
     ],

@@ -35,14 +35,17 @@ import { createSessionStore, type SessionStore } from "./sessionStore.js";
 import { createWsHub, type WsHub } from "./wsHub.js";
 import { ensureDefaultConfigs } from "./agentConfig.js";
 import { ensureDefaultMuseUserSettings } from "./museAgentSettings.js";
-import { createIssueDispatcher } from "./issueDispatch.js";
-import { createIssueStore, type IssueStore } from "./issueStore.js";
+import { createIssueDispatcher } from "./issue/dispatcher.js";
+import { ensureMwOnPath } from "./issue/mwPath.js";
+import { createIssueFollow } from "./issue/follow.js";
+import { createIssueEventRouter } from "./issue/events.js";
+import { createIssueService } from "./issue/service.js";
 import {
-  createIssueProgressStore,
-  type IssueProgressStore,
-  type IssueUpdate,
-  type IssueUpdateInput,
-} from "./issueProgress.js";
+  createIssueStore,
+  type IssueStore,
+  type IssueDispatcher,
+  type IssueService,
+} from "./issue/index.js";
 import {
   createAutomationStore,
   type AutomationStore,
@@ -61,8 +64,7 @@ import {
   type AssistantTurnContext,
 } from "./assistant/runtime.js";
 import { createAssistantTools } from "./assistant/tools.js";
-import { enqueueIssuePermission, enqueueIssueSessionTurn } from "./assistant/observe.js";
-import { lastAssistantText } from "./issueDispatch.js";
+import { lastAssistantText } from "./issue/events.js";
 import { resolveAutoMemoryDirectory } from "@muse-work/agent";
 import { createMemoryDreamStore } from "./memoryDreams.js";
 import { backfillAssistantTranscripts } from "./assistantTranscripts.js";
@@ -84,17 +86,12 @@ export interface AppContext {
   hub: WsHub;
   runner: SessionRunner;
   issueStore: IssueStore;
-  issueProgress: IssueProgressStore;
-  recordIssueUpdate: (
-    issueId: string,
-    input: IssueUpdateInput,
-    opts?: { allowClosed?: boolean },
-  ) => IssueUpdate | undefined;
+  issueService: IssueService;
   automationStore: AutomationStore;
   automationRuntime: ReturnType<typeof createAutomationRuntime>;
   memoryDreamStore: ReturnType<typeof createMemoryDreamStore>;
   memoryDreamScheduler: ReturnType<typeof createMemoryDreamScheduler>;
-  issueDispatcher: ReturnType<typeof createIssueDispatcher>;
+  issueDispatcher: IssueDispatcher;
   assistantLog: ReturnType<typeof createAssistantMessageLog>;
   assistantRuntime: ReturnType<typeof createAssistantRuntime>;
   assistantHandoff: ReturnType<typeof createAssistantHandoff>;
@@ -131,7 +128,6 @@ export interface CreateSessionServicesOptions {
   registry: ProviderRegistry;
   createAgent?: CreateAgent;
   loadSubagentMessages?: CreateAppContextOptions["loadSubagentMessages"];
-  isIssuePlanningSession?: (sessionId: string) => boolean;
   getAssistantTools?: () => import("@muse-work/agent").ToolPlugin[];
 }
 
@@ -147,7 +143,6 @@ export function createSessionServices(
     home: options.home,
     createAgent: options.createAgent,
     loadSubagentMessages: options.loadSubagentMessages,
-    isIssuePlanningSession: options.isIssuePlanningSession,
     getAssistantTools: options.getAssistantTools,
   });
   hub.setSnapshotProvider(() => runner.snapshotEvents());
@@ -158,6 +153,8 @@ export function createAppContext(
   options?: CreateAppContextOptions,
 ): AppContext {
   const home = resolveHome(options?.home);
+  // 桌面 app 不会把 npm bin 放进系统 PATH；给所有 Bash 工具进程补上 skill 的 mw 启动器。
+  ensureMwOnPath(process.env);
   // 启动时若无 scenario-models.json 则写默认场景模型
   ensureDefaultConfigs(home);
   ensureDefaultMuseUserSettings(home);
@@ -198,7 +195,6 @@ export function createAppContext(
   );
   reconcileActiveProvider(registry, home);
   const issues = createIssueStore({ home });
-  const issueProgress = createIssueProgressStore({ home });
   const automations = createAutomationStore({ home });
   let assistantTools: ReturnType<typeof createAssistantTools> | undefined;
   const sessions = createSessionServices({
@@ -206,10 +202,6 @@ export function createAppContext(
     registry,
     createAgent: options?.createAgent,
     loadSubagentMessages: options?.loadSubagentMessages,
-    isIssuePlanningSession: (sessionId) => {
-      const issue = issues.getByPlanningSession(sessionId);
-      return Boolean(issue && issue.agentMode !== "single");
-    },
     getAssistantTools: () => assistantTools ?? [],
   });
   // Rotated assistant segments lose their session link; adopt them once so the
@@ -270,7 +262,6 @@ export function createAppContext(
     sessions: sessions.store,
     runner: sessions.runner,
     issues,
-    issueProgress,
     assistantLog,
     hub: sessions.hub,
     isBusy: () => assistantRuntime.working(),
@@ -282,37 +273,70 @@ export function createAppContext(
     service: assistantHandoff,
     now: options?.now,
   });
-  const recordIssueUpdate = (
-    issueId: string,
-    input: IssueUpdateInput,
-    opts?: { allowClosed?: boolean },
-  ): IssueUpdate | undefined => {
-    const issue = issues.get(issueId);
-    if (!issue) return undefined;
-    if (
-      !opts?.allowClosed &&
-      (issue.status === "completed" || issue.status === "cancelled")
-    ) {
-      return undefined;
-    }
-    const update = issueProgress.append(issueId, {
-      ...input,
-      status: input.status ?? issue.status,
-    });
-    if (!update) return undefined;
-    issues.touch(issueId);
-    sessions.hub.broadcastAll({ type: "issue:changed" });
-    return update;
-  };
+  const issueNotifier = createIssueEventRouter({
+    getIssue: (id) => issues.getIssue(id),
+    enqueue: (event) => assistantRuntime.enqueue(event),
+    sendToSession: (sessionId, text) => {
+      void sessions.runner
+        .sendMessage(sessionId, text, undefined, "system-inject")
+        .catch((err: unknown) => {
+          getLogger().warn("issue follow session message failed", {
+            sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+    },
+    onChatEvent: appendChatEvent,
+    getTaskCounts: (issueId) => {
+      const tasks = issues.listTasks(issueId);
+      return {
+        done: tasks.filter((task) => task.status === "complete").length,
+        total: tasks.length,
+      };
+    },
+  });
+  const issueFollow = createIssueFollow({
+    home,
+    store: issues,
+    sessions: sessions.store,
+  });
+  const issueService = createIssueService({
+    store: issues,
+    notifier: issueNotifier,
+    follow: issueFollow,
+    onChange: () => sessions.hub.broadcastAll({ type: "issue:changed" }),
+    sessionSummary: (sessionId) => {
+      const session = sessions.store.get(sessionId);
+      if (!session) return null;
+      return {
+        id: session.id,
+        title: session.title,
+        status: session.status,
+        workdir: session.workdir,
+        lastActiveAt: session.lastActiveAt,
+      };
+    },
+    abortWorker: (sessionId) => sessions.runner.abortMessage(sessionId),
+    onChatEvent: appendChatEvent,
+  });
+  const dispatcher = createIssueDispatcher({
+    store: issues,
+    service: issueService,
+    sessions: sessions.store,
+    runner: sessions.runner,
+    hub: sessions.hub,
+    home,
+    notifier: issueNotifier,
+  });
   assistantTools = createAssistantTools({
     home,
     issues,
+    dispatcher,
     sessions: sessions.store,
     runner: sessions.runner,
     automations,
     log: assistantLog,
     hub: sessions.hub,
-    recordIssueUpdate,
     getTurnContext: () => currentAssistantTurn,
     onReplySent: () => {
       if (currentAssistantTurn) repliedTurnId = currentAssistantTurn.turnId;
@@ -336,14 +360,6 @@ export function createAppContext(
       });
     };
   }
-  const dispatcher = createIssueDispatcher({
-    issues,
-    sessions: sessions.store,
-    runner: sessions.runner,
-    hub: sessions.hub,
-    home,
-    recordIssueUpdate,
-  });
   const memoryDreams = createMemoryDreamStore({ home, now: options?.now });
   const memoryDreamEngine = createMemoryDreamEngine({
     home,
@@ -423,15 +439,7 @@ export function createAppContext(
     },
   });
   sessions.runner.setOnPermissionRequest((sessionId, request) => {
-    enqueueIssuePermission({
-      issues,
-      recordIssueUpdate,
-      enqueue: (event) => assistantRuntime.enqueue(event),
-      sessionId,
-      permissionId: request.permissionId,
-      toolName: request.toolName,
-      description: request.description,
-    });
+    dispatcher.handlePermissionRequest(sessionId, request);
   });
   sessions.runner.setOnCompactionChange((sessionId, isCompacting) => {
     if (!isCompacting) assistantRuntime.onCompactionSettled(sessionId);
@@ -443,27 +451,17 @@ export function createAppContext(
     });
   });
   sessions.runner.setOnTurnSettled((sessionId, result) => {
-    dispatcher.handleTurnSettled(sessionId, result);
+    void dispatcher.handleTurnSettled(sessionId, result);
     automationRuntime.handleTurnSettled(sessionId, result);
     memoryDreamScheduler.handleTurnSettled(sessionId, result);
     assistantRuntime.onAssistantTurnSettled(sessionId, result);
-    void enqueueIssueSessionTurn({
-      issues,
-      recordIssueUpdate,
-      runner: sessions.runner,
-      enqueue: (event) => assistantRuntime.enqueue(event),
-      appendChatEvent,
-      assistantSessionId: sessions.store
-        .list()
-        .find((session) => session.origin === "assistant")?.id,
-      sessionId,
-    });
   });
   automationRuntime.start();
   memoryDreams.failStaleRunning("进程退出");
   memoryDreamScheduler.start();
   assistantHandoffScheduler.start();
   void assistantRuntime.start();
+  dispatcher.start();
   const preparedPlugins = options?.preparedPlugins ?? [];
   return {
     ...sessions,
@@ -475,8 +473,7 @@ export function createAppContext(
       return startPreparedPlugins(preparedPlugins, requestedMainPort, getLogger());
     },
     issueStore: issues,
-    issueProgress,
-    recordIssueUpdate,
+    issueService,
     automationStore: automations,
     automationRuntime,
     memoryDreamStore: memoryDreams,

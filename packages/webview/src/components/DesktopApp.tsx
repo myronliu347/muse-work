@@ -49,14 +49,14 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
         useDesktopStore.getState().workdirState?.workdir?.trim();
       if (currentWd) keep.add(currentWd);
       for (const g of sessionTreeRef.current) {
-        for (const s of g.sessions) {
+        for (const s of g.sessions ?? []) {
           if (s.workdir) keep.add(s.workdir);
         }
       }
       // 还开着的 Issue 目录要留着。已经关闭的 Issue 不占右侧面板，
       // 除非这个目录仍是当前工作区或别的会话在用。
       for (const g of issueGroupsRef.current) {
-        for (const s of g.sessions) {
+        for (const s of g.sessions ?? []) {
           if (s.workdir) keep.add(s.workdir);
         }
       }

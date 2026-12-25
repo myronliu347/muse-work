@@ -30,9 +30,6 @@ export interface ChatChromeProps extends ChatBodyProps {
   checkedPanels: DesktopPanelKind[];
   onToggleDock: () => void;
   vscode: VsCodeApi;
-  /** Issue 详情：标题 + 规划/执行 Tab，渲染在顶栏与会话正文之间。 */
-  issueSessionHeader?: React.ReactNode;
-  hideChatTitle?: boolean;
 }
 
 /**
@@ -61,8 +58,6 @@ export const ChatChrome = forwardRef<
     vscode,
     patchPane,
     postToHost,
-    issueSessionHeader,
-    hideChatTitle = false,
     ...bodyProps
   },
   ref,
@@ -115,44 +110,25 @@ export const ChatChrome = forwardRef<
       }
     />
   );
-  const issueHeaderToolbar = (
-    <div className="header-buttons">
-      {hideChatTitle ? sessionInfo : null}
-      {panelToggle ? <PanelToggleControl {...panelToggle} /> : null}
-    </div>
-  );
-
-  const issueHeaderWithToolbar =
-    issueSessionHeader && hideChatTitle
-      ? React.isValidElement(issueSessionHeader)
-        ? React.cloneElement(issueSessionHeader, {
-            actions: issueHeaderToolbar,
-          })
-        : issueSessionHeader
-      : issueSessionHeader;
-
   return (
     <>
-      {!hideChatTitle ? (
-        <ChatHeader
-          onNewSession={onNewSession}
-          newSessionDisabled={false}
-          onAbortMessage={onAbortMessage}
-          messages={messages}
-          currentSession={currentSession}
-          onOpenSettings={onOpenSettings}
-          onLogin={onLogin}
-          onLogout={onLogout}
-          isAuthenticated={isAuthenticated}
-          hideSessionButtons
-          hideMoreButton
-          gitContext={headerGitContext}
-          panelToggle={panelToggle}
-          sessionInfo={sessionInfo}
-        />
-      ) : null}
+      <ChatHeader
+        onNewSession={onNewSession}
+        newSessionDisabled={false}
+        onAbortMessage={onAbortMessage}
+        messages={messages}
+        currentSession={currentSession}
+        onOpenSettings={onOpenSettings}
+        onLogin={onLogin}
+        onLogout={onLogout}
+        isAuthenticated={isAuthenticated}
+        hideSessionButtons
+        hideMoreButton
+        gitContext={headerGitContext}
+        panelToggle={panelToggle}
+        sessionInfo={sessionInfo}
+      />
       <div className="chat-conversation-stack">
-        {issueHeaderWithToolbar}
         <ChatBody
           ref={ref}
           vscode={vscode}

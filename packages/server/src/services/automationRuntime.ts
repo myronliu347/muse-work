@@ -9,9 +9,15 @@ import {
   type AutomationStore,
   type AutomationTrigger,
 } from "./automationStore.js";
-import type { Issue, IssueStore } from "./issueStore.js";
-import { isInterruptedExecResult } from "./issueDispatch.js";
+import type { Issue, IssueStore, IssueStoreEvent } from "./issue/index.js";
 import { cronMatchesLocal } from "./scheduleCompile.js";
+
+function isInterruptedResult(result: { ok: boolean; error?: string }): boolean {
+  if (result.ok) return false;
+  const error = (result.error ?? "").trim();
+  if (!error) return true;
+  return /interrupt|aborted|中断/i.test(error);
+}
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -40,7 +46,6 @@ function buildRunPrompt(
       `ID：${info?.id ?? ""}`,
       `标题：${info?.title ?? ""}`,
       `状态：${info?.status ?? ""}`,
-      `优先级：${info?.priority ?? ""}`,
       `类型：${info?.type ?? ""}`,
       "描述：",
       description,
@@ -57,15 +62,10 @@ function buildRunPrompt(
 
 function issueTriggerMatches(
   trigger: AutomationTrigger,
-  event: "created" | "review" | "completed" | "cancelled",
-  issue: Issue,
+  event: string,
 ): boolean {
   if (trigger.type !== "issue") return false;
-  if (!trigger.events.includes(event)) return false;
-  if (trigger.priority !== undefined && trigger.priority !== issue.priority) {
-    return false;
-  }
-  return true;
+  return (trigger.events as string[]).includes(event);
 }
 
 export function createAutomationRuntime(options: {
@@ -141,7 +141,7 @@ export function createAutomationRuntime(options: {
     }
     const issue =
       args.run.trigger.type === "issue" && args.run.trigger.issue
-        ? options.issueStore?.get(args.run.trigger.issue.id)
+        ? options.issueStore?.getIssue(args.run.trigger.issue.id)
         : undefined;
     await runner.sendMessage(
       session.id,
@@ -299,7 +299,7 @@ export function createAutomationRuntime(options: {
       if (!run) continue;
       const status = result.ok
         ? "succeeded"
-        : isInterruptedExecResult(result)
+        : isInterruptedResult(result)
           ? "stopped"
           : "failed";
       const patched = store.patchRun(run.id, {
@@ -313,15 +313,22 @@ export function createAutomationRuntime(options: {
     }
   }
 
-  function onIssueEvent(payload: {
-    event: "created" | "review" | "completed" | "cancelled";
-    issue: Issue;
-  }): void {
+  function onIssueEvent(payload: IssueStoreEvent): void {
     const firedAt = now().getTime();
+    const events: string[] = [];
+    if (payload.type === "created") {
+      events.push("created", payload.issue.status);
+    } else if (payload.type === "reopened") {
+      events.push("reopened");
+    } else if (payload.type === "status") {
+      events.push(payload.issue.status);
+    } else {
+      return;
+    }
     for (const automation of store.list()) {
       if (!automation.enabled) continue;
       const matched = automation.triggers.some((trigger) =>
-        issueTriggerMatches(trigger, payload.event, payload.issue),
+        events.some((event) => issueTriggerMatches(trigger, event)),
       );
       if (!matched) continue;
       enqueue(automation.id, {
@@ -331,7 +338,6 @@ export function createAutomationRuntime(options: {
           id: payload.issue.id,
           title: payload.issue.title,
           status: payload.issue.status,
-          priority: payload.issue.priority,
           type: payload.issue.type,
         },
       });

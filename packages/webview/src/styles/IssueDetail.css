@@ -1,0 +1,1303 @@
+.issue-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 22px 22px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.issue-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.issue-detail-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.issue-detail-chev {
+  color: var(--text-disabled);
+}
+
+.issue-detail-id {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.issue-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.issue-type-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.issue-detail-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.issue-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--status-neutral-surface);
+  color: var(--status-neutral-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.issue-status-pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+.issue-status-pill--pending,
+.issue-status-pill--working {
+  background: var(--status-progress-surface);
+  color: var(--status-progress-text);
+}
+
+.issue-status-pill--waiting,
+.issue-status-pill--needs_you {
+  background: var(--status-warning-surface);
+  color: var(--status-warning-text);
+}
+
+.issue-status-pill--done {
+  background: var(--status-success-surface);
+  color: var(--status-success-text);
+}
+
+.issue-status-pill--canceled {
+  background: var(--status-danger-surface);
+  color: var(--status-danger-text);
+}
+
+.issue-detail-description {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.issue-md > :first-child {
+  margin-top: 0;
+}
+
+.issue-md > :last-child {
+  margin-bottom: 0;
+}
+
+.issue-detail-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.issue-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+}
+
+.issue-follow {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.issue-follow-buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+}
+
+.issue-follow-btn {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.issue-follow-btn.is-active {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.issue-follow-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.issue-manual-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 16px;
+}
+
+.issue-follow-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.issue-follow-link:hover {
+  text-decoration: underline;
+}
+
+.issue-follow-confirm-sub {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.issue-follow-bind {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 320px;
+}
+
+.issue-follow-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.issue-follow-field input,
+.issue-follow-field select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+
+.issue-follow-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.issue-follow-worktree {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.issue-action-note {
+  width: 100%;
+  min-height: 70px;
+  padding: 7px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.issue-section {
+  margin-top: 14px;
+}
+
+.issue-section-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+}
+
+.issue-section-head h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.issue-section-count {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.issue-section-auto {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.issue-empty {
+  padding: 10px 2px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.issue-error {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--status-danger-border);
+  border-radius: 6px;
+  background: var(--status-danger-surface);
+  color: var(--status-danger-text);
+  font-size: 11px;
+}
+
+.issue-detail-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.issue-btn {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.issue-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.issue-btn--primary {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.issue-btn--ghost {
+  background: transparent;
+}
+
+.issue-latest-progress {
+  padding: 10px 13px;
+  border: 1px solid var(--status-info-border);
+  border-radius: 9px;
+  background: var(--status-info-surface);
+}
+
+.issue-latest-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+  color: var(--status-info-text);
+  font-size: 10.5px;
+}
+
+.issue-latest-time {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+.issue-latest-summary {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.issue-latest-detail {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.issue-state-kicker {
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+
+.issue-state-text {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.issue-waiting-card,
+.issue-canceled-card {
+  padding: 14px 16px;
+  border: 1px solid var(--status-warning-border);
+  border-radius: 10px;
+  background: var(--status-warning-surface);
+}
+
+.issue-waiting-card .issue-state-kicker {
+  color: var(--status-warning-text);
+}
+
+.issue-canceled-card {
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-surface);
+}
+
+.issue-canceled-card .issue-state-kicker {
+  color: var(--status-danger-text);
+}
+
+.issue-done-card {
+  padding: 14px 16px;
+  border: 1px solid var(--status-success-border);
+  border-radius: 10px;
+  background: var(--status-success-surface);
+}
+
+.issue-done-card .issue-state-kicker {
+  color: var(--status-success-text);
+}
+
+.issue-question-card {
+  padding: 15px 16px 14px;
+  border: 1px solid var(--status-warning-border);
+  border-radius: 10px;
+  background: var(--status-warning-surface);
+}
+
+.issue-question-kicker {
+  color: var(--status-warning-text);
+  font-size: 10.5px;
+}
+
+.issue-question-text {
+  margin: 5px 0 9px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.issue-question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.issue-question-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.issue-question-option.is-selected {
+  color: var(--text-primary);
+}
+
+.issue-question-custom {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 9px;
+  padding: 7px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.issue-question-answered {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.issue-question-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.issue-question-help {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+/* Timeline */
+.issue-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.issue-timeline-row {
+  display: grid;
+  grid-template-columns: 44px 12px minmax(0, 1fr);
+  align-items: start;
+  min-height: 27px;
+}
+
+.issue-timeline-time {
+  padding-top: 1px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-timeline-mark {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.issue-timeline-mark::before {
+  content: "";
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--status-neutral-solid);
+}
+
+.issue-timeline-mark::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--border-subtle);
+}
+
+.issue-timeline-row:last-child .issue-timeline-mark::after {
+  display: none;
+}
+
+.issue-timeline-row--success .issue-timeline-mark::before {
+  background: var(--status-success-solid);
+}
+
+.issue-timeline-row--progress .issue-timeline-mark::before {
+  background: var(--status-progress-solid);
+}
+
+.issue-timeline-row--warning .issue-timeline-mark::before {
+  background: var(--status-warning-solid);
+}
+
+.issue-timeline-body {
+  padding-bottom: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.issue-timeline-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.issue-timeline-kind {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.issue-timeline-task {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-timeline-summary {
+  overflow-wrap: anywhere;
+}
+
+.issue-timeline-detail {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  white-space: pre-wrap;
+}
+
+.issue-timeline-more {
+  align-self: flex-start;
+  margin: 7px 0 0;
+}
+
+/* Task list */
+.issue-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.issue-task-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--surface-card);
+}
+
+.issue-task-card--dispatched {
+  border-color: var(--status-progress-border);
+  background: var(--status-progress-surface);
+}
+
+.issue-task-card--blocked {
+  border-color: var(--status-warning-border);
+  background: var(--status-warning-surface);
+}
+
+.issue-task-card--complete {
+  border-color: var(--status-success-border);
+}
+
+.issue-task-card--failed {
+  border-color: var(--status-danger-border);
+}
+
+.issue-task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-task-index {
+  min-width: 17px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-task-title {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.issue-task-badge {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--status-neutral-surface);
+  color: var(--status-neutral-text);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.issue-task-badge--complete {
+  background: var(--status-success-surface);
+  color: var(--status-success-text);
+}
+
+.issue-task-badge--dispatched {
+  background: var(--status-progress-surface);
+  color: var(--status-progress-text);
+}
+
+.issue-task-badge--blocked {
+  background: var(--status-warning-surface);
+  color: var(--status-warning-text);
+}
+
+.issue-task-badge--failed {
+  background: var(--status-danger-surface);
+  color: var(--status-danger-text);
+}
+
+.issue-task-field {
+  margin-right: 5px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-task-spec {
+  margin: 5px 0 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-task-deps {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.issue-task-result,
+.issue-task-reason {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  white-space: pre-wrap;
+}
+
+.issue-task-reason {
+  color: var(--status-warning-text);
+}
+
+.issue-task-progress {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--status-progress-surface);
+  color: var(--status-progress-text);
+  font-size: 10.5px;
+}
+
+.issue-task-progress-time {
+  color: var(--text-tertiary);
+}
+
+.issue-task-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-task-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.issue-task-file {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--status-success-text);
+  font: inherit;
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.issue-worker-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--status-info-text);
+  font: inherit;
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.issue-task-time {
+  margin-left: auto;
+}
+
+/* Deliverables */
+.issue-deliverable-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.issue-deliverable-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.issue-deliverable {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue-deliverable:hover {
+  background: var(--surface-hover);
+}
+
+.issue-deliverable.is-missing {
+  opacity: 0.65;
+}
+
+.issue-deliverable-icon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-text);
+}
+
+.issue-deliverable-file-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.issue-deliverable-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.issue-deliverable-name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-deliverable-path {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-deliverable-from {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-align: right;
+}
+
+.issue-deliverable-missing {
+  margin-left: 4px;
+  color: var(--status-danger-text);
+  font-size: 10px;
+}
+
+/* Footer */
+.issue-detail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.issue-actions-hint {
+  margin-right: auto;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.issue-detail-workdir {
+  margin-top: 4px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-align: right;
+}
+
+/* Tabs: manual follow / worker badge */
+.bot-tab-kind {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--text-tertiary);
+  font-size: 9px;
+}
+
+/* --- New DockDetail rail (Issue list beside the detail) ------------------ */
+.issue-detail-scroll {
+  padding: 0;
+}
+
+.issue-rail-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 10px 0;
+}
+
+.issue-rail-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.issue-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 12px 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.issue-rail-count {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.issue-rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 12px;
+}
+
+.issue-rail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 8px 8px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue-rail-row:hover,
+.issue-rail-row.is-current {
+  background: var(--surface-hover);
+}
+
+.issue-rail-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--status-neutral-solid);
+}
+
+.issue-rail-dot--working,
+.issue-rail-dot--pending {
+  background: var(--status-progress-solid);
+}
+
+.issue-rail-dot--waiting,
+.issue-rail-dot--needs_you {
+  background: var(--status-warning-solid);
+}
+
+.issue-rail-dot--done {
+  background: var(--status-success-solid);
+}
+
+.issue-rail-dot--canceled {
+  background: var(--status-danger-solid);
+}
+
+.issue-rail-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.issue-rail-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-rail-meta {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-rail-closed {
+  margin-top: 10px;
+}
+
+.issue-rail-sep {
+  padding: 8px 8px 5px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+/* --- Ordinary conversation tabs (manual follow / worker) ---------------- */
+.conversation-tab-transcript {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.issue-worker-readonly {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 9px auto 0;
+  padding: 3px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The toolbar is now a full-width dock bar above the scroll area; keep a
+   normal gap between the bar and the Issue content. */
+.issue-detail {
+  padding-top: 18px;
+}
+
+.issue-detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: 0 -22px 6px;
+  padding: 16px 22px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-canvas, #111111);
+}
+
+.issue-detail-description--collapsible {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.issue-detail-description--collapsible > summary {
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.issue-detail-description-body {
+  margin-top: 8px;
+}
+
+/* Dock detail topbar: title/status left, icon actions right. */
+.issue-detail-toolbar {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+  padding-bottom: 10px;
+  background: var(--surface-canvas, #111111);
+}
+
+.issue-detail-toolbar .issue-title-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-detail-toolbar .issue-detail-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-detail-toolbar .issue-status-pill {
+  flex: 0 0 auto;
+}
+
+.issue-detail-toolbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding-top: 1px;
+}
+
+.issue-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.issue-icon-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.issue-icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.issue-rail-section + .issue-rail-section {
+  margin-top: 8px;
+}
+
+.issue-rail-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.issue-rail-section-count {
+  color: var(--text-disabled);
+}
+
+.issue-rail-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.bot-tab-kind-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.issue-worker-link-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 3px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.issue-worker-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The Issue toolbar spans the full dock width; the rail starts below it. */
+.dock-detail-topbar {
+  flex: 0 0 auto;
+}
+
+.dock-detail-topbar > .issue-detail-head {
+  position: static;
+  margin: 0;
+}
+
+.issue-detail-toolbar-actions .issue-follow {
+  margin-left: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-detail-toolbar-actions .issue-follow-btn {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.issue-section-toggle {
+  display: block;
+  margin: 8px auto 0;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.issue-section-toggle:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.issue-timeline-more {
+  display: block;
+  margin: 8px auto 0;
+}
+
+
+.issue-follow-menu-mark {
+  display: inline-block;
+  width: 12px;
+  color: var(--accent-text);
+}
+
+.issue-follow {
+  position: relative;
+}
+
+.issue-follow-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: default;
+}
+
+.issue-follow-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  min-width: 138px;
+  padding: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--surface-panel, var(--surface-subtle));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.issue-follow-popover-label {
+  padding: 4px 7px 3px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-follow-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue-follow-menu-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.issue-follow-menu-item:disabled {
+  color: var(--text-tertiary);
+  opacity: 0.65;
+  cursor: default;
+}
+
+.issue-follow-menu-mark {
+  display: inline-block;
+  width: 12px;
+  color: var(--accent-text);
+}
+
+.issue-task-spec,
+.issue-task-result {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.issue-task-md {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.issue-task-md p {
+  margin: 2px 0;
+}
+
+.issue-task-md ul,
+.issue-task-md ol {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+
+.issue-task-md h1,
+.issue-task-md h2,
+.issue-task-md h3,
+.issue-task-md h4 {
+  margin: 4px 0 2px;
+  font-size: 11px;
+}

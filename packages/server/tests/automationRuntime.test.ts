@@ -8,7 +8,7 @@ import {
 } from "@muse-work/provider";
 import { createAutomationStore } from "../src/services/automationStore.js";
 import { createAutomationRuntime } from "../src/services/automationRuntime.js";
-import { createIssueStore } from "../src/services/issueStore.js";
+import { createIssueStore } from "../src/services/issue/store.js";
 import { createWsHub } from "../src/services/wsHub.js";
 import { createSessionStore } from "../src/services/sessionStore.js";
 import { createAppContext } from "../src/services/appContext.js";
@@ -407,10 +407,10 @@ describe("automationRuntime", () => {
       workdir: "/tmp/p",
       enabled: true,
       triggers: [
-        { type: "issue", events: ["created"], tags: ["auth"] },
+        { type: "issue", events: ["created"] },
       ],
     });
-    const hit = issueStore.create({
+    const hit = issueStore.createIssue({
       title: "修登录",
       type: "bug",
     });
@@ -426,7 +426,7 @@ describe("automationRuntime", () => {
         type: "bug",
       },
     });
-    issueStore.create({ title: "无关" });
+    issueStore.createIssue({ title: "无关" });
     expect(store.listRuns(automation.id)).toHaveLength(2);
   });
 
@@ -547,7 +547,7 @@ describe("automationRuntime", () => {
     );
     store.patchRun(cron!.id, { status: "succeeded", endedAt: now().getTime() });
 
-    const issue = issueStore.create({
+    const issue = issueStore.createIssue({
       title: "修登录",
       description: "详细描述".repeat(600),
       type: "bug",
@@ -584,14 +584,18 @@ describe("automationRuntime", () => {
     );
     const workdir = fs.mkdtempSync(path.join(home, "proj-"));
     const pluginPaths: string[] = [];
+    const agentPluginPaths: string[][] = [];
     const ctx = createAppContext({
       home,
       createAgent: async (opts) => {
+        const thisAgentPluginPaths: string[] = [];
         for (const plugin of opts.plugins ?? []) {
           if ("path" in plugin && typeof plugin.path === "string") {
             pluginPaths.push(plugin.path);
+            thisAgentPluginPaths.push(plugin.path);
           }
         }
+        agentPluginPaths.push(thisAgentPluginPaths);
         return {
           sendMessage: async () => {
             opts.callbacks?.onLoadingChange?.(true);
@@ -625,9 +629,9 @@ describe("automationRuntime", () => {
       .toBe("succeeded");
     const sessionId = ctx.automationStore.getRun(run!.id)?.sessionId;
     expect(ctx.store.get(sessionId!)?.origin).toBe("automation");
-    expect(pluginPaths.some((p) => p.includes(`${path.sep}issue`))).toBe(
-      false,
-    );
+    // The automation run session is the first agent created: unattended
+    // automation never mounts the issue/automation plugins.
+    expect(agentPluginPaths[0] ?? []).toEqual([]);
   });
 
   it("createAppContext marks leftover disk running runs as failed", () => {

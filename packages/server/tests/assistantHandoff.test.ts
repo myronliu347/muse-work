@@ -12,8 +12,7 @@ import {
   saveAssistantHandoffConfig,
 } from "../src/services/assistantHandoff.js";
 import { createAssistantMessageLog } from "../src/services/assistant/messages.js";
-import { createIssueProgressStore } from "../src/services/issueProgress.js";
-import { createIssueStore } from "../src/services/issueStore.js";
+import { createIssueStore } from "../src/services/issue/store.js";
 
 const homes: string[] = [];
 
@@ -49,7 +48,25 @@ function harness(options?: {
   const workdir = path.join(home, "assistant-chat");
   fs.mkdirSync(workdir, { recursive: true });
   const issues = createIssueStore({ home });
-  const issueProgress = createIssueProgressStore({ home });
+  const issueProgress = {
+    append(
+      issueId: string,
+      input: { summary: string; detail?: string; next?: string },
+    ) {
+      return issues.addProgress({
+        issueId,
+        kind: "worker-progress",
+        summary: input.summary,
+        ...(input.detail !== undefined ? { detail: input.detail } : {}),
+      });
+    },
+    latest(issueId: string) {
+      return issues.latestProgress(issueId);
+    },
+    list(issueId: string, opts?: { limit?: number }) {
+      return issues.listProgress(issueId, opts);
+    },
+  };
   const assistantLog = createAssistantMessageLog({ home });
   const calls: string[] = [];
   const notes: string[] = [];
@@ -78,7 +95,6 @@ function harness(options?: {
     sessions: { list: () => [session] },
     runner,
     issues,
-    issueProgress,
     assistantLog,
     hub: {
       broadcastAll: (event: unknown) => {
@@ -140,10 +156,10 @@ describe("assistant handoff config", () => {
 describe("buildHandoffMarkdown", () => {
   it("writes the sections a fresh session needs", () => {
     const { issues, issueProgress } = harness();
-    const issue = issues.create({ title: "修复登录 500", priority: "p0" });
+    const issue = issues.createIssue({ title: "修复登录 500" });
     issueProgress.append(issue.id, {
       kind: "assistant",
-      summary: "已定位到 cookie 解析",
+      summary: "已定位到 cookie 解析，下一步补测试",
       next: "补测试",
     });
     const latest = issueProgress.latest(issue.id);
@@ -182,10 +198,10 @@ describe("normalizeModelHandoff", () => {
 describe("assistant handoff run", () => {
   it("writes handoff + journal, rotates context, and keeps the chat log", async () => {
     const h = harness();
-    const issue = h.issues.create({ title: "修复登录 500", priority: "p0" });
+    const issue = h.issues.createIssue({ title: "修复登录 500" });
     h.issueProgress.append(issue.id, {
       kind: "assistant",
-      summary: "已定位到 cookie 解析",
+      summary: "已定位到 cookie 解析，下一步补测试",
       next: "补测试",
     });
     h.assistantLog.append("user", "登录那个看一下");

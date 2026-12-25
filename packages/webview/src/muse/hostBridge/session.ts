@@ -57,57 +57,11 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
       command: "desktopSessionTree",
       groups: buildSidebarModel({ pinned: ctx.pinned, recent: ctx.recent }),
       issueGroups: ctx.issueGroups.map((g) => ({
-        issueId: g.issueId,
-        title: g.title,
-        description: g.description,
-        priority: g.priority,
-        ...(g.type ? { type: g.type } : {}),
-        status: g.status,
-        items: g.items,
-        ...(g.latestUpdate ? { latestUpdate: g.latestUpdate } : {}),
-        ...(g.updates ? { updates: g.updates } : {}),
-        ...(g.updateCount !== undefined ? { updateCount: g.updateCount } : {}),
-        planningSessionId: g.planningSessionId,
-        executionSessionId: g.executionSessionId,
-        ...(g.agentMode ? { agentMode: g.agentMode } : {}),
-        ...(g.closeNote ? { closeNote: g.closeNote } : {}),
-        ...(g.closedAt !== undefined ? { closedAt: g.closedAt } : {}),
-        ...(g.updatedAt !== undefined ? { updatedAt: g.updatedAt } : {}),
-        ...(g.descriptionPreview !== undefined
-          ? { descriptionPreview: g.descriptionPreview }
-          : {}),
-        ...(g.descriptionUpdatedAt !== undefined
-          ? { descriptionUpdatedAt: g.descriptionUpdatedAt }
-          : {}),
-        ...(g.workdir ? { workdir: g.workdir } : {}),
-        ...(g.baseBranch ? { baseBranch: g.baseBranch } : {}),
+        ...g,
         sessions: (g.sessions ?? []).map(toEntry),
       })),
       closedIssueGroups: ctx.closedIssueGroups.map((g) => ({
-        issueId: g.issueId,
-        title: g.title,
-        description: g.description,
-        priority: g.priority,
-        ...(g.type ? { type: g.type } : {}),
-        status: g.status,
-        items: g.items,
-        ...(g.latestUpdate ? { latestUpdate: g.latestUpdate } : {}),
-        ...(g.updates ? { updates: g.updates } : {}),
-        ...(g.updateCount !== undefined ? { updateCount: g.updateCount } : {}),
-        planningSessionId: g.planningSessionId,
-        executionSessionId: g.executionSessionId,
-        ...(g.agentMode ? { agentMode: g.agentMode } : {}),
-        ...(g.closeNote ? { closeNote: g.closeNote } : {}),
-        ...(g.closedAt !== undefined ? { closedAt: g.closedAt } : {}),
-        ...(g.updatedAt !== undefined ? { updatedAt: g.updatedAt } : {}),
-        ...(g.descriptionPreview !== undefined
-          ? { descriptionPreview: g.descriptionPreview }
-          : {}),
-        ...(g.descriptionUpdatedAt !== undefined
-          ? { descriptionUpdatedAt: g.descriptionUpdatedAt }
-          : {}),
-        ...(g.workdir ? { workdir: g.workdir } : {}),
-        ...(g.baseBranch ? { baseBranch: g.baseBranch } : {}),
+        ...g,
         sessions: (g.sessions ?? []).map(toEntry),
       })),
     });

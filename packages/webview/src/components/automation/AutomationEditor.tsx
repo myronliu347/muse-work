@@ -18,7 +18,7 @@ import type {
 } from "../../muse/apiClient";
 import { MuseModelSelect } from "../shared/MuseModelSelect";
 import { MoreIcon } from "../shared/HeaderIcons";
-import { pickDirectoryViaHost } from "../issue/OpenPlanningDialog";
+import { pickDirectoryViaHost } from "../../utils/hostDirectory";
 import { DesktopWorkdirSelector } from "../desktop/DesktopWorkdirSelector";
 import { displayHomeInText } from "../../utils/filePathDisplay";
 import { getOverlayHost } from "../../utils/bodyPortal";
@@ -42,8 +42,6 @@ type EditorTrigger =
       localId: string;
       kind: "issue";
       events: MuseIssueEvent[];
-      tags?: string[];
-      priority?: "p0" | "p1" | "p2";
     }
   | {
       localId: string;
@@ -74,8 +72,6 @@ function fromServer(triggers: MuseAutomationTrigger[]): EditorTrigger[] {
         localId: `t${index}`,
         kind: "issue",
         events: trigger.events,
-        tags: trigger.tags,
-        priority: trigger.priority,
       };
     }
     if (trigger.type === "once") {
@@ -122,11 +118,7 @@ function compileEditorTriggers(triggers: EditorTrigger[]): MuseAutomationTrigger
     if (trigger.kind === "issue") {
       if (trigger.events.length === 0) continue;
       out.push(
-        compileIssueTrigger({
-          events: trigger.events,
-          tags: trigger.tags,
-          priority: trigger.priority,
-        }),
+        compileIssueTrigger({ events: trigger.events }),
       );
       continue;
     }

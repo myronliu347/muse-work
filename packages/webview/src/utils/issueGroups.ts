@@ -5,33 +5,39 @@ export function findIssueGroupForSession(
   sessionId: string | undefined,
 ): DesktopIssueGroup | undefined {
   if (!sessionId || !issueGroups?.length) return undefined;
-  return issueGroups.find((g) =>
-    g.sessions.some((s) => s.sessionId === sessionId),
+  return issueGroups.find(
+    (group) =>
+      group.followSessionId === sessionId ||
+      (group.sessions ?? []).some((session) => session.sessionId === sessionId),
   );
 }
 
-/** 规划 + 执行拆分模式（侧栏只展示 Issue，主区用 Tab 切换会话）。 */
-export function isSplitIssueGroup(group: DesktopIssueGroup): boolean {
-  if (group.agentMode === "single") return false;
-  if (group.agentMode === "split") return true;
-  return Boolean(group.executionSessionId);
-}
-
+/** Workdir shown by the issue dock: follow/worker sessions carry it. */
 export function issueGroupSessionWorkdir(
   group: DesktopIssueGroup,
-  sessionId: string,
+  sessionId?: string,
   fallbackWorkdir?: string,
 ): string {
+  const sessions = group.sessions ?? [];
   return (
-    group.sessions.find((s) => s.sessionId === sessionId)?.workdir ??
-    group.sessions[0]?.workdir ??
+    sessions.find((session) => session.sessionId === sessionId)?.workdir ??
+    sessions.find((session) => session.sessionId === group.followSessionId)
+      ?.workdir ??
+    sessions[0]?.workdir ??
+    group.workdir ??
     fallbackWorkdir ??
     ""
   );
 }
 
-export function resolveIssuePlanningSessionId(
+/**
+ * A best-effort workdir for an issue that has no open follow/worker session
+ * yet. The detail fetch carries per-worker workdirs; this is only the list
+ * fallback so the file tree has somewhere to point before that arrives.
+ */
+export function issueGroupWorkdir(
   group: DesktopIssueGroup,
-): string | undefined {
-  return group.planningSessionId ?? group.sessions[0]?.sessionId;
+  fallbackWorkdir?: string,
+): string {
+  return issueGroupSessionWorkdir(group, undefined, fallbackWorkdir);
 }

@@ -89,11 +89,7 @@ interface DesktopShellProps {
   onConfigurationSave?: (config: ConfigurationData) => void;
   /** Issue 侧栏分组（与 host.issueGroups 同源，可由父组件显式传入）。 */
   issueGroups?: DesktopHostProps["issueGroups"];
-  onNewIssue?: () => void;
-  onOpenPlanning?: (issueId: string) => void;
   onSelectIssue?: (issueId: string) => void;
-  onCompleteIssue?: (issueId: string, note: string) => void;
-  onCancelIssue?: (issueId: string, note: string) => void;
   api: MuseApiClient;
   postToHost: (message: Record<string, unknown>) => void;
   /** 外层 ChatApp 持有的标签状态。传入后本壳不再挂第二份 controller。 */

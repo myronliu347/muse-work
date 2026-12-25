@@ -14,13 +14,14 @@ import { OverflowText } from "../shared/OverflowText";
 import { IssuePresenceMark, type IssuePresence } from "../session/SessionStatusGlyph";
 import { Tooltip } from "../shared/Tooltip";
 import {
-  closeIssueTab as applyCloseIssueTab,
+  closeSessionTab as applyCloseSessionTab,
   focusTab as applyFocusTab,
   initialBotWorkspace,
-  openIssueSession as applyOpenIssueSession,
+  openSessionTab as applyOpenSessionTab,
   selectDock as applySelectDock,
   selectPanel as applySelectPanel,
   type BotWorkspaceState,
+  type ConversationTab,
   type DockChrome,
   type PanelSelection,
 } from "./botWorkspace";
@@ -35,7 +36,8 @@ import { registerSidePanel } from "../../muse/sidePanelTabs";
 
 export interface BotTabsProps {
   state: BotWorkspaceState;
-  titles: Record<string, string>;
+  /** Session titles by sessionId (falls back to the stored tab title). */
+  titles?: Record<string, string>;
   presence?: Record<string, IssuePresence | null>;
   /** Three columns already show Muse Bot on the left, so its tab is not a destination. */
   lockBotTab?: boolean;
@@ -44,13 +46,13 @@ export interface BotTabsProps {
   /** Which tabs this bar owns. Three columns give Muse Bot and issues their own bars. */
   scope?: "all" | "bot" | "issues";
   onFocus: (tab: "bot" | string) => void;
-  onClose: (issueId: string) => void;
+  onClose: (sessionId: string) => void;
 }
 
 export interface BotWorkspaceContextValue extends BotWorkspaceState {
   focusTab: (tab: "bot" | string) => void;
-  closeIssueTab: (issueId: string) => void;
-  openIssueSession: (issueId: string) => void;
+  closeSessionTab: (sessionId: string) => void;
+  openSessionTab: (tab: ConversationTab) => void;
   selectPanel: (
     panel: Exclude<PanelSelection, { kind: "none" }>,
     opts?: { followTab?: boolean },
@@ -104,7 +106,7 @@ export function useBotWorkspaceController(
     setState((current) => {
       if (
         current.lastIssueId ||
-        current.openIssueIds.length > 0 ||
+        current.openTabs.length > 0 ||
         current.panel.kind !== "none"
       ) {
         return current;
@@ -115,11 +117,11 @@ export function useBotWorkspaceController(
   const focusTab = useCallback((tab: "bot" | string) => {
     setState((current) => applyFocusTab(current, tab));
   }, []);
-  const closeIssueTab = useCallback((issueId: string) => {
-    setState((current) => applyCloseIssueTab(current, issueId));
+  const closeSessionTab = useCallback((sessionId: string) => {
+    setState((current) => applyCloseSessionTab(current, sessionId));
   }, []);
-  const openIssueSession = useCallback((issueId: string) => {
-    setState((current) => applyOpenIssueSession(current, issueId));
+  const openSessionTab = useCallback((tab: ConversationTab) => {
+    setState((current) => applyOpenSessionTab(current, tab));
   }, []);
   const selectPanel = useCallback(
     (
@@ -137,12 +139,12 @@ export function useBotWorkspaceController(
     () => ({
       ...state,
       focusTab,
-      closeIssueTab,
-      openIssueSession,
+      closeSessionTab,
+      openSessionTab,
       selectPanel,
       selectDock,
     }),
-    [state, focusTab, closeIssueTab, openIssueSession, selectPanel, selectDock],
+    [state, focusTab, closeSessionTab, openSessionTab, selectPanel, selectDock],
   );
 }
 
@@ -174,7 +176,7 @@ export function BotTabs({
 }: BotTabsProps) {
   const botUnread =
     (useAssistantNotice().unread || progressUnread) && state.active !== "bot";
-  const tabs = ["bot", ...state.openIssueIds];
+  const tabs = ["bot", ...state.openTabs.map((tab) => tab.sessionId)];
   const visibleTabs = tabs.filter((tab) => {
     if (scope === "bot" && tab !== "bot") return false;
     if (scope === "issues" && tab === "bot") return false;
@@ -195,13 +197,13 @@ export function BotTabs({
       `[data-bot-tab="${CSS.escape(state.active)}"]`,
     );
     if (el) scrollTabIntoView(root, el);
-  }, [state.active, state.openIssueIds]);
+  }, [state.active, state.openTabs.length]);
   useEffect(() => {
     const root = scrollerRef.current;
     if (!root) return;
     const panel = root.closest(".assistant-frame");
     if (!(panel instanceof HTMLElement)) return;
-    const visible = ["bot", ...state.openIssueIds].filter((tab) => {
+    const visible = ["bot", ...state.openTabs.map((tab) => tab.sessionId)].filter((tab) => {
       if (scope === "bot" && tab !== "bot") return false;
       if (scope === "issues" && tab === "bot") return false;
       return true;
@@ -224,7 +226,7 @@ export function BotTabs({
         return true;
       },
     );
-  }, [lockBotTab, onClose, onFocus, scope, state.active, state.openIssueIds]);
+  }, [lockBotTab, onClose, onFocus, scope, state.active, state.openTabs.length]);
   return (
     <OverflowScroller
       className={`bot-tabs${singleTab ? " bot-tabs--single" : ""}`}
@@ -254,12 +256,19 @@ export function BotTabs({
             </button>
           );
         }
-        const title = titles[tab] ?? tab;
+        const record = state.openTabs.find((item) => item.sessionId === tab);
+        const rawTitle = titles?.[tab] ?? record?.title ?? tab;
+        const title = record
+          ? record.kind === "manual"
+            ? rawTitle.replace(/^跟进 · /, "")
+            : `工作会话 · ${rawTitle.replace(/^(?:Worker|工作会话) · /, "")}`
+          : rawTitle;
         return (
           <Tooltip key={tab} text={title} position="bottom" wrap={false} className="bot-tab-tip">
             <span
               data-bot-tab={tab}
               className={active ? "bot-tab-group active" : "bot-tab-group"}
+              data-tab-kind={record?.kind}
             >
               <button
                 type="button"

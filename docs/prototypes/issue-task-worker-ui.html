@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 详情 · UI 原型</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #0f0f0f;
+    --panel: #171717;
+    --card: #1b1b1b;
+    --card-2: #1f1f1f;
+    --line: #2b2b2b;
+    --line-soft: #242424;
+    --ink: #ededed;
+    --ink-2: #c8c4c1;
+    --ink-3: #9c9895;
+    --ink-4: #777572;
+    --accent: #e8947d;
+    --blue: #8db7ff;
+    --blue-bg: rgba(117, 163, 255, 0.12);
+    --green: #93dab8;
+    --green-bg: rgba(147, 218, 184, 0.11);
+    --amber: #f3d38c;
+    --amber-bg: rgba(243, 211, 140, 0.11);
+    --red: #eaa0a0;
+    --red-bg: rgba(234, 160, 160, 0.1);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #080808;
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .page { width: 1520px; margin: 0 auto; padding: 22px 0 40px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+  .page-head h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: 0.2px; color: #f3f3f3; }
+  .page-head p { margin: 0; color: #8c8c8c; font-size: 12px; line-height: 1.65; max-width: 880px; }
+  .state-switch { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid #282828; border-radius: 10px; background: #111; }
+  .state-switch button {
+    border: 0; background: transparent; color: #8f8f8f; font: inherit; font-size: 12px;
+    padding: 6px 11px; border-radius: 7px; cursor: pointer;
+  }
+  .state-switch button:hover { color: #ddd; }
+  .state-switch button.active { background: #242424; color: #f0f0f0; }
+
+  .app {
+    display: grid;
+    grid-template-columns: 390px minmax(0, 1fr) 252px;
+    height: 970px;
+    overflow: hidden;
+    border: 1px solid #262626;
+    border-radius: 14px;
+    background: var(--bg);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, .34);
+  }
+
+  /* ---------- chat rail ---------- */
+  .chat { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid #1e1e1e; background: #0d0d0d; }
+  .chat-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 15px; border-bottom: 1px solid #1d1d1d; color: #d8d8d8; font-size: 12px; }
+  .avatar { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 7px; background: #242424; color: var(--accent); font-size: 12px; }
+  .chat-head b { font-weight: 600; color: #efefef; }
+  .chat-head .chat-tabs { margin-left: auto; color: #737373; font-size: 11px; }
+  .chat-body { flex: 1; padding: 16px 14px 8px; overflow: hidden; }
+  .msg { width: fit-content; max-width: 96%; padding: 9px 11px; margin-bottom: 12px; border-radius: 9px; font-size: 12px; line-height: 1.55; }
+  .msg.user { margin-left: auto; background: #242424; color: #dedede; }
+  .msg.bot { background: #181818; color: #cfcfcf; border: 1px solid #222; }
+  .day { margin: 4px 0 10px; text-align: center; color: #5e5e5e; font-size: 10px; }
+  .event-line { margin: 10px 0 12px; padding: 0 4px; color: #676767; font-size: 10.5px; }
+  .chat-task { padding: 10px 12px; margin-bottom: 12px; border: 1px solid #292929; border-radius: 9px; background: #151515; }
+  .chat-task .ct-head { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+  .ct-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .chat-task .ct-title { color: #ddd; font-size: 12px; font-weight: 500; }
+  .chat-task .ct-meta { color: #7c7c7c; font-size: 10.5px; line-height: 1.5; }
+  .composer { margin: 0 12px 14px; padding: 10px 12px 11px; min-height: 64px; border: 1px solid #2b2b2b; border-radius: 10px; background: #161616; color: #737373; font-size: 11px; }
+  .composer .plus { margin-top: 14px; color: #8a8a8a; font-size: 15px; }
+
+  /* ---------- detail ---------- */
+  .main { min-width: 0; position: relative; overflow: hidden; background: #101010; display: flex; flex-direction: column; }
+  .main-inner { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 20px 28px 0; }
+  .crumbs { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; color: #737373; font-size: 11px; }
+  .crumbs .chev { color: #4f4f4f; }
+  .title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+  h2.issue-title { margin: 0; color: #f2f2f2; font-size: 20px; font-weight: 600; letter-spacing: .1px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; line-height: 1; white-space: nowrap; }
+  .status-pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .9; }
+  .app[data-state="working"] .status-pill { color: var(--blue); background: var(--blue-bg); }
+  .app[data-state="needs_you"] .status-pill { color: var(--amber); background: var(--amber-bg); }
+  .app[data-state="waiting"] .status-pill { color: var(--amber); background: var(--amber-bg); }
+  .app[data-state="done"] .status-pill { color: var(--green); background: var(--green-bg); }
+  .description { margin: 0 0 12px; color: #b5b2af; font-size: 12.5px; line-height: 1.65; }
+  .tag-row { display: flex; align-items: center; gap: 8px; }
+  .tag { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 5px; border: 1px solid #2b2b2b; background: #171717; color: #acacac; font-size: 10.5px; }
+  .tag.bug { color: #e8a9a9; border-color: rgba(234,160,160,.22); background: rgba(234,160,160,.07); }
+  .follow {
+    margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #2a2a2a; border-radius: 7px; background: #141414;
+    font-size: 10.5px; color: #888;
+  }
+  .follow .on { padding: 4px 8px; border-radius: 5px; background: #252525; color: #eee; }
+  .follow .off { padding: 4px 8px; color: #777; }
+  .follow .open { padding: 4px 8px; border-left: 1px solid #292929; color: var(--accent); }
+
+  .section { margin-top: 17px; }
+  .section-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
+  .section-head h3 { margin: 0; color: #d6d6d6; font-size: 12px; font-weight: 600; }
+  .section-head .count { color: #777; font-size: 10.5px; }
+  .section-head .auto { margin-left: auto; color: #696969; font-size: 10.5px; }
+
+  .latest {
+    padding: 10px 13px; border: 1px solid rgba(117,163,255,.23); border-radius: 9px; background: rgba(116,157,241,.07);
+  }
+  .latest .lt { display: flex; align-items: center; gap: 8px; color: var(--blue); font-size: 10.5px; margin-bottom: 3px; }
+  .latest .lt time { color: #7f95bd; margin-left: auto; }
+  .latest .text { color: #d7dfed; font-size: 12px; line-height: 1.55; }
+
+  .timeline { margin-top: 3px; padding-left: 1px; }
+  .tl-row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr); align-items: start; min-height: 27px; }
+  .tl-time { color: #646464; font-size: 10px; line-height: 1.5; padding-top: 1px; }
+  .tl-mark { position: relative; display: flex; justify-content: center; padding-top: 4px; }
+  .tl-mark::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #565656; z-index: 1; }
+  .tl-mark::after { content: ""; position: absolute; top: 9px; bottom: -3px; width: 1px; background: #292929; }
+  .tl-row:last-child .tl-mark::after { display: none; }
+  .tl-row.green .tl-mark::before { background: var(--green); }
+  .tl-row.blue .tl-mark::before { background: var(--blue); }
+  .tl-row.amber .tl-mark::before { background: var(--amber); }
+  .tl-body { padding-bottom: 4px; color: #aaa7a4; font-size: 11px; line-height: 1.5; }
+  .tl-body b { color: #d6d3d0; font-weight: 500; }
+  .tl-body .sub { color: #717171; }
+
+  .task-card { margin-bottom: 8px; padding: 10px 12px; border: 1px solid #282828; border-radius: 9px; background: var(--card); }
+  .task-card.complete { border-color: rgba(147,218,184,.13); }
+  .task-card.active { border-color: rgba(117,163,255,.24); background: #191b20; }
+  .task-card.blocked { border-color: rgba(243,211,140,.22); background: #1d1b16; }
+  .task-top { display: flex; align-items: center; gap: 8px; }
+  .task-id { color: #5d5d5d; font-size: 10px; min-width: 17px; }
+  .task-title { color: #e6e4e2; font-size: 12px; font-weight: 500; }
+  .task-badge { margin-left: auto; color: #888; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #222; white-space: nowrap; }
+  .badge-complete { color: var(--green); background: var(--green-bg); }
+  .badge-dispatched { color: var(--blue); background: var(--blue-bg); }
+  .badge-pending { color: #9a9a9a; background: #242424; }
+  .badge-blocked { color: var(--amber); background: var(--amber-bg); }
+  .task-spec { margin-top: 5px; color: #777; font-size: 10.5px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task-spec em { font-style: normal; color: #5d5d5d; margin-right: 4px; }
+  .task-result { margin: 5px 0 0; color: #9a9a9a; font-size: 10.5px; line-height: 1.5; }
+  .task-result b { color: #c9c7c4; font-weight: 400; }
+  .task-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 7px; color: #6d6d6d; font-size: 10px; }
+  .task-meta .dep { color: #8b8b8b; }
+  .task-meta .worker { color: #8ca6cf; }
+  .task-meta .file { color: #8fbba6; }
+  .task-meta .sep { color: #3d3d3d; }
+  .task-progress { display: flex; gap: 6px; margin-top: 6px; padding: 5px 7px; border-radius: 5px; background: rgba(117,163,255,.07); color: #b2c4e2; font-size: 10.5px; }
+  .task-progress .when { color: #697b99; }
+
+  .deliverable { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid #282828; border-radius: 8px; background: #181818; margin-bottom: 6px; }
+  .file-icon { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 6px; background: rgba(232,148,125,.11); color: var(--accent); font-size: 10px; font-weight: 600; }
+  .file-name { color: #ddd; font-size: 11px; }
+  .file-path { color: #6d6d6d; font-size: 10px; margin-top: 1px; }
+  .file-from { margin-left: auto; color: #777; font-size: 10px; text-align: right; line-height: 1.4; }
+  .file-from span { display: block; color: #555; font-size: 9.5px; }
+
+  .actions { position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 28px 14px; background: linear-gradient(to top, #101010 70%, rgba(16,16,16,0)); }
+  .actions .hint { margin-right: auto; color: #5e5e5e; font-size: 10.5px; }
+  .btn { height: 28px; padding: 0 11px; border: 1px solid #303030; border-radius: 6px; background: #181818; color: #c9c9c9; font: 11px inherit; cursor: default; }
+  .btn.primary { border-color: rgba(232,148,125,.4); background: rgba(232,148,125,.13); color: #f0ad9a; }
+  .btn.danger { color: #cc8888; }
+  .btn.ghost { border-color: #292929; color: #8f8f8f; }
+  .show-done { display: none; }
+  .app[data-state="done"] .show-done { display: inline-block; }
+  .app[data-state="done"] .show-working,
+  .app[data-state="done"] .show-needs { display: none; }
+
+  .question-card { padding: 15px 16px 14px; border: 1px solid rgba(243,211,140,.31); border-radius: 10px; background: rgba(243,211,140,.06); }
+  .question-card .q-tag { color: var(--amber); font-size: 10.5px; letter-spacing: .2px; }
+  .question-card h3 { margin: 5px 0 9px; color: #eddfbd; font-size: 14px; font-weight: 500; }
+  .option { display: flex; align-items: center; gap: 7px; margin: 6px 0; color: #c5beae; font-size: 11.5px; }
+  .radio { width: 12px; height: 12px; border: 1px solid #75694d; border-radius: 50%; }
+  .radio.checked { border-color: var(--amber); background: radial-gradient(circle, var(--amber) 0 36%, transparent 39%); }
+  .recommend { margin-left: 5px; color: var(--amber); font-size: 10px; }
+  .question-card textarea { display: block; width: 100%; height: 44px; margin-top: 9px; padding: 7px 8px; border: 1px solid #3a362c; border-radius: 6px; resize: none; background: #151410; color: #9e998f; font: 11px inherit; }
+  .question-card .q-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .question-card .q-help { color: #6b6454; font-size: 10px; }
+
+  .waiting-card { padding: 16px 16px; border: 1px solid rgba(243,211,140,.25); border-radius: 10px; background: rgba(243,211,140,.05); }
+  .waiting-card .w-title { color: var(--amber); font-size: 11px; margin-bottom: 5px; }
+  .waiting-card .w-reason { color: #d5c9aa; font-size: 13px; }
+  .done-card { padding: 14px 16px; border: 1px solid rgba(147,218,184,.25); border-radius: 10px; background: rgba(147,218,184,.06); }
+  .done-card .d-title { color: var(--green); font-size: 10.5px; margin-bottom: 5px; }
+  .done-card .d-text { color: #cde6da; font-size: 13px; line-height: 1.6; }
+
+  .scene { display: none; }
+  .app[data-state="working"] .scene-working,
+  .app[data-state="needs_you"] .scene-needs_you,
+  .app[data-state="waiting"] .scene-waiting,
+  .app[data-state="done"] .scene-done { display: block; }
+
+  /* ---------- right rail ---------- */
+  .rail { border-left: 1px solid #1e1e1e; background: #0d0d0d; padding: 16px 12px; }
+  .rail-head { display: flex; align-items: center; margin-bottom: 11px; color: #cfcfcf; font-size: 12px; font-weight: 600; }
+  .rail-head .num { margin-left: 6px; color: #666; font-size: 10px; font-weight: 400; }
+  .rail-tabs { display: flex; gap: 4px; margin-bottom: 11px; padding-bottom: 8px; border-bottom: 1px solid #1e1e1e; color: #666; font-size: 10.5px; }
+  .rail-tabs .on { color: #ccc; }
+  .rail-item { padding: 9px 9px 10px; margin-bottom: 5px; border-radius: 7px; }
+  .rail-item.active { background: #1d1e22; }
+  .ri-top { display: flex; align-items: center; gap: 5px; color: #7f7f7f; font-size: 10px; }
+  .ri-dot { width: 5px; height: 5px; border-radius: 50%; background: #666; }
+  .ri-dot.working { background: var(--blue); }
+  .ri-dot.needs { background: var(--amber); }
+  .ri-dot.done { background: var(--green); }
+  .ri-time { margin-left: auto; color: #606060; font-size: 9.5px; }
+  .ri-title { margin: 4px 0 3px; color: #b6b6b6; font-size: 11px; line-height: 1.45; }
+  .rail-item.active .ri-title { color: #ededed; }
+  .ri-meta { color: #6e6e6e; font-size: 9.5px; }
+  .rail-sep { margin: 17px 2px 10px; color: #555; font-size: 10px; }
+  .rail-item.closed .ri-title { color: #8a8a8a; }
+  .rail-item.closed .ri-meta { color: #5f5f5f; }
+
+  .footnote { margin-top: 12px; color: #717171; font-size: 11px; line-height: 1.6; }
+  .footnote b { color: #a6a6a6; font-weight: 500; }
+
+  /* follow-mode toggle + manual follow bar */
+  .follow button { border: 0; background: transparent; font: inherit; cursor: pointer; }
+  .follow .follow-btn { padding: 4px 8px; border-radius: 5px; color: #777; }
+  .follow .follow-btn.active { background: #252525; color: #eee; }
+  .manual-follow-bar { display: none; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 11px; border: 1px solid rgba(232,148,125,.26); border-radius: 8px; background: rgba(232,148,125,.06); color: #c8b1a8; font-size: 11px; }
+  .app[data-follow-mode="manual"] .manual-follow-bar { display: flex; }
+  .manual-follow-bar b { color: #efc2b3; font-weight: 500; }
+  .manual-follow-bar .mf-sub { margin-top: 2px; color: #816f67; font-size: 10px; }
+  .manual-follow-bar .btn { margin-left: auto; color: #f0b6a5; border-color: rgba(232,148,125,.38); background: rgba(232,148,125,.12); }
+  .chat-mode { margin-left: 2px; padding: 1px 5px; border-radius: 4px; background: rgba(232,148,125,.11); color: var(--accent); font-size: 9.5px; }
+  .worker-link { border: 0; padding: 0; background: transparent; color: #8ca6cf; font: inherit; font-size: 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .worker-link:hover { color: #b8d0f2; }
+
+  /* worker transcript overlay */
+  .worker-overlay { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.62); backdrop-filter: blur(3px); }
+  .worker-overlay.show { display: flex; }
+  .worker-sheet { width: 900px; max-height: 840px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #343434; border-radius: 14px; background: #111; box-shadow: 0 28px 100px rgba(0,0,0,.6); }
+  .worker-head { display: flex; align-items: flex-start; padding: 18px 22px 13px; border-bottom: 1px solid #252525; }
+  .worker-eyebrow { color: #8ca6cf; font-size: 10.5px; margin-bottom: 4px; }
+  .worker-head h3 { margin: 0 0 4px; color: #f0f0f0; font-size: 18px; font-weight: 600; }
+  .worker-head .worker-sub { color: #6f6f6f; font-size: 10.5px; }
+  .worker-close { margin-left: auto; }
+  .worker-meta { display: flex; flex-wrap: wrap; gap: 7px; padding: 11px 22px; border-bottom: 1px solid #202020; background: #131313; }
+  .wmeta { padding: 3px 7px; border: 1px solid #2a2a2a; border-radius: 5px; color: #9d9a97; background: #171717; font-size: 10px; }
+  .wmeta b { color: #c5c2be; font-weight: 500; }
+  .worker-readonly { margin: 12px 22px 0; padding: 8px 10px; border: 1px solid #2a2e39; border-radius: 7px; background: rgba(110,145,210,.07); color: #93a6c4; font-size: 10.5px; }
+  .worker-thread { flex: 1; overflow: hidden; padding: 13px 22px 16px; }
+  .wmsg { max-width: 88%; margin-bottom: 9px; padding: 9px 11px; border-radius: 8px; font-size: 11.5px; line-height: 1.55; }
+  .wmsg.system { max-width: 100%; border: 1px solid #252a34; background: #14171d; color: #9ca8bc; }
+  .wmsg.worker { border: 1px solid #262626; background: #181818; color: #cdcdcd; }
+  .wmsg.worker .who { display: block; margin-bottom: 3px; color: #778ba8; font-size: 9.5px; }
+  .wtool { margin: 4px 0 9px; padding: 6px 9px; border-left: 2px solid #3b4b66; background: #13161b; color: #7b8aa0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; white-space: pre-wrap; }
+  .wtool.ok { border-left-color: #4a7d67; color: #86ae9e; }
+  .wprogress { margin: 9px 0; padding: 7px 10px; border: 1px solid rgba(243,211,140,.23); border-radius: 6px; background: rgba(243,211,140,.06); color: #cbb88c; font-size: 10.5px; }
+  .wfoot { display: flex; align-items: center; justify-content: space-between; padding: 10px 22px 12px; border-top: 1px solid #252525; color: #646464; font-size: 10px; }
+  .wfoot button { margin-left: 8px; }
+
+  /* tabs for manual follow session / worker session */
+  .main-tabs { display: none; align-items: center; gap: 2px; flex: 0 0 42px; height: 42px; padding: 0 12px; border-bottom: 1px solid #1e1e1e; background: #0d0d0d; }
+  .app[data-view="manual"] .main-tabs,
+  .app[data-view="worker"] .main-tabs { display: flex; }
+  .mtab[data-goto="worker"] { display: none; }
+  .app[data-view="worker"] .mtab[data-goto="worker"] { display: inline-flex; }
+  .mtab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #8c8c8c; font: 11px inherit; cursor: pointer; }
+  .mtab:hover { color: #ddd; }
+  .mtab.active { background: #1d1d1d; color: #f1f1f1; }
+  .mtab .mkind { padding: 1px 4px; border-radius: 4px; background: #242424; color: #777; font-size: 9px; }
+  .mtab .mx { margin-left: 2px; color: #777; font-size: 12px; }
+  .mt-add { margin-left: 4px; color: #777; font-size: 16px; }
+
+  .session-view { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+  .app[data-view="manual"] .view-manual,
+  .app[data-view="worker"] .view-worker { display: flex; }
+  .session-head { display: flex; align-items: flex-start; padding: 17px 28px 12px; border-bottom: 1px solid #222; }
+  .session-crumb { margin-bottom: 5px; color: #8a8a8a; font-size: 10.5px; }
+  .session-head h3 { margin: 0 0 5px; color: #f0f0f0; font-size: 18px; font-weight: 600; }
+  .session-sub { color: #6f6f6f; font-size: 10.5px; }
+  .session-head .btn { margin-left: auto; }
+  .session-thread { flex: 1; overflow: hidden; padding: 16px 28px 8px; }
+  .tday { margin: 2px 0 12px; color: #5b5b5b; font-size: 10px; text-align: center; }
+  .smsg { max-width: 78%; margin-bottom: 11px; padding: 9px 12px; border-radius: 9px; font-size: 12px; line-height: 1.6; }
+  .smsg.user { margin-left: auto; background: #242424; color: #dedede; }
+  .smsg.agent { border: 1px solid #252525; background: #161616; color: #c9c9c9; }
+  .smsg .who { display: block; margin-bottom: 3px; color: #7c8ba4; font-size: 9.5px; }
+  .session-event { margin: 5px 0 10px; color: #6b6b6b; font-size: 10.5px; }
+  .session-composer { margin: 0 28px 17px; padding: 10px 12px 9px; border: 1px solid #2b2b2b; border-radius: 10px; background: #161616; color: #747474; font-size: 11px; }
+  .session-composer.disabled { border-color: #242b35; background: #12161c; color: #8292a9; }
+  .session-composer .sc-row { display: flex; align-items: center; margin-top: 12px; gap: 8px; color: #777; }
+  .session-composer .sc-send { margin-left: auto; padding: 3px 8px; border-radius: 5px; background: #2a2a2a; color: #898989; }
+  .wmeta { padding: 3px 7px; border: 1px solid #2a2a2a; border-radius: 5px; color: #9d9a97; background: #171717; font-size: 10px; }
+  .wmeta b { color: #c5c2be; font-weight: 500; }
+  .worker-meta { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 28px; border-bottom: 1px solid #202020; background: #131313; }
+  .worker-readonly { margin: 12px 28px 0; padding: 8px 10px; border: 1px solid #2a2e39; border-radius: 7px; background: rgba(110,145,210,.07); color: #93a6c4; font-size: 10.5px; }
+
+  .confirm-overlay { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.58); backdrop-filter: blur(3px); }
+  .confirm-overlay.show { display: flex; }
+  .confirm-card { width: 430px; padding: 20px 22px 18px; border: 1px solid #343434; border-radius: 13px; background: #151515; box-shadow: 0 25px 90px rgba(0,0,0,.6); }
+  .confirm-kicker { color: var(--accent); font-size: 10.5px; margin-bottom: 5px; }
+  .confirm-card h3 { margin: 0 0 8px; color: #f0f0f0; font-size: 16px; font-weight: 600; }
+  .confirm-card p { margin: 0 0 8px; color: #b1aeab; font-size: 12px; line-height: 1.65; }
+  .confirm-card .confirm-sub { color: #747474; font-size: 10.5px; line-height: 1.55; }
+  .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  .chat-tabsbar { display:flex; align-items:center; gap:2px; flex:0 0 44px; height:44px; padding:0 8px 0 10px; border-bottom:1px solid #1d1d1d; background:#0d0d0d; overflow:hidden; }
+  .ctab { display:none; align-items:center; gap:6px; height:30px; padding:0 10px; border:0; border-radius:7px; background:transparent; color:#858585; font:11px inherit; cursor:pointer; white-space:nowrap; }
+  .ctab.show { display:inline-flex; }
+  .ctab.active { background:#242424; color:#f1f1f1; }
+  .ctab .ctag { color:#7e7e7e; font-size:9px; padding:1px 4px; border-radius:4px; background:#1c1c1c; }
+  .ctab .cx { color:#777; margin-left:1px; }
+  .ctab-plus { color:#777; font-size:16px; margin-left:3px; }
+  .chat-toolbar { display:none; }
+  .chat-body { display:none !important; flex:1; min-height:0; overflow:hidden; }
+  .app[data-chat="assistant"] .chat-body.chat-assistant,
+  .app[data-chat="manual"] .chat-body.chat-manual,
+  .app[data-chat="worker"] .chat-body.chat-worker { display:block !important; }
+  .chat-manual-thread { height:100%; overflow:hidden; padding:14px 12px 6px; }
+  .chat-subhead { margin-bottom:10px; padding:7px 9px; border:1px solid #28231f; border-radius:7px; background:#16130f; color:#ad958a; font-size:10.5px; line-height:1.5; }
+  .chat-manual-thread .smsg { max-width:94%; padding:8px 10px; margin-bottom:9px; font-size:11.5px; }
+  .chat-manual-thread .smsg.user { background:#242424; }
+  .chat-manual-thread .smsg.agent { background:#161616; }
+  .chat-manual-thread .session-event { font-size:10px; }
+  .chat-worker-thread { height:100%; overflow:hidden; padding:12px 12px 4px; }
+  .chat-worker-thread .worker-readonly { margin:0 0 8px; }
+  .chat-worker-thread .wmsg { max-width:96%; padding:7px 9px; margin-bottom:7px; font-size:10.5px; }
+  .chat-worker-thread .wtool { margin:4px 0 7px; padding:5px 7px; font-size:9.5px; }
+  .chat-worker-thread .wprogress { margin:6px 0; padding:5px 7px; font-size:10px; }
+  .chat-composer { display:none; margin:0 12px 14px; padding:10px 12px 11px; min-height:60px; border:1px solid #2b2b2b; border-radius:10px; background:#161616; color:#737373; font-size:11px; }
+  .chat-composer.assistant { display:block; }
+  .app[data-chat="manual"] .chat-composer.manual,
+  .app[data-chat="worker"] .chat-composer.worker { display:block; }
+  .app[data-chat="manual"] .chat-composer.assistant,
+  .app[data-chat="worker"] .chat-composer.assistant { display:none; }
+  .chat-composer.worker { border-color:#242b35; background:#12161c; color:#8292a9; }
+  .chat-composer .cc-row { display:flex; align-items:center; gap:8px; margin-top:12px; color:#777; }
+  .chat-composer .cc-send { margin-left:auto; padding:3px 8px; border-radius:5px; background:#2a2a2a; color:#898989; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>Issue 详情 · UI 原型</h1>
+      <p>按新模型重画：Issue 是标题、描述、状态和跟进模式；Task 是独立可调度项；worker、自动进展和交付产物各归各家。右上切换状态；点「人工跟进」确认后会话以 tab 出现在左侧，与「小盏」切换；点 Task 的「worker W2 · 查看会话」也会用普通会话 tab 打开。</p>
+    </div>
+    <div class="state-switch" id="stateSwitch">
+      <button data-state="working" class="active">进行中</button>
+      <button data-state="needs_you">等你回答</button>
+      <button data-state="waiting">等待外部</button>
+      <button data-state="done">已完成</button>
+    </div>
+  </div>
+
+  <div class="app" id="app" data-state="working" data-view="issue">
+    <!-- chat -->
+    <aside class="chat">
+      <div class="chat-tabsbar" id="chatTabsbar">
+        <button class="ctab show active" data-chat="assistant">小盏</button>
+        <button class="ctab" data-chat="manual">登录页 500 排查 <span class="ctag">人工跟进</span><span class="cx">×</span></button>
+        <button class="ctab" data-chat="worker">补回归测试… <span class="ctag">worker</span><span class="cx">×</span></button>
+        <span class="ctab-plus">＋</span>
+        <span class="chat-toolbar">对话　轨迹</span>
+      </div>
+      <div class="chat-body chat-assistant">
+        <div class="day">今天 15:57</div>
+        <div class="msg user">登录页报 500 那件事，修一下，再出一份排查报告。</div>
+        <div class="msg bot">收到，我这就处理。先拆成 Task 派出去，好了喊你。</div>
+        <div class="event-line">15:58　创建事项 ·「登录页 500：修复并出排查报告」</div>
+        <div class="chat-task">
+          <div class="ct-head"><span class="ct-dot"></span><span class="ct-title">Task 1 · 定位并修复登录页 500</span></div>
+          <div class="ct-meta">已完成。result：已修复空响应兜底；补了 1 条回归用例。</div>
+        </div>
+        <div class="msg bot">登录页 500 已经修掉了，还有回归测试在跑，完事把报告一起给你。</div>
+        <div class="msg user">顺便把错误提示文案也统一一下。</div>
+        <div class="msg bot">收到，我补给它。</div>
+        <div class="event-line">16:18　已追加到正在执行的 Task</div>
+      </div>
+      <div class="chat-body chat-manual">
+        <div class="chat-manual-thread">
+          <div class="chat-subhead">人工跟进会话 · 绑定 Issue「登录页 500：修复并出排查报告」<br>workdir ~/login-web · 在这里聊方案，建 Task / dispatch</div>
+          <div class="smsg user">先看下登录页 500，给我一个排查方案；拆成 Task 再开始做。</div>
+          <div class="smsg agent"><span class="who">登录页 500 排查（人工跟进会话）</span>看了 LoginForm.tsx，空响应没兜底最可能。我拆了 3 个 Task：定位修复、补回归测试、出排查报告。可以开始吗？</div>
+          <div class="smsg user">可以，开始。</div>
+          <div class="smsg agent">Task 1 已派给 worker；完成和进度会自动回到 Issue 的进展。</div>
+          <div class="session-event">16:02　Task 1 完成　·　16:06　Task 2 已派发</div>
+        </div>
+      </div>
+      <div class="chat-body chat-worker">
+        <div class="chat-worker-thread">
+          <div class="worker-readonly">只读 transcript · 要补充信息由当前跟进方用 <b>mw work send D2 --text "..."</b> 追加。</div>
+          <div class="wmsg system">请执行 Task「补回归测试，统一错误提示文案」。Issue ID：I1；Task ID：T2；Dispatch ID：D2。完成后必须通过 issue-management skill 汇报。</div>
+          <div class="wmsg worker"><span class="who">W2（worker）</span>先看现有登录页测试和错误提示的调用点。</div>
+          <div class="wtool">Bash · rg "LoginForm|error-message" src/login</div>
+          <div class="wmsg worker"><span class="who">W2（worker）</span>已补 12 条回归用例；11 条通过，正在跑最后一条。</div>
+          <div class="wprogress"><b>progress node</b> · 16:18 · 11/12 个回归用例通过</div>
+          <div class="wtool ok">Bash · npm test -- login → 11 passed, 1 pending</div>
+        </div>
+      </div>
+      <div class="chat-composer assistant">说你想做的事，写在这里…<div class="cc-row">＋</div></div>
+      <div class="chat-composer manual">继续聊方案，或让我建 Task / dispatch…<div class="cc-row"><span>＋</span><span>@ 文件</span><span class="cc-send">发送</span></div></div>
+      <div class="chat-composer worker">只读 transcript · 由当前跟进方用 mw work send 补充信息<div class="cc-row"><span>只读</span><span class="cc-send">发送</span></div></div>
+    </aside>
+
+    <!-- main -->
+    <main class="main">
+      <div class="main-inner">
+        <div class="crumbs">事项 <span class="chev">/</span> bug <span class="chev">/</span> <span style="color:#666">issue_7f4a</span></div>
+        <div class="title-row">
+          <h2 class="issue-title">登录页 500：修复并出排查报告</h2>
+          <span class="status-pill" id="statusPill"><span id="statusLabel">进行中</span></span>
+        </div>
+        <p class="description">登录页提交时偶发 500。定位并修复，补回归测试，再输出一份排查报告。</p>
+        <div class="tag-row">
+          <span class="tag bug">bug</span>
+          <span class="tag">3 个 Task</span>
+          <span class="tag">1 个交付文件</span>
+          <div class="follow" id="followSwitch">
+            <button class="follow-btn active" data-follow="assistant">助手跟进</button>
+            <button class="follow-btn" data-follow="manual">人工跟进</button>
+          </div>
+        </div>
+        <!-- working scene -->
+        <div class="scene scene-working">
+          <div class="section">
+            <div class="section-head"><h3>最新进展</h3><span class="auto">自动记录</span></div>
+            <div class="latest">
+              <div class="lt">worker 阶段汇报 <time>16:18</time></div>
+              <div class="text">11/12 个回归用例通过，正在跑最后一个。</div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>进展</h3><span class="count">今天 15:58 — 16:18</span></div>
+            <div class="timeline">
+              <div class="tl-row blue"><span class="tl-time">16:18</span><span class="tl-mark"></span><div class="tl-body"><b>worker 阶段汇报</b> <span class="sub">Task 2</span><br><span>11/12 个回归用例通过，正跑最后一个。</span></div></div>
+              <div class="tl-row blue"><span class="tl-time">16:18</span><span class="tl-mark"></span><div class="tl-body"><b>已追加消息</b> <span class="sub">「顺便把错误提示文案也统一一下」</span></div></div>
+              <div class="tl-row"><span class="tl-time">16:06</span><span class="tl-mark"></span><div class="tl-body"><b>Task 2 已派发</b> <span class="sub">worker · workdir login-web</span></div></div>
+              <div class="tl-row green"><span class="tl-time">16:02</span><span class="tl-mark"></span><div class="tl-body"><b>Task 1 完成</b> <span class="sub">已修复空响应兜底 · 产出 report.html</span></div></div>
+              <div class="tl-row"><span class="tl-time">15:58</span><span class="tl-mark"></span><div class="tl-body"><b>创建 Issue</b> <span class="sub">状态 pending → 派发后 working</span></div></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>Task</h3><span class="count">2 / 3 完成</span></div>
+
+            <div class="task-card complete">
+              <div class="task-top"><span class="task-id">#1</span><span class="task-title">定位并修复登录页 500</span><span class="task-badge badge-complete">完成</span></div>
+              <div class="task-spec"><em>spec</em>复现 500，定位原因并修复；范围 login-web；产物：修复 + 1 个回归用例；验收：无新报错。</div>
+              <div class="task-result"><b>result</b>　已修复 LoginForm.tsx 空响应兜底，补 1 条回归用例。</div>
+              <div class="task-meta"><span class="file">report.html</span><span class="sep">·</span><span class="worker">worker transcript</span><span class="sep">·</span><span>16:02</span></div>
+            </div>
+
+            <div class="task-card active">
+              <div class="task-top"><span class="task-id">#2</span><span class="task-title">补回归测试，统一错误提示文案</span><span class="task-badge badge-dispatched">执行中</span></div>
+              <div class="task-spec"><em>spec</em>对登录页 500 场景补回归测试；错误提示统一成通用文案；验收：全部用例通过。</div>
+              <div class="task-progress"><span class="when">16:18</span><span>11/12 用例通过，正在跑最后一个。</span></div>
+              <div class="task-meta"><span class="dep">依赖 T1</span><span class="sep">·</span><span class="worker"><button class="worker-link" onclick="openWorker()">worker W2 · 查看会话</button></span></div>
+            </div>
+
+            <div class="task-card">
+              <div class="task-top"><span class="task-id">#3</span><span class="task-title">输出排查报告</span><span class="task-badge badge-pending">等待依赖</span></div>
+              <div class="task-spec"><em>spec</em>整理根因、修复方案和回归结果，输出 HTML 报告。</div>
+              <div class="task-meta"><span class="dep">依赖 T2</span></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>交付产物</h3><span class="count">1</span><span class="auto">来自 complete 的 Task</span></div>
+            <div class="deliverable">
+              <div class="file-icon">HTML</div>
+              <div><div class="file-name">login-500-report.html</div><div class="file-path">~/Documents/artifacts/login-500/login-500-report.html</div></div>
+              <div class="file-from">来自 Task 1<span>16:02</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- needs you scene -->
+        <div class="scene scene-needs_you">
+          <div class="section">
+            <div class="section-head"><h3>要你回答</h3><span class="auto">needs_you</span></div>
+            <div class="question-card">
+              <div class="q-tag">需要你决定</div>
+              <h3>登录页 500 时，要不要给用户展示具体错误原因？</h3>
+              <label class="option"><span class="radio checked"></span>只显示通用文案，不暴露原因<span class="recommend">推荐</span></label>
+              <label class="option"><span class="radio"></span>显示具体错误原因，方便排查</label>
+              <label class="option"><span class="radio"></span>其他（自己输入）</label>
+              <textarea placeholder="也可以直接输入你的决定…"></textarea>
+              <div class="q-actions"><button class="btn primary">提交回答</button><span class="q-help">提交后助手会看到这条回答</span></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>进展</h3></div>
+            <div class="timeline">
+              <div class="tl-row amber"><span class="tl-time">16:21</span><span class="tl-mark"></span><div class="tl-body"><b>Issue 设为 needs_you</b> <span class="sub">Task 2 已阻塞 · 等用户确认</span></div></div>
+              <div class="tl-row amber"><span class="tl-time">16:20</span><span class="tl-mark"></span><div class="tl-body"><b>worker 提问</b> <span class="sub">登录页 500 时，要不要给用户展示具体错误原因？</span></div></div>
+              <div class="tl-row"><span class="tl-time">16:06</span><span class="tl-mark"></span><div class="tl-body"><b>Task 2 已派发</b></div></div>
+              <div class="tl-row green"><span class="tl-time">16:02</span><span class="tl-mark"></span><div class="tl-body"><b>Task 1 完成</b> <span class="sub">已修复空响应兜底</span></div></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>Task</h3><span class="count">1 / 3 完成</span></div>
+            <div class="task-card complete">
+              <div class="task-top"><span class="task-id">#1</span><span class="task-title">定位并修复登录页 500</span><span class="task-badge badge-complete">完成</span></div>
+              <div class="task-result"><b>result</b>　已修复 LoginForm.tsx 空响应兜底。</div>
+            </div>
+            <div class="task-card blocked">
+              <div class="task-top"><span class="task-id">#2</span><span class="task-title">补回归测试，统一错误提示文案</span><span class="task-badge badge-blocked">阻塞</span></div>
+              <div class="task-result"><b>reason</b>　等用户确认错误提示要不要展示具体原因。</div>
+              <div class="task-meta"><span class="dep">依赖 T1</span><span class="sep">·</span><span class="worker">worker W2 · 等待回答</span></div>
+            </div>
+            <div class="task-card">
+              <div class="task-top"><span class="task-id">#3</span><span class="task-title">输出排查报告</span><span class="task-badge badge-pending">等待依赖</span></div>
+              <div class="task-meta"><span class="dep">依赖 T2</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- waiting scene -->
+        <div class="scene scene-waiting">
+          <div class="section">
+            <div class="section-head"><h3>等待外部</h3><span class="auto">waiting</span></div>
+            <div class="waiting-card">
+              <div class="w-title">waitReason</div>
+              <div class="w-reason">等后端提供错误码接口；拿到接口后再补错误提示文案。</div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>Task</h3><span class="count">1 / 3 完成</span></div>
+            <div class="task-card complete">
+              <div class="task-top"><span class="task-id">#1</span><span class="task-title">定位并修复登录页 500</span><span class="task-badge badge-complete">完成</span></div>
+              <div class="task-result"><b>result</b>　已修复 LoginForm.tsx 空响应兜底。</div>
+            </div>
+            <div class="task-card blocked">
+              <div class="task-top"><span class="task-id">#2</span><span class="task-title">补回归测试，统一错误提示文案</span><span class="task-badge badge-blocked">阻塞</span></div>
+              <div class="task-result"><b>reason</b>　等后端提供错误码接口。</div>
+            </div>
+            <div class="task-card">
+              <div class="task-top"><span class="task-id">#3</span><span class="task-title">输出排查报告</span><span class="task-badge badge-pending">等待依赖</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- done scene -->
+        <div class="scene scene-done">
+          <div class="section">
+            <div class="section-head"><h3>完成结论</h3><span class="auto">done</span></div>
+            <div class="done-card">
+              <div class="d-title">conclusion</div>
+              <div class="d-text">登录页 500 已修复。<br>根因是空响应没有兜底；已补 12 条回归用例，排查报告已交付。</div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>Task</h3><span class="count">3 / 3 完成</span></div>
+            <div class="task-card complete">
+              <div class="task-top"><span class="task-id">#1</span><span class="task-title">定位并修复登录页 500</span><span class="task-badge badge-complete">完成</span></div>
+              <div class="task-result"><b>result</b>　已修复空响应兜底。</div>
+            </div>
+            <div class="task-card complete">
+              <div class="task-top"><span class="task-id">#2</span><span class="task-title">补回归测试，统一错误提示文案</span><span class="task-badge badge-complete">完成</span></div>
+              <div class="task-result"><b>result</b>　12 条回归用例通过，错误提示已统一。</div>
+            </div>
+            <div class="task-card complete">
+              <div class="task-top"><span class="task-id">#3</span><span class="task-title">输出排查报告</span><span class="task-badge badge-complete">完成</span></div>
+              <div class="task-result"><b>result</b>　已生成 login-500-report.html。</div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>交付产物</h3><span class="count">2</span></div>
+            <div class="deliverable">
+              <div class="file-icon">HTML</div>
+              <div><div class="file-name">login-500-report.html</div><div class="file-path">~/Documents/artifacts/login-500/login-500-report.html</div></div>
+              <div class="file-from">来自 Task 3<span>16:42</span></div>
+            </div>
+            <div class="deliverable">
+              <div class="file-icon">JSON</div>
+              <div><div class="file-name">regression-results.json</div><div class="file-path">~/Documents/artifacts/login-500/regression-results.json</div></div>
+              <div class="file-from">来自 Task 2<span>16:34</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <span class="hint">只有当前跟进方（助手或人工跟进会话）能改状态 · 人只读 + 回答/完成/取消/重开</span>
+        <button class="btn ghost show-working show-needs">取消</button>
+        <button class="btn primary show-working show-needs">完成事项</button>
+        <button class="btn primary show-done">重开事项</button>
+      </div>
+    </main>
+
+    <!-- issue rail -->
+    <aside class="rail">
+      <div class="rail-head">事项 <span class="num">2 个进行中</span></div>
+      <div class="rail-tabs"><span class="on">进行中 2</span><span>已关闭 3</span></div>
+
+      <div class="rail-item active">
+        <div class="ri-top"><span class="ri-dot working"></span>进行中<span class="ri-time">16:18</span></div>
+        <div class="ri-title">登录页 500：修复并出排查报告</div>
+        <div class="ri-meta">bug · 2/3 Task · 1 个活跃 worker</div>
+      </div>
+      <div class="rail-item">
+        <div class="ri-top"><span class="ri-dot needs"></span>等你回答<span class="ri-time">16:21</span></div>
+        <div class="ri-title">登录页错误提示要不要展示具体原因</div>
+        <div class="ri-meta">waiting_reason · 需要你选一个选项</div>
+      </div>
+      <div class="rail-item">
+        <div class="ri-top"><span class="ri-dot"></span>等待外部<span class="ri-time">16:05</span></div>
+        <div class="ri-title">支付回调查询接口错误码</div>
+        <div class="ri-meta">等待后端提供接口</div>
+      </div>
+
+      <div class="rail-sep">已完成</div>
+      <div class="rail-item closed">
+        <div class="ri-top"><span class="ri-dot done"></span>已完成<span class="ri-time">昨天</span></div>
+        <div class="ri-title">登录页输入框对齐</div>
+        <div class="ri-meta">12 个 Task · 3 个文件</div>
+      </div>
+      <div class="rail-item closed">
+        <div class="ri-top"><span class="ri-dot done"></span>已完成<span class="ri-time">12 月 23</span></div>
+        <div class="ri-title">导出账单页空状态</div>
+        <div class="ri-meta">3 个 Task</div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="footnote"><b>原型说明</b>　工作状态展示自动进展、Task、依赖、worker 和交付产物；needs_you 状态展示 question 的表单（推荐选项 + 自定义输入）；waiting 展示 waitReason；done 展示 conclusion 与聚合产物。旧的任务清单、规划/执行会话、「待审核」区块都不再出现。</div>
+</div>
+
+
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-card">
+    <div class="confirm-kicker">切换跟进模式</div>
+    <h3>切换到人工跟进？</h3>
+    <p>切换后由绑定会话「登录页 500 排查」跟进，助手不再接收这个问题后续的 worker 事件。</p>
+    <p class="confirm-sub">进行中的 worker 不受影响；你仍可以随时切回助手跟进。</p>
+    <div class="confirm-actions">
+      <button class="btn" onclick="cancelFollowConfirm()">取消</button>
+      <button class="btn primary" onclick="confirmFollowSwitch()">确认切换</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const app = document.getElementById('app');
+  const followSwitch = document.getElementById('followSwitch');
+  const confirmOverlay = document.getElementById('confirmOverlay');
+  const chatTabsbar = document.getElementById('chatTabsbar');
+  const manualTab = chatTabsbar.querySelector('.ctab[data-chat="manual"]');
+  const workerTab = chatTabsbar.querySelector('.ctab[data-chat="worker"]');
+  function setFollowMode(mode) {
+    app.dataset.followMode = mode;
+    for (const btn of followSwitch.querySelectorAll('button')) {
+      btn.classList.toggle('active', btn.dataset.follow === mode);
+    }
+  }
+  function setChatTab(tab) {
+    app.dataset.chat = tab;
+    if (tab === 'manual') manualTab.classList.add('show');
+    if (tab === 'worker') workerTab.classList.add('show');
+    for (const btn of chatTabsbar.querySelectorAll('button[data-chat]')) {
+      btn.classList.toggle('active', btn.dataset.chat === tab);
+    }
+  }
+  function requestFollowManual() { confirmOverlay.classList.add('show'); }
+  function cancelFollowConfirm() { confirmOverlay.classList.remove('show'); }
+  function confirmFollowSwitch() {
+    confirmOverlay.classList.remove('show');
+    setFollowMode('manual');
+    setChatTab('manual');
+  }
+  followSwitch.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-follow]');
+    if (!btn) return;
+    if (btn.dataset.follow === 'manual' && app.dataset.followMode !== 'manual') {
+      requestFollowManual();
+      return;
+    }
+    setFollowMode(btn.dataset.follow);
+    if (btn.dataset.follow === 'assistant') setChatTab('assistant');
+  });
+  chatTabsbar.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-chat]');
+    if (!btn) return;
+    if (btn.dataset.chat === 'assistant') setFollowMode('assistant');
+    setChatTab(btn.dataset.chat);
+  });
+  function openWorker() {
+    workerTab.classList.add('show');
+    setChatTab('worker');
+  }
+  function closeWorker() { setChatTab('assistant'); }
+  window.setFollowMode = setFollowMode;
+  window.setChatTab = setChatTab;
+  window.openWorker = openWorker;
+  window.closeWorker = closeWorker;
+  window.requestFollowManual = requestFollowManual;
+  window.cancelFollowConfirm = cancelFollowConfirm;
+  window.confirmFollowSwitch = confirmFollowSwitch;
+  const stateSwitch = document.getElementById('stateSwitch');
+  const statusLabel = document.getElementById('statusLabel');
+  const labels = { working: '进行中', needs_you: '等你回答', waiting: '等待外部', done: '已完成' };
+  function setState(state) {
+    app.dataset.state = state;
+    if (statusLabel) statusLabel.textContent = labels[state];
+    for (const btn of stateSwitch.querySelectorAll('button')) {
+      btn.classList.toggle('active', btn.dataset.state === state);
+    }
+  }
+  stateSwitch.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-state]');
+    if (btn) { setFollowMode('assistant'); setChatTab('assistant'); setState(btn.dataset.state); }
+  });
+  // prototype helper for screenshot script
+  window.setIssueState = setState;
+  setFollowMode('assistant');
+  setChatTab('assistant');
+</script>
+</body>
+</html>

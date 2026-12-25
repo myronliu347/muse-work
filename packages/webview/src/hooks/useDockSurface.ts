@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { BotWorkspaceContextValue } from "../components/desktop/BotTabs";
 import type { ShellSurface } from "../components/desktop/shellSurface";
-import { issueTabSessionId } from "../components/desktop/botWorkspace";
 import type { MainView } from "../components/ChatApp";
 import { DOCK_DETAIL_TAB, PANEL_ADD_ORDER } from "../muse/panelTabs";
 import { botDockChromeChecked } from "../muse/dockTools";
 import { uniqueFileTabs } from "../muse/fileTabs";
-import { issueGroupSessionWorkdir } from "../utils/issueGroups";
+import { issueGroupWorkdir } from "../utils/issueGroups";
 import { uniqueWorkdirs, workdirForFile } from "../utils/workdirScope";
 import type { DesktopHostProps, DesktopIssueGroup, VsCodeApi } from "../types";
 import {
@@ -72,7 +71,8 @@ export function useDockSurface({
       : workspace.lastIssueId
     : undefined;
   const dockIssueGroup = dockIssueId
-    ? (host?.issueGroups ?? []).find((group) => group.issueId === dockIssueId)
+    ? ((host?.issueGroups ?? []).find((group) => group.issueId === dockIssueId) ??
+      (host?.closedIssueGroups ?? []).find((group) => group.issueId === dockIssueId))
     : undefined;
   const onSessionsSurface =
     host?.type === "desktop" &&
@@ -88,11 +88,7 @@ export function useDockSurface({
   const sessionPanelWorkdir =
     sessionOwnWorkdir || effectiveWorkdir || host?.workdir || undefined;
   const dockWorkdir = dockIssueGroup
-    ? issueGroupSessionWorkdir(
-        dockIssueGroup,
-        issueTabSessionId(dockIssueGroup) ?? "",
-        host?.workdir,
-      )
+    ? issueGroupWorkdir(dockIssueGroup, host?.workdir)
     : onSessionsSurface
       ? sessionPanelWorkdir
       : assistantWorkdir;
@@ -228,11 +224,7 @@ export function useDockSurface({
       assistantVisible
         ? uniqueWorkdirs([
             ...(host?.issueGroups ?? []).map((group) =>
-              issueGroupSessionWorkdir(
-                group,
-                issueTabSessionId(group) ?? "",
-                host?.workdir,
-              ),
+              issueGroupWorkdir(group, host?.workdir),
             ),
             ...(host?.recentWorkdirs ?? []),
           ])

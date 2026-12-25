@@ -1,682 +1,899 @@
-import { Hono } from "hono";
-import fs from "node:fs";
-import path from "node:path";
+import { Hono, type Context } from "hono";
 import type { HonoEnv } from "../honoEnv.js";
-import type { Issue, IssueAgentMode, IssuePriority, IssueType } from "../services/issueStore.js";
+import { getLogger } from "../utils/logger.js";
+import { isIssueError } from "../services/issue/errors.js";
 import {
-  runnerErrorMessage,
-  runnerErrorStatus,
-} from "../utils/runnerError.js";
-import { openIssueSession } from "../services/issueOpen.js";
-import { deleteIssueSessions, plainCloseSummary } from "../services/issueClose.js";
+  parseIssueActor,
+  type IssueActor,
+  type IssueActorOrUser,
+} from "../services/issue/index.js";
+import type {
+  IssueQuestion,
+  IssueStatus,
+  IssueTaskStatus,
+  IssueType,
+} from "../services/issue/types.js";
 
 export const issuesRoutes = new Hono<HonoEnv>();
 
-function broadcastIssueChanged(ctx: { hub: { broadcastAll: (e: { type: "issue:changed" }) => void } }) {
-  ctx.hub.broadcastAll({ type: "issue:changed" });
-}
+type Ctx = Context<HonoEnv>;
 
-/** Give the user a short window before the assistant picks up the close. */
-const CLOSE_EVENT_DELAY_MS = process.env.VITEST ? 0 : 5_000;
-
-type PendingClose = {
-  previousStatus: import("../services/issueStore.js").IssueStatus;
-  timers: NodeJS.Timeout[];
-};
-const pendingCloses = new Map<string, PendingClose>();
-
-function scheduleIssueClosedEvent(
-  ctx: { assistantRuntime: { enqueue: (event: { type: "issue-closed"; issueId: string; title: string; workdir: string; status: "completed" | "cancelled"; timestamp: number }) => void } },
-  issue: { id: string; title: string; workdir?: string },
-  status: "completed" | "cancelled",
-): NodeJS.Timeout | undefined {
-  const event = {
-    type: "issue-closed" as const,
-    issueId: issue.id,
-    title: issue.title,
-    workdir: issue.workdir ?? "",
-    status,
-    timestamp: Date.now(),
-  };
-  if (CLOSE_EVENT_DELAY_MS <= 0) {
-    ctx.assistantRuntime.enqueue(event);
-    return undefined;
+function failed(c: Ctx, err: unknown) {
+  if (isIssueError(err)) {
+    return c.json(
+      { error: err.message, code: err.code },
+      err.statusCode as 400,
+    );
   }
-  const timer = setTimeout(() => {
-    ctx.assistantRuntime.enqueue(event);
-  }, CLOSE_EVENT_DELAY_MS);
-  timer.unref?.();
-  return timer;
+  const message = err instanceof Error ? err.message : String(err);
+  getLogger().warn("issues route failed", { error: message });
+  return c.json({ error: message, code: "internal" }, 500);
 }
 
-function scheduleCloseEffects(
-  ctx: Parameters<typeof scheduleIssueClosedEvent>[0] & {
-    assistantRuntime: Parameters<typeof scheduleIssueClosedEvent>[0]["assistantRuntime"];
-    hub: { broadcastAll: (event: { type: "issue:changed" }) => void };
-    runner: Parameters<typeof deleteIssueSessions>[0];
-  },
-  issue: Issue,
-  status: "completed" | "cancelled",
-  previousStatus: import("../services/issueStore.js").IssueStatus,
-): void {
-  const timers: NodeJS.Timeout[] = [];
-  const eventTimer = scheduleIssueClosedEvent(ctx, issue, status);
-  if (eventTimer) timers.push(eventTimer);
-  const deleteTimer = setTimeout(() => {
-    pendingCloses.delete(issue.id);
-    void deleteIssueSessions(ctx.runner, issue);
-  }, CLOSE_EVENT_DELAY_MS);
-  deleteTimer.unref?.();
-  timers.push(deleteTimer);
-  pendingCloses.set(issue.id, { previousStatus, timers });
+async function readBody(c: Ctx): Promise<Record<string, unknown>> {
+  let parsed: unknown;
+  try {
+    parsed = await c.req.json();
+  } catch {
+    return {};
+  }
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
 }
 
-function isTerminal(status: Issue["status"]): boolean {
-  return status === "completed" || status === "cancelled";
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
 }
 
-/** GET /issues — active issues only. */
-issuesRoutes.get("/issues", (c) => {
-  const ctx = c.get("ctx");
-  return c.json({ issues: ctx.issueStore.listActive() });
-});
+function optionalStringArray(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((entry): entry is string => typeof entry === "string");
+}
 
-const CLOSED_ISSUE_PAGE_SIZE = 20;
+function optionalQuestion(value: unknown): IssueQuestion | undefined {
+  if (value === undefined) return undefined;
+  return value as IssueQuestion;
+}
+
+function optionalLimit(c: Ctx): number | undefined {
+  const raw = c.req.query("limit");
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 /**
- * GET /issues/closed — completed/cancelled issues, newest first.
- * The detail rail loads these in pages; the grouped tree only carries the
- * first page so a long archive does not get pulled on every session switch.
+ * Coordinator write actor from `x-muse-actor: assistant | <sessionId>`.
+ * `user` marks a human/UI write so the same route can serve the human path;
+ * the dedicated `/user/...` endpoints do the same without the header.
  */
-issuesRoutes.get("/issues/closed", (c) => {
-  const ctx = c.get("ctx");
-  const offsetRaw = Number(c.req.query("offset") ?? "0");
-  const limitRaw = Number(c.req.query("limit") ?? String(CLOSED_ISSUE_PAGE_SIZE));
-  const offset = Number.isFinite(offsetRaw)
-    ? Math.max(0, Math.floor(offsetRaw))
-    : 0;
-  const limit = Number.isFinite(limitRaw)
-    ? Math.min(100, Math.max(1, Math.floor(limitRaw)))
-    : CLOSED_ISSUE_PAGE_SIZE;
-  const all = ctx.issueStore.listClosedPage(offset, limit);
-  const total = ctx.issueStore.countClosed();
-  const issues = all.map((issue) => ({
-    issueId: issue.id,
-    title: issue.title,
-    priority: issue.priority,
-    ...(issue.type ? { type: issue.type } : {}),
-    status: issue.status,
-    ...(issue.closeNote ? { closeNote: issue.closeNote } : {}),
-    closedAt: issue.updatedAt,
-    ...(issue.workdir ? { workdir: issue.workdir } : {}),
-    ...(issue.baseBranch ? { baseBranch: issue.baseBranch } : {}),
-  }));
-  return c.json({
-    issues,
-    hasMore: offset + limit < total,
-    total,
-  });
-});
+function actorOf(c: Ctx): IssueActorOrUser {
+  const raw = c.req.header("x-muse-actor");
+  if (raw && raw.trim() === "user") return "user";
+  return parseIssueActor(raw);
+}
 
-/** GET /issues/:id/exec-turn — last execution turn process, on demand */
-issuesRoutes.get("/issues/:id/exec-turn", async (c) => {
+function optionalActorOf(c: Ctx): IssueActor | undefined {
+  const raw = c.req.header("x-muse-actor");
+  if (!raw || !raw.trim()) return undefined;
+  return parseIssueActor(raw);
+}
+
+function sessionSummary(
+  ctx: HonoEnv["Variables"]["ctx"],
+  sessionId: string,
+): Record<string, unknown> | null {
+  const session = ctx.store.get(sessionId);
+  if (!session) return null;
+  return {
+    id: session.id,
+    title: session.title,
+    status: session.status,
+    workdir: session.workdir,
+    lastActiveAt: session.lastActiveAt,
+  };
+}
+
+// ---------- issue reads ----------
+
+issuesRoutes.get("/issues", (c) => {
   const ctx = c.get("ctx");
   try {
-    const turn = await ctx.issueDispatcher.getExecTurn(c.req.param("id"));
-    return c.json(turn);
+    const status = c.req.query("status");
+    const all = c.req.query("all") === "1" || c.req.query("all") === "true";
+    const issues = ctx.issueService.listIssues({
+      ...(status ? { status: status as IssueStatus } : {}),
+      ...(all ? { all: true } : {}),
+    });
+    return c.json({ issues });
   } catch (err) {
-    const status = runnerErrorStatus(err);
-    return c.json({ error: runnerErrorMessage(err) }, status as 400);
+    return failed(c, err);
   }
 });
 
-/** GET /issues/:id */
 issuesRoutes.get("/issues/:id", (c) => {
   const ctx = c.get("ctx");
-  const issue = ctx.issueStore.get(c.req.param("id"));
-  if (!issue) {
-    return c.json({ error: "not found" }, 404);
+  try {
+    const detail = ctx.issueService.getIssueDetail(c.req.param("id"));
+    return c.json({
+      ...detail,
+      permissions: ctx.issueDispatcher.listPermissions({ issueId: detail.issue.id }),
+    });
+  } catch (err) {
+    return failed(c, err);
   }
-  return c.json({ issue });
 });
 
-/** GET /issues/:id/updates — progress history, newest first. */
-issuesRoutes.get("/issues/:id/updates", (c) => {
+issuesRoutes.get("/issues/:id/progress", (c) => {
   const ctx = c.get("ctx");
-  const issue = ctx.issueStore.get(c.req.param("id"));
-  if (!issue) return c.json({ error: "not found" }, 404);
-  const limitRaw = Number(c.req.query("limit") ?? "30");
-  const limit = Number.isFinite(limitRaw) ? limitRaw : 30;
-  return c.json(
-    ctx.issueProgress.list(issue.id, {
-      limit,
-      ...(c.req.query("before") ? { before: c.req.query("before")! } : {}),
-    }),
-  );
+  try {
+    const limit = optionalLimit(c);
+    const before = c.req.query("before");
+    return c.json(
+      ctx.issueService.listProgress(c.req.param("id"), {
+        ...(limit !== undefined ? { limit } : {}),
+        ...(before ? { before } : {}),
+      }),
+    );
+  } catch (err) {
+    return failed(c, err);
+  }
 });
 
-/** POST /issues */
+issuesRoutes.get("/issues/:id/workers", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    ctx.issueService.getIssue(c.req.param("id"));
+    const active = c.req.query("active") === "1" || c.req.query("active") === "true";
+    return c.json({
+      workers: ctx.issueService.listWorkers(c.req.param("id"), { active }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.get("/issues/:id/tasks", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    ctx.issueService.getIssue(c.req.param("id"));
+    return c.json({ tasks: ctx.issueStore.listTasks(c.req.param("id")) });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+// ---------- issue writes (actor-checked) ----------
+
 issuesRoutes.post("/issues", async (c) => {
   const ctx = c.get("ctx");
-  let body: {
-    title?: string;
-    description?: string;
-    priority?: IssuePriority;
-    type?: IssueType;
-    items?: Array<{ content?: string }>;
-  };
   try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "invalid json" }, 400);
-  }
-  const toAdd: Array<{ content: string }> = [];
-  if (Array.isArray(body.items) && body.items.length > 0) {
-    for (const raw of body.items) {
-      const content = typeof raw?.content === "string" ? raw.content.trim() : "";
-      if (!content) {
-        return c.json({ error: "item content required" }, 400);
-      }
-      toAdd.push({ content });
-    }
-  }
-  try {
-    let issue = ctx.issueStore.create({
-      title: body.title ?? "",
-      description: body.description,
-      priority: body.priority,
-      type: body.type,
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const issue = ctx.issueService.createIssue({
+      actor,
+      title: optionalString(body.title) ?? "",
+      ...(body.description !== undefined
+        ? { description: optionalString(body.description) ?? "" }
+        : {}),
+      ...(body.type !== undefined ? { type: body.type as IssueType } : {}),
     });
-    if (toAdd.length > 0) {
-      issue = ctx.issueStore.appendItems(issue.id, toAdd) ?? issue;
-    }
-    broadcastIssueChanged(ctx);
     return c.json({ issue }, 201);
   } catch (err) {
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      400,
-    );
+    return failed(c, err);
   }
 });
 
-/** PATCH /issues/:id — metadata only; terminal → 409 */
 issuesRoutes.patch("/issues/:id", async (c) => {
   const ctx = c.get("ctx");
-  const id = c.req.param("id");
-  const existing = ctx.issueStore.get(id);
-  if (!existing) {
-    return c.json({ error: "not found" }, 404);
-  }
-  if (isTerminal(existing.status)) {
-    return c.json({ error: "issue is terminal" }, 409);
-  }
-  let body: Partial<
-    Pick<Issue, "title" | "description" | "priority" | "type">
-  >;
   try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "invalid json" }, 400);
-  }
-  try {
-    const issue = ctx.issueStore.update(id, body);
-    if (!issue) {
-      return c.json({ error: "not found" }, 404);
-    }
-    broadcastIssueChanged(ctx);
-    return c.json({ issue });
-  } catch (err) {
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      400,
-    );
-  }
-});
-
-/** DELETE /issues/:id — 只删还没开过会话的待办；有会话的先取消。 */
-issuesRoutes.delete("/issues/:id", (c) => {
-  const ctx = c.get("ctx");
-  const issue = ctx.issueStore.get(c.req.param("id"));
-  if (!issue) return c.json({ error: "not found" }, 404);
-  if (issue.planningSessionId || issue.executionSessionId) {
-    return c.json({ error: "issue has sessions; cancel it first" }, 409);
-  }
-  if (isTerminal(issue.status)) {
-    return c.json({ error: "issue is closed" }, 409);
-  }
-  const removed = ctx.issueStore.remove(issue.id);
-  if (!removed) return c.json({ error: "conflict" }, 409);
-  broadcastIssueChanged(ctx);
-  return c.json({ ok: true });
-});
-
-/** POST /issues/:id/ready — single agent marks the task done, still active */
-issuesRoutes.post("/issues/:id/ready", (c) => {
-  const ctx = c.get("ctx");
-  const existing = ctx.issueStore.get(c.req.param("id"));
-  if (!existing) return c.json({ error: "not found" }, 404);
-  if (isTerminal(existing.status)) return c.json({ error: "issue is terminal" }, 409);
-  try {
-    const issue = ctx.issueStore.markReady(existing.id);
-    if (!issue) return c.json({ error: "conflict" }, 409);
-    ctx.recordIssueUpdate(issue.id, {
-      kind: "status",
-      summary: "这一轮做完，等你确认",
-      status: issue.status,
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const issue = ctx.issueService.updateIssue({
+      actor,
+      issueId: c.req.param("id"),
+      ...(body.title !== undefined ? { title: optionalString(body.title) ?? "" } : {}),
+      ...(body.description !== undefined
+        ? { description: optionalString(body.description) ?? "" }
+        : {}),
+      ...(body.type !== undefined ? { type: body.type as IssueType } : {}),
     });
-    broadcastIssueChanged(ctx);
     return c.json({ issue });
   } catch (err) {
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      409,
-    );
+    return failed(c, err);
   }
 });
 
-async function readCloseNote(c: { req: { json: () => Promise<unknown> } }): Promise<string> {
-  try {
-    const body = (await c.req.json()) as { note?: unknown };
-    return typeof body.note === "string" ? body.note : "";
-  } catch {
-    return "";
-  }
-}
-
-type IssueSummaryCache = { key: string; summary: string };
-
-function issueSummaryCachePath(home: string, issueId: string): string {
-  return path.join(home, "db", "issue-summaries", `${encodeURIComponent(issueId)}.json`);
-}
-
-function readIssueSummaryCache(
-  home: string,
-  issueId: string,
-  key: string,
-): string | undefined {
-  try {
-    const raw = fs.readFileSync(issueSummaryCachePath(home, issueId), "utf8");
-    const parsed = JSON.parse(raw) as Partial<IssueSummaryCache>;
-    if (parsed.key === key && typeof parsed.summary === "string") {
-      return parsed.summary;
-    }
-  } catch {
-    /* missing or invalid cache */
-  }
-  return undefined;
-}
-
-function writeIssueSummaryCache(
-  home: string,
-  issueId: string,
-  cache: IssueSummaryCache,
-): void {
-  try {
-    const file = issueSummaryCachePath(home, issueId);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(cache), "utf8");
-  } catch {
-    /* cache is best effort */
-  }
-}
-
-/** POST /issues/:id/undo-close — 5 秒内撤销完成/取消，保留会话。 */
-issuesRoutes.post("/issues/:id/undo-close", async (c) => {
+issuesRoutes.post("/issues/:id/status", async (c) => {
   const ctx = c.get("ctx");
-  const id = c.req.param("id");
-  const pending = pendingCloses.get(id);
-  if (!pending) return c.json({ error: "undo window closed" }, 409);
-  for (const timer of pending.timers) clearTimeout(timer);
-  pendingCloses.delete(id);
-  const restored = ctx.issueStore.restore(id, pending.previousStatus);
-  if (!restored) return c.json({ error: "conflict" }, 409);
-  ctx.recordIssueUpdate(id, {
-    kind: "status",
-    summary: "已撤销关闭，继续处理",
-    status: restored.status,
-  });
-  broadcastIssueChanged(ctx);
-  return c.json({ issue: restored });
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const issue = ctx.issueService.setStatus({
+      actor,
+      issueId: c.req.param("id"),
+      status: body.status as IssueStatus,
+      ...(body.waitReason !== undefined
+        ? { waitReason: optionalString(body.waitReason) ?? "" }
+        : {}),
+      ...(body.question !== undefined
+        ? { question: optionalQuestion(body.question) }
+        : {}),
+      ...(body.conclusion !== undefined
+        ? { conclusion: optionalString(body.conclusion) ?? "" }
+        : {}),
+      ...(body.cancelReason !== undefined
+        ? { cancelReason: optionalString(body.cancelReason) ?? "" }
+        : {}),
+    });
+    return c.json({ issue });
+  } catch (err) {
+    return failed(c, err);
+  }
 });
 
-/** POST /issues/:id/complete — note 是结果结论；cancelled → 409 */
+issuesRoutes.post("/issues/:id/answer", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const issue = ctx.issueService.answer({
+      actor,
+      issueId: c.req.param("id"),
+      text: optionalString(body.text) ?? "",
+    });
+    return c.json({ issue });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
 issuesRoutes.post("/issues/:id/complete", async (c) => {
   const ctx = c.get("ctx");
-  const note = await readCloseNote(c);
   try {
-    const current = ctx.issueStore.get(c.req.param("id"));
-    if (!current) return c.json({ error: "conflict" }, 409);
-    const previousStatus = current.status;
-    const issue = ctx.issueStore.complete(c.req.param("id"), note);
-    if (!issue) return c.json({ error: "conflict" }, 409);
-    ctx.recordIssueUpdate(
-      issue.id,
-      {
-        kind: "result",
-        summary: `已完成：${plainCloseSummary(note)}`,
-        detail: note.trim(),
-        status: "completed",
-      },
-      { allowClosed: true },
-    );
-    const closeLine = ctx.assistantLog.appendEvent({
-      kind: "issue-closed",
-      issueId: issue.id,
-      title: issue.title,
-      status: "completed",
-      note: plainCloseSummary(note),
-      type: issue.type,
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const issue = ctx.issueService.complete({
+      actor,
+      issueId: c.req.param("id"),
+      conclusion: optionalString(body.conclusion) ?? "",
     });
-    ctx.hub.broadcastAll({ type: "assistant:chat", line: closeLine });
-    if (CLOSE_EVENT_DELAY_MS > 0) {
-      scheduleCloseEffects(ctx, issue, "completed", previousStatus);
-    } else {
-      await deleteIssueSessions(ctx.runner, issue);
-      scheduleIssueClosedEvent(ctx, issue, "completed");
-    }
-    broadcastIssueChanged(ctx);
     return c.json({ issue });
   } catch (err) {
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      400,
-    );
+    return failed(c, err);
   }
 });
 
-/** POST /issues/:id/summary — 旁路问事项 AI 要一段完成总结，不写会话。 */
-issuesRoutes.post("/issues/:id/summary", async (c) => {
-  const ctx = c.get("ctx");
-  const issue = ctx.issueStore.get(c.req.param("id"));
-  if (!issue) return c.json({ error: "not found" }, 404);
-  if (issue.status === "completed" || issue.status === "cancelled") {
-    return c.json({ error: "issue closed" }, 409);
-  }
-  const latest = ctx.issueProgress.latest(issue.id);
-  const cacheKey = [
-    latest?.id ?? "empty",
-    issue.title,
-    issue.description,
-  ].join("\0");
-  const cached = readIssueSummaryCache(ctx.home, issue.id, cacheKey);
-  if (cached) return c.json({ summary: cached });
-  const execution = issue.executionSessionId;
-  const planning = issue.planningSessionId;
-  const sessionId =
-    (execution && ctx.store.get(execution)?.status === "running"
-      ? execution
-      : undefined) ||
-    (planning && ctx.store.get(planning)?.status === "running"
-      ? planning
-      : undefined) ||
-    execution ||
-    planning;
-  if (!sessionId) return c.json({ error: "session not open" }, 409);
-  if (!ctx.runner.askBtw) {
-    return c.json({ error: "askBtw unavailable" }, 501);
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
-  try {
-    const description = issue.description.trim().slice(0, 2000);
-    const summary = (
-      await ctx.runner.askBtw(
-        sessionId,
-        [
-          `这条 Issue 的标题是：「${issue.title}」。`,
-          description ? `Issue 描述：\n${description}` : "这条 Issue 没有补充描述。",
-          "用户正在点「完成」关单，这段文字会成为完成结论。",
-          "请只给这条 Issue 的最终结论：这件事的答案/结果是什么。",
-          "不要复述过程、不要写「我先/我在/我做了」、不要列文件路径或命令；",
-          "不要写分支、提交、push、MR、合并状态（如「未 push」「未建 MR」「已 rebase」「待关单」）；用户点完成就代表已经合入，不要再让他确认合并或关单。",
-          "用 Markdown 写给人看的最终结论；可以用短列表或表格组织，但不要铺过程。",
-        ].join("\n"),
-        controller.signal,
-      )
-    ).trim();
-    if (!summary) return c.json({ error: "empty summary" }, 502);
-    writeIssueSummaryCache(ctx.home, issue.id, { key: cacheKey, summary });
-    return c.json({ summary });
-  } catch (err) {
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      502,
-    );
-  }
-});
-
-/** POST /issues/:id/cancel — note 是取消原因；completed → 409 */
 issuesRoutes.post("/issues/:id/cancel", async (c) => {
   const ctx = c.get("ctx");
-  const note = await readCloseNote(c);
   try {
-    const current = ctx.issueStore.get(c.req.param("id"));
-    if (!current) return c.json({ error: "conflict" }, 409);
-    const previousStatus = current.status;
-    const issue = ctx.issueStore.cancel(c.req.param("id"), note);
-    if (!issue) return c.json({ error: "conflict" }, 409);
-    ctx.recordIssueUpdate(
-      issue.id,
-      {
-        kind: "result",
-        summary: `已取消：${plainCloseSummary(note)}`,
-        detail: note.trim(),
-        status: "cancelled",
-      },
-      { allowClosed: true },
-    );
-    const closeLine = ctx.assistantLog.appendEvent({
-      kind: "issue-closed",
-      issueId: issue.id,
-      title: issue.title,
-      status: "cancelled",
-      note: plainCloseSummary(note),
-      type: issue.type,
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const issue = ctx.issueService.cancel({
+      actor,
+      issueId: c.req.param("id"),
+      cancelReason: optionalString(body.cancelReason) ?? "",
     });
-    ctx.hub.broadcastAll({ type: "assistant:chat", line: closeLine });
-    if (CLOSE_EVENT_DELAY_MS > 0) {
-      scheduleCloseEffects(ctx, issue, "cancelled", previousStatus);
-    } else {
-      await deleteIssueSessions(ctx.runner, issue);
-      scheduleIssueClosedEvent(ctx, issue, "cancelled");
-    }
-    broadcastIssueChanged(ctx);
     return c.json({ issue });
   } catch (err) {
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      400,
-    );
+    return failed(c, err);
   }
 });
 
-/** POST /issues/:id/planning-session — open or reuse planning session */
-issuesRoutes.post("/issues/:id/planning-session", async (c) => {
-  const ctx = c.get("ctx");
-  const id = c.req.param("id");
-  let body: {
-    workdir?: string;
-    worktreeEnabled?: boolean;
-    baseBranch?: string;
-    worktreeName?: string;
-    worktreeBranch?: string;
-    worktreeRepoRoot?: string;
-    agentMode?: IssueAgentMode;
-  };
-  try {
-    body = await c.req.json();
-  } catch {
-    body = {};
-  }
-  const result = openIssueSession(ctx, id, body);
-  return c.json(result.json, result.status as 200);
-});
-
-/** POST /issues/:id/items — append pending items; never replaces executed ones */
-issuesRoutes.post("/issues/:id/items", async (c) => {
-  const ctx = c.get("ctx");
-  const id = c.req.param("id");
-  const existing = ctx.issueStore.get(id);
-  if (!existing) {
-    return c.json({ error: "not found" }, 404);
-  }
-  if (isTerminal(existing.status)) {
-    return c.json({ error: "issue is terminal" }, 409);
-  }
-  let body: { items?: Array<{ content?: string }> };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "invalid json" }, 400);
-  }
-  if (!Array.isArray(body.items) || body.items.length === 0) {
-    return c.json({ error: "items required" }, 400);
-  }
-  const toAdd = [];
-  for (const raw of body.items) {
-    const content = typeof raw?.content === "string" ? raw.content.trim() : "";
-    if (!content) {
-      return c.json({ error: "item content required" }, 400);
-    }
-    toAdd.push({ content });
-  }
-  const issue = ctx.issueStore.appendItems(id, toAdd);
-  if (!issue) {
-    return c.json({ error: "not found" }, 404);
-  }
-  ctx.recordIssueUpdate(issue.id, {
-    kind: "checklist",
-    summary: `清单新增 ${toAdd.length} 项`,
-    status: issue.status,
-  });
-  broadcastIssueChanged(ctx);
-  return c.json({ issue });
-});
-
-/** PUT /issues/:id/items — same as POST append (no full replace) */
-issuesRoutes.put("/issues/:id/items", async (c) => {
-  const ctx = c.get("ctx");
-  const id = c.req.param("id");
-  const existing = ctx.issueStore.get(id);
-  if (!existing) {
-    return c.json({ error: "not found" }, 404);
-  }
-  if (isTerminal(existing.status)) {
-    return c.json({ error: "issue is terminal" }, 409);
-  }
-  let body: { items?: Array<{ content?: string }> };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "invalid json" }, 400);
-  }
-  if (!Array.isArray(body.items) || body.items.length === 0) {
-    return c.json({ error: "items required" }, 400);
-  }
-  const toAdd = [];
-  for (const raw of body.items) {
-    const content = typeof raw?.content === "string" ? raw.content.trim() : "";
-    if (!content) {
-      return c.json({ error: "item content required" }, 400);
-    }
-    toAdd.push({ content });
-  }
-  const issue = ctx.issueStore.appendItems(id, toAdd);
-  if (!issue) {
-    return c.json({ error: "not found" }, 404);
-  }
-  ctx.recordIssueUpdate(issue.id, {
-    kind: "checklist",
-    summary: `清单新增 ${toAdd.length} 项`,
-    status: issue.status,
-  });
-  broadcastIssueChanged(ctx);
-  return c.json({ issue });
-});
-
-/** DELETE /issues/:id/items/:itemId — pending or running (aborts inflight exec) */
-issuesRoutes.delete("/issues/:id/items/:itemId", async (c) => {
+issuesRoutes.post("/issues/:id/reopen", async (c) => {
   const ctx = c.get("ctx");
   try {
-    const issue = await ctx.issueDispatcher.cancelItem(
-      c.req.param("id"),
-      c.req.param("itemId"),
-    );
-    return c.json({ issue });
-  } catch (err) {
-    const status = runnerErrorStatus(err);
-    return c.json(
-      { error: runnerErrorMessage(err) },
-      status as 400,
-    );
-  }
-});
-
-/** POST /issues/:id/items/:itemId/accept — planning marks item done after review */
-issuesRoutes.post("/issues/:id/items/:itemId/accept", (c) => {
-  const ctx = c.get("ctx");
-  const id = c.req.param("id");
-  const itemId = c.req.param("itemId");
-  const existing = ctx.issueStore.get(id);
-  if (!existing) {
-    return c.json({ error: "not found" }, 404);
-  }
-  if (isTerminal(existing.status)) {
-    return c.json({ error: "issue is terminal" }, 409);
-  }
-  try {
-    const item = existing.items.find((entry) => entry.id === itemId);
-    const issue = ctx.issueStore.acceptItem(id, itemId);
-    if (!issue) {
-      return c.json({ error: "not found" }, 404);
-    }
-    ctx.recordIssueUpdate(issue.id, {
-      kind: "checklist",
-      summary: item ? `清单项完成：${item.content}` : "清单项完成",
-      status: issue.status,
+    const actor = actorOf(c);
+    const issue = ctx.issueService.reopen({
+      actor,
+      issueId: c.req.param("id"),
     });
-    broadcastIssueChanged(ctx);
     return c.json({ issue });
   } catch (err) {
-    const status =
-      err && typeof err === "object" && "statusCode" in err
-        ? Number((err as { statusCode: number }).statusCode)
-        : 400;
-    return c.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      (status === 409 ? 409 : 400) as 409,
-    );
+    return failed(c, err);
   }
 });
 
-/** POST /issues/:id/dispatch — run one checklist item on the execution session */
-issuesRoutes.post("/issues/:id/dispatch", async (c) => {
+issuesRoutes.post("/issues/:id/follow-mode", async (c) => {
   const ctx = c.get("ctx");
-  let body: { itemId?: string; prompt?: string };
   try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "invalid json" }, 400);
-  }
-  const itemId = typeof body.itemId === "string" ? body.itemId : "";
-  if (!itemId) {
-    return c.json({ error: "itemId required" }, 400);
-  }
-  const prompt = typeof body.prompt === "string" ? body.prompt : undefined;
-  try {
-    const result = await ctx.issueDispatcher.dispatch(
-      c.req.param("id"),
-      itemId,
-      prompt,
-    );
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const result = ctx.issueService.followMode({
+      actor,
+      issueId: c.req.param("id"),
+      mode: body.mode as "assistant" | "manual",
+      ...(body.sessionId !== undefined
+        ? { sessionId: optionalString(body.sessionId) ?? "" }
+        : {}),
+      ...(body.workdir !== undefined
+        ? { workdir: optionalString(body.workdir) ?? "" }
+        : {}),
+      ...(body.worktree !== undefined
+        ? { worktree: body.worktree as never }
+        : {}),
+    });
     return c.json(result);
   } catch (err) {
-    const status = runnerErrorStatus(err);
-    return c.json(
-      { error: runnerErrorMessage(err) },
-      status as 400,
-    );
+    return failed(c, err);
   }
 });
 
+issuesRoutes.post("/issues/:id/follow-session", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const result = ctx.issueService.bindFollowSession({
+      actor,
+      issueId: c.req.param("id"),
+      ...(body.sessionId !== undefined
+        ? { sessionId: optionalString(body.sessionId) ?? "" }
+        : {}),
+      ...(body.workdir !== undefined
+        ? { workdir: optionalString(body.workdir) ?? "" }
+        : {}),
+      ...(body.worktree !== undefined
+        ? { worktree: body.worktree as never }
+        : {}),
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/issues/:id/tasks", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const task = ctx.issueService.createTask({
+      actor,
+      issueId: c.req.param("id"),
+      title: optionalString(body.title) ?? "",
+      ...(body.spec !== undefined ? { spec: optionalString(body.spec) ?? "" } : {}),
+      ...(body.deps !== undefined
+        ? { deps: optionalStringArray(body.deps) ?? [] }
+        : {}),
+    });
+    return c.json({ task }, 201);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+// ---------- task routes ----------
+
+issuesRoutes.get("/tasks/:taskId", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    return c.json(ctx.issueService.getTaskDetail(c.req.param("taskId")));
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.patch("/tasks/:taskId", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const task = ctx.issueService.updateTask({
+      actor,
+      taskId: c.req.param("taskId"),
+      ...(body.title !== undefined ? { title: optionalString(body.title) ?? "" } : {}),
+      ...(body.spec !== undefined ? { spec: optionalString(body.spec) ?? "" } : {}),
+      ...(body.deps !== undefined
+        ? { deps: optionalStringArray(body.deps) ?? [] }
+        : {}),
+    });
+    return c.json({ task });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.delete("/tasks/:taskId", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    ctx.issueService.deleteTask({ actor, taskId: c.req.param("taskId") });
+    return c.json({ ok: true });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/tasks/:taskId/status", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const task = ctx.issueService.setTaskStatus({
+      actor,
+      taskId: c.req.param("taskId"),
+      status: body.status as IssueTaskStatus,
+      ...(body.result !== undefined
+        ? { result: optionalString(body.result) ?? "" }
+        : {}),
+      ...(body.files !== undefined
+        ? { files: optionalStringArray(body.files) ?? [] }
+        : {}),
+      ...(body.reason !== undefined
+        ? { reason: optionalString(body.reason) ?? "" }
+        : {}),
+    });
+    return c.json({ task });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/tasks/:taskId/dispatch", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const result = await ctx.issueDispatcher.workStart({
+      actor,
+      taskId: c.req.param("taskId"),
+      ...(body.workerId !== undefined
+        ? { workerId: optionalString(body.workerId) ?? "" }
+        : {}),
+      ...(body.workdir !== undefined
+        ? { workdir: optionalString(body.workdir) ?? "" }
+        : {}),
+      ...(body.worktree !== undefined ? { worktree: body.worktree as never } : {}),
+      ...(body.retryOf !== undefined
+        ? { retryOf: optionalString(body.retryOf) ?? "" }
+        : {}),
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.get("/tasks/:taskId/progress", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    ctx.issueService.getTask(c.req.param("taskId"));
+    const limit = optionalLimit(c);
+    const before = c.req.query("before");
+    return c.json(
+      ctx.issueStore.listProgressByTask(c.req.param("taskId"), {
+        ...(limit !== undefined ? { limit } : {}),
+        ...(before ? { before } : {}),
+      }),
+    );
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+// ---------- dispatch / work routes ----------
+
+issuesRoutes.get("/dispatches", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const active =
+      c.req.query("active") === "1" || c.req.query("active") === "true";
+    return c.json({
+      dispatches: ctx.issueStore.listDispatches({
+        ...(c.req.query("issueId") ? { issueId: c.req.query("issueId")! } : {}),
+        ...(c.req.query("taskId") ? { taskId: c.req.query("taskId")! } : {}),
+        ...(c.req.query("workerId")
+          ? { workerId: c.req.query("workerId")! }
+          : {}),
+        ...(active ? { active: true } : {}),
+      }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.get("/dispatches/:dispatchId", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const dispatch = ctx.issueStore.getDispatch(c.req.param("dispatchId"));
+    if (!dispatch) {
+      return c.json({ error: "dispatch not found", code: "not_found" }, 404);
+    }
+    const task = ctx.issueStore.getTask(dispatch.taskId)!;
+    const issue = ctx.issueStore.getIssue(task.issueId)!;
+    return c.json({
+      dispatch,
+      task,
+      issue,
+      progress: ctx.issueStore.listProgressByDispatch(dispatch.id, {
+        limit: 200,
+      }).nodes,
+      messages: ctx.issueStore.listMessages(dispatch.id),
+      questions: ctx.issueStore.listQuestions(dispatch.id),
+      permissions: ctx.issueDispatcher.listPermissions({
+        dispatchId: dispatch.id,
+      }),
+      workerSession: sessionSummary(ctx, dispatch.workerId),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.get("/dispatches/:dispatchId/read", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const limit = optionalLimit(c);
+    return c.json(
+      await ctx.issueDispatcher.readDispatch(c.req.param("dispatchId"), {
+        ...(limit !== undefined ? { limit } : {}),
+      }),
+    );
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/send", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const result = await ctx.issueDispatcher.workSend({
+      actor,
+      dispatchId: c.req.param("dispatchId"),
+      text: optionalString(body.text) ?? "",
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/stop", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const result = await ctx.issueDispatcher.workStop({
+      actor,
+      dispatchId: c.req.param("dispatchId"),
+      reason: optionalString(body.reason) ?? "",
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/retry", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const result = await ctx.issueDispatcher.workRetry({
+      actor,
+      dispatchId: c.req.param("dispatchId"),
+      ...(body.workerId !== undefined
+        ? { workerId: optionalString(body.workerId) ?? "" }
+        : {}),
+      ...(body.workdir !== undefined
+        ? { workdir: optionalString(body.workdir) ?? "" }
+        : {}),
+      ...(body.worktree !== undefined ? { worktree: body.worktree as never } : {}),
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/progress", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    const node = await ctx.issueDispatcher.workProgress({
+      dispatchId: c.req.param("dispatchId"),
+      text: optionalString(body.text) ?? "",
+    });
+    return c.json({ node });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/done", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = optionalActorOf(c);
+    const body = await readBody(c);
+    const result = await ctx.issueDispatcher.workDone({
+      dispatchId: c.req.param("dispatchId"),
+      outcome: body.outcome as "succeeded" | "failed",
+      ...(body.result !== undefined
+        ? { result: optionalString(body.result) ?? "" }
+        : {}),
+      ...(body.files !== undefined
+        ? { files: optionalStringArray(body.files) ?? [] }
+        : {}),
+      ...(body.reason !== undefined
+        ? { reason: optionalString(body.reason) ?? "" }
+        : {}),
+      ...(actor ? { actor } : {}),
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/block", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = optionalActorOf(c);
+    const body = await readBody(c);
+    const result = await ctx.issueDispatcher.workBlock({
+      dispatchId: c.req.param("dispatchId"),
+      reason: optionalString(body.reason) ?? "",
+      ...(actor ? { actor } : {}),
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/dispatches/:dispatchId/ask", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    const question = await ctx.issueDispatcher.workAsk({
+      dispatchId: c.req.param("dispatchId"),
+      question: optionalString(body.question) ?? "",
+      ...(body.options !== undefined
+        ? { options: optionalStringArray(body.options) ?? [] }
+        : {}),
+    });
+    return c.json({ question });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+// ---------- permissions ----------
+
+issuesRoutes.get("/permissions", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    return c.json({
+      permissions: ctx.issueDispatcher.listPermissions({
+        ...(c.req.query("dispatchId")
+          ? { dispatchId: c.req.query("dispatchId")! }
+          : {}),
+        ...(c.req.query("issueId") ? { issueId: c.req.query("issueId")! } : {}),
+      }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/permissions/:permissionId/resolve", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const dispatchId = optionalString(body.dispatchId) ?? "";
+    if (!dispatchId) {
+      return c.json(
+        { error: "dispatchId required", code: "dispatch_required" },
+        400,
+      );
+    }
+    const result = await ctx.issueDispatcher.resolvePermission({
+      actor,
+      dispatchId,
+      permissionId: c.req.param("permissionId"),
+      behavior: (body.behavior ?? (body.allow === true ? "allow" : body.deny === true ? "deny" : "")) as
+        | "allow"
+        | "deny",
+      ...(body.message !== undefined
+        ? { message: optionalString(body.message) ?? "" }
+        : {}),
+    });
+    return c.json(result);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+// ---------- UI / human-only endpoints (no actor check) ----------
+//
+// The UI confirmation for assistant → manual is a webview concern; the server
+// deliberately does not enforce it (see design doc).
+
+const UI_ACTOR = "user" as IssueActorOrUser;
+
+issuesRoutes.post("/user/issues/:id/answer", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    return c.json({
+      issue: ctx.issueService.answer({
+        actor: UI_ACTOR,
+        issueId: c.req.param("id"),
+        text: optionalString(body.text) ?? "",
+      }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+/** Let the issue's AI session write a completion conclusion (old close dialog flow). */
+issuesRoutes.post("/user/issues/:id/summary", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const detail = ctx.issueService.getIssueDetail(c.req.param("id"));
+    if (detail.issue.status === "done" || detail.issue.status === "canceled") {
+      return c.json({ error: "issue closed", code: "issue_closed" }, 409);
+    }
+    const askBtw = ctx.runner.askBtw;
+    if (!askBtw) {
+      return c.json({ error: "askBtw unavailable", code: "summary_unavailable" }, 501);
+    }
+    const active = detail.dispatches
+      .filter((dispatch) => dispatch.status === "pending" || dispatch.status === "dispatched")
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    const workers = [...detail.workers].sort(
+      (a, b) =>
+        (b.session?.lastActiveAt ?? b.updatedAt) - (a.session?.lastActiveAt ?? a.updatedAt),
+    );
+    const sessionId = [active?.workerId, ...workers.map((worker) => worker.id), detail.issue.followSessionId]
+      .find((id) => Boolean(id && ctx.store.get(id)));
+    if (!sessionId) {
+      return c.json({ error: "session not open", code: "session_not_open" }, 409);
+    }
+    const clip = (text: string, max: number) => {
+      const chars = [...text];
+      return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
+    };
+    const description = clip(detail.issue.description.trim(), 2000);
+    const tasks = detail.tasks
+      .slice(0, 20)
+      .map((task) => `- [${task.status}] ${task.title}${task.result ? `：${clip(task.result, 600)}` : ""}`)
+      .join("\n");
+    const progress = detail.progress
+      .slice(0, 15)
+      .map((node) => `- ${clip(node.summary, 300)}`)
+      .join("\n");
+    const prompt = [
+      `这条事项的标题是：「${detail.issue.title}」。`,
+      description ? `事项描述：\n${description}` : "这条事项没有补充描述。",
+      tasks ? `任务情况：\n${tasks}` : "",
+      progress ? `最近进展：\n${progress}` : "",
+      "用户正在点「完成」关单，这段文字会成为完成结论。",
+      "请只给这条事项的最终结论：这件事的答案/结果是什么。",
+      "不要复述过程、不要写「我先/我在/我做了」、不要列文件路径或命令；",
+      "不要写分支、提交、push、MR、合并状态（如「未 push」「未建 MR」「已 rebase」「待关单」）；用户点完成就代表已经合入，不要再让他确认合并或关单。",
+      "用 Markdown 写给人看的最终结论；可以用短列表或表格组织，但不要铺过程。",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const summary = (await askBtw(sessionId, prompt, controller.signal)).trim();
+      if (!summary) return c.json({ error: "empty summary", code: "empty_summary" }, 502);
+      return c.json({ summary });
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : String(err), code: "summary_failed" },
+        502,
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/user/issues/:id/complete", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    return c.json({
+      issue: ctx.issueService.complete({
+        actor: UI_ACTOR,
+        issueId: c.req.param("id"),
+        conclusion: optionalString(body.conclusion) ?? "",
+      }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/user/issues/:id/cancel", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    return c.json({
+      issue: ctx.issueService.cancel({
+        actor: UI_ACTOR,
+        issueId: c.req.param("id"),
+        cancelReason: optionalString(body.cancelReason) ?? "",
+      }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/user/issues/:id/reopen", (c) => {
+  const ctx = c.get("ctx");
+  try {
+    return c.json({
+      issue: ctx.issueService.reopen({
+        actor: UI_ACTOR,
+        issueId: c.req.param("id"),
+      }),
+    });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/user/issues/:id/follow-mode", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    return c.json(
+      ctx.issueService.followMode({
+        actor: UI_ACTOR,
+        issueId: c.req.param("id"),
+        mode: body.mode as "assistant" | "manual",
+        ...(body.sessionId !== undefined
+          ? { sessionId: optionalString(body.sessionId) ?? "" }
+          : {}),
+        ...(body.workdir !== undefined
+          ? { workdir: optionalString(body.workdir) ?? "" }
+          : {}),
+        ...(body.worktree !== undefined
+          ? { worktree: body.worktree as never }
+          : {}),
+      }),
+    );
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.post("/user/issues/:id/follow-session", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const body = await readBody(c);
+    return c.json(
+      ctx.issueService.bindFollowSession({
+        actor: UI_ACTOR,
+        issueId: c.req.param("id"),
+        ...(body.sessionId !== undefined
+          ? { sessionId: optionalString(body.sessionId) ?? "" }
+          : {}),
+        ...(body.workdir !== undefined
+          ? { workdir: optionalString(body.workdir) ?? "" }
+          : {}),
+        ...(body.worktree !== undefined
+          ? { worktree: body.worktree as never }
+          : {}),
+      }),
+    );
+  } catch (err) {
+    return failed(c, err);
+  }
+});

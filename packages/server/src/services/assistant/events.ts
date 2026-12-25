@@ -1,4 +1,5 @@
 import { ASSISTANT_TEXT_MAX } from "./messages.js";
+import type { IssueAssistantEvent } from "../issue/events.js";
 
 export type AssistantChatEvent = {
   type: "chat";
@@ -8,37 +9,6 @@ export type AssistantChatEvent = {
   groupId?: string;
   images?: Array<{ data: string; mediaType: string }>;
   /** 事件触发时的毫秒时间戳。 */
-  timestamp?: number;
-  retry?: 1;
-  turnError?: string;
-};
-
-export type AssistantIssueEvent = {
-  type: "issue";
-  issueId: string;
-  title: string;
-  workdir: string;
-  /** 这一轮用户发出的消息。一轮里有多条时按时间接在一起。 */
-  request?: string;
-  summary: string;
-  /** 这一轮结束了，还没决定要不要告诉用户。 */
-  replyPending?: true;
-  /** 这一轮是用户自己在这个会话里发的，他正在看。 */
-  userPresent?: true;
-  /** 派活时留下的交代。 */
-  replyNote?: string;
-  /** 事件触发时的毫秒时间戳。 */
-  timestamp?: number;
-  retry?: 1;
-  turnError?: string;
-};
-
-export type AssistantIssueClosedEvent = {
-  type: "issue-closed";
-  issueId: string;
-  title: string;
-  workdir: string;
-  status: "completed" | "cancelled";
   timestamp?: number;
   retry?: 1;
   turnError?: string;
@@ -64,28 +34,10 @@ export type AssistantAutomationEvent = {
   turnError?: string;
 };
 
-export type AssistantPermissionEvent = {
-  type: "permission";
-  permissionId: string;
-  issueId: string;
-  title: string;
-  workdir: string;
-  sessionId: string;
-  toolName: string;
-  description: string;
-  descriptionNote?: string;
-  /** 事件触发时的毫秒时间戳。 */
-  timestamp?: number;
-  retry?: 1;
-  turnError?: string;
-};
-
 export type AssistantEvent =
   | AssistantChatEvent
-  | AssistantIssueEvent
-  | AssistantIssueClosedEvent
-  | AssistantAutomationEvent
-  | AssistantPermissionEvent;
+  | IssueAssistantEvent
+  | AssistantAutomationEvent;
 
 export type AssistantQueueView = {
   type: "chat" | "issue" | "automation" | "permission";
@@ -138,19 +90,11 @@ export function viewAssistantEvent(
     const body = clipQueueText(event.message) || (event.images?.length ? "图片" : "空消息");
     return queueView({ type: "chat", title: `${who}：${body}`, ...retry }, event.timestamp);
   }
-  if (event.type === "issue") {
-    return queueView(
-      { type: "issue", title: event.title || event.issueId, ...retry },
-      event.timestamp,
-    );
-  }
-  if (event.type === "issue-closed") {
+  if (event.type === "automation") {
     return queueView(
       {
-        type: "issue",
-        title: `${event.title || event.issueId} · ${
-          event.status === "completed" ? "已完成" : "已取消"
-        }`,
+        type: "automation",
+        title: `${event.name} · ${event.status}`,
         ...retry,
       },
       event.timestamp,
@@ -166,14 +110,71 @@ export function viewAssistantEvent(
       event.timestamp,
     );
   }
-  return queueView(
-    {
-      type: "automation",
-      title: `${event.name} · ${event.status}`,
-      ...retry,
-    },
-    event.timestamp,
-  );
+  switch (event.type) {
+    case "worker-turn":
+      return queueView(
+        {
+          type: "issue",
+          title: `worker-turn · ${event.outcome}${
+            event.summary ? ` · ${clipQueueText(event.summary)}` : ""
+          }`,
+          ...retry,
+        },
+        event.timestamp,
+      );
+    case "worker-stalled":
+      return queueView(
+        { type: "issue", title: `worker-stalled · ${event.dispatchId}`, ...retry },
+        event.timestamp,
+      );
+    case "worker-question":
+      return queueView(
+        {
+          type: "issue",
+          title: `worker-question · ${clipQueueText(event.question)}`,
+          ...retry,
+        },
+        event.timestamp,
+      );
+    case "issue-answer":
+      return queueView(
+        {
+          type: "issue",
+          title: `issue-answer · ${clipQueueText(event.answer)}`,
+          ...retry,
+        },
+        event.timestamp,
+      );
+    case "issue-closed":
+      return queueView(
+        {
+          type: "issue",
+          title: `${event.title || event.issueId} · ${
+            event.status === "done" ? "已完成" : "已取消"
+          }`,
+          ...retry,
+        },
+        event.timestamp,
+      );
+    case "issue-changed":
+      return queueView(
+        {
+          type: "issue",
+          title: `${event.title || event.issueId} · ${event.status}`,
+          ...retry,
+        },
+        event.timestamp,
+      );
+    case "issue-snapshot":
+      return queueView(
+        {
+          type: "issue",
+          title: `${event.snapshot.issue.title || event.issueId} · Issue 快照`,
+          ...retry,
+        },
+        event.timestamp,
+      );
+  }
 }
 
 export const ASSISTANT_DESCRIPTION_NOTE =
@@ -211,11 +212,107 @@ export function formatEventTimestamp(ms: number): string {
   ].join("");
 }
 
-function linesOf(fields: Array<[string, string | undefined]>): string {
+function linesOf(fields: Array<[string, string | number | undefined]>): string {
   return fields
     .filter(([, value]) => value !== undefined && value !== "")
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n");
+}
+
+function eventLines(
+  event: Exclude<AssistantEvent, AssistantChatEvent | AssistantAutomationEvent>,
+): Array<[string, string | number | undefined]> {
+  const timestamp =
+    event.timestamp === undefined ? undefined : formatEventTimestamp(event.timestamp);
+  switch (event.type) {
+    case "permission": {
+      const description = truncateCodePoints(event.description, ASSISTANT_TEXT_MAX);
+      return [
+        ["type", "permission"],
+        ["timestamp", timestamp],
+        ["permissionId", event.permissionId],
+        ["dispatchId", event.dispatchId],
+        ["issueId", event.issueId],
+        ["taskId", event.taskId],
+        ["sessionId", event.sessionId],
+        ["toolName", event.toolName],
+        ["description", description.text],
+        [
+          "descriptionNote",
+          description.truncated ? ASSISTANT_DESCRIPTION_NOTE : event.descriptionNote,
+        ],
+      ];
+    }
+    case "worker-turn":
+      return [
+        ["type", "worker-turn"],
+        ["timestamp", timestamp],
+        ["issueId", event.issueId],
+        ["taskId", event.taskId],
+        ["dispatchId", event.dispatchId],
+        ["outcome", event.outcome],
+        ["result", event.result],
+        ["files", event.files?.join(", ")],
+        ["reason", event.reason],
+        ["summary", event.summary],
+      ];
+    case "worker-stalled":
+      return [
+        ["type", "worker-stalled"],
+        ["timestamp", timestamp],
+        ["issueId", event.issueId],
+        ["taskId", event.taskId],
+        ["dispatchId", event.dispatchId],
+        ["lastActivityAt", event.lastActivityAt],
+      ];
+    case "worker-question":
+      return [
+        ["type", "worker-question"],
+        ["timestamp", timestamp],
+        ["questionId", event.questionId],
+        ["dispatchId", event.dispatchId],
+        ["issueId", event.issueId],
+        ["taskId", event.taskId],
+        ["question", event.question],
+        ["options", event.options?.join(" | ")],
+      ];
+    case "issue-answer":
+      return [
+        ["type", "issue-answer"],
+        ["timestamp", timestamp],
+        ["issueId", event.issueId],
+        ["question", event.question.text],
+        ["options", event.question.options.join(" | ")],
+        ["answer", event.answer],
+      ];
+    case "issue-closed":
+      return [
+        ["type", "issue-closed"],
+        ["timestamp", timestamp],
+        ["issueId", event.issueId],
+        ["title", event.title],
+        ["status", event.status],
+        ["conclusion", event.conclusion],
+        ["cancelReason", event.cancelReason],
+      ];
+    case "issue-changed":
+      return [
+        ["type", "issue-changed"],
+        ["timestamp", timestamp],
+        ["issueId", event.issueId],
+        ["title", event.title],
+        ["status", event.status],
+        ["conclusion", event.conclusion],
+        ["cancelReason", event.cancelReason],
+      ];
+    case "issue-snapshot":
+      return [
+        ["type", "issue-snapshot"],
+        ["timestamp", timestamp],
+        ["issueId", event.issueId],
+        ["snapshot", event.snapshotText],
+      ];
+  }
 }
 
 export function formatAssistantEvent(event: AssistantEvent): string {
@@ -230,46 +327,7 @@ export function formatAssistantEvent(event: AssistantEvent): string {
       ["groupId", event.groupId],
       ["images", event.images && event.images.length > 0 ? String(event.images.length) : undefined],
     ]);
-  } else if (event.type === "issue") {
-    body = linesOf([
-      ["type", "issue"],
-      ["timestamp", event.timestamp === undefined ? undefined : formatEventTimestamp(event.timestamp)],
-      ["issueId", event.issueId],
-      ["title", event.title],
-      ["workdir", event.workdir],
-      ["request", event.request],
-      ["summary", event.summary],
-      ["replyPending", event.replyPending ? "true" : undefined],
-      ["userPresent", event.userPresent ? "true" : undefined],
-      ["replyNote", event.replyNote],
-    ]);
-  } else if (event.type === "issue-closed") {
-    body = linesOf([
-      ["type", "issue-closed"],
-      ["timestamp", event.timestamp === undefined ? undefined : formatEventTimestamp(event.timestamp)],
-      ["issueId", event.issueId],
-      ["title", event.title],
-      ["workdir", event.workdir],
-      ["status", event.status],
-    ]);
-  } else if (event.type === "permission") {
-    const description = truncateCodePoints(event.description, ASSISTANT_TEXT_MAX);
-    body = linesOf([
-      ["type", "permission"],
-      ["timestamp", event.timestamp === undefined ? undefined : formatEventTimestamp(event.timestamp)],
-      ["permissionId", event.permissionId],
-      ["issueId", event.issueId],
-      ["title", event.title],
-      ["workdir", event.workdir],
-      ["sessionId", event.sessionId],
-      ["toolName", event.toolName],
-      ["description", description.text],
-      [
-        "descriptionNote",
-        description.truncated ? ASSISTANT_DESCRIPTION_NOTE : event.descriptionNote,
-      ],
-    ]);
-  } else {
+  } else if (event.type === "automation") {
     body = linesOf([
       ["type", "automation"],
       ["timestamp", event.timestamp === undefined ? undefined : formatEventTimestamp(event.timestamp)],
@@ -284,6 +342,8 @@ export function formatAssistantEvent(event: AssistantEvent): string {
       ["error", event.error],
       ["summary", event.summary],
     ]);
+  } else {
+    body = linesOf(eventLines(event));
   }
   if (event.retry !== 1) return body;
   return `${body}\nretry: 1\nerror: ${event.turnError ?? ""}`;

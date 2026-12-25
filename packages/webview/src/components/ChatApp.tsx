@@ -14,7 +14,6 @@ import { buildChatDialogProps } from "./chat/chatDialogProps";
 import { useIssueComposer } from "./chat/useIssueComposer";
 import { AssistantFrame } from "./assistant/AssistantFrame";
 import { DesktopChatLayout } from "./desktop/DesktopChatLayout";
-import { NewIssueDialog } from "./issue/NewIssueDialog";
 import {
   useBotWorkspace,
   useBotWorkspaceController,
@@ -30,7 +29,7 @@ import {
 import { registerDesktopSettingsOpener } from "../muse/desktopSettingsNav";
 import { registerUnfocusedClose } from "../muse/sidePanelTabs";
 import { draftSessionMetadata } from "../utils/session";
-import { issueGroupSessionWorkdir } from "../utils/issueGroups";
+import { issueGroupWorkdir } from "../utils/issueGroups";
 import { fileLinkKind } from "../utils/fileLinkKind";
 import {
   resolveWorkspaceFilePath,
@@ -39,7 +38,6 @@ import {
 import { artifactImageGallery } from "../utils/artifactPreview";
 import { openImagePreview } from "./message/imagePreview";
 import { uniqueWorkdirs } from "../utils/workdirScope";
-import { issueTabSessionId } from "./desktop/botWorkspace";
 import {
   useProvidedShellSurface,
   useShellSurface,
@@ -64,10 +62,11 @@ import type { ChatAppProps, DesktopPanelKind, Task } from "../types";
 import { chatReducer, initialState } from "../reducers/chatReducer";
 import { emptyFileTreeState, usePaneUi, usePanelGroupStore } from "../stores";
 import { useBotIssueBoard } from "../hooks/useBotIssueBoard";
+import { useConversationTabs } from "../hooks/useConversationTabs";
+import { recentTurnDiffFiles } from "../utils/fileHistorySnapshots";
 import { useHostStartupEffects } from "../hooks/useHostStartupEffects";
 import { useChatFrame } from "../hooks/useChatFrame";
 import { useChatDock } from "../hooks/useChatDock";
-import { useIssueSessionChrome } from "../hooks/useIssueSessionChrome";
 import { usePanelGroupWriters } from "../hooks/usePanelGroupWriters";
 import { useChatAppCore } from "../hooks/useChatAppCore";
 import { useChatSend } from "../hooks/useChatSend";
@@ -81,7 +80,6 @@ import { useBotDockTools } from "../hooks/useBotDockTools";
 import { useDockSurface } from "../hooks/useDockSurface";
 import { useSessionsPageSession } from "../hooks/useSessionsPageSession";
 import { useShownFileTabs } from "../hooks/useShownFileTabs";
-import { useIssueTranscript } from "../hooks/useIssueTranscript";
 import "../styles/ChatApp.css";
 
 export { prunePanelGroupCache } from "../stores";
@@ -198,13 +196,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   }, [noPaneDesktop]);
   const shellSurface = useShellSurface();
   const providedShellSurface = useProvidedShellSurface();
-  const issueTitles: Record<string, string> = {};
-  for (const group of [
-    ...(host?.issueGroups ?? []),
-    ...(host?.closedIssueGroups ?? []),
-  ]) {
-    issueTitles[group.issueId] = group.title;
-  }
   const [assistantWorkdir, setAssistantWorkdir] = useState<string | undefined>();
   const assistantVisible =
     host?.type === "desktop" &&
@@ -248,10 +239,9 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     setBotMenu,
     botQueue,
     botIssues,
-    issueTabPresence,
+    sessionPresence,
     clearIssueUnreadRef,
     selectBotPanel,
-    shownIssueGroup,
   } = board;
 
   const surface = useDockSurface({
@@ -322,10 +312,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     setQuickOpenOpen,
     quickOpenQuery,
     setQuickOpenQuery,
-    showNewIssue,
-    setShowNewIssue,
-    planningIssueId,
-    setPlanningIssueId,
     togglePanelRef,
     toggleFullscreenRef,
     messageInputRef,
@@ -370,24 +356,27 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   });
   const { postToHost, patchPane, updatePanelGroup } = core;
   const {
-    openIssueViewTab,
-    setIssueTabChoice,
-    openIssueSessionId,
-    issueSessionActive,
-    issueLoading,
-    shownIssueMessages,
-    issueShowWelcome,
-    issueStreaming,
-    loadOlderIssueMessages,
-  } = useIssueTranscript({
-    shownIssueGroup,
-    assistantVisible,
+    activeTab: conversationTab,
+    activeSessionId,
+    sessionActive: conversationSessionActive,
+    loading: conversationLoading,
+    shownMessages: conversationMessages,
+    showWelcome: conversationShowWelcome,
+    streaming: conversationStreaming,
+    loadOlderMessages: loadOlderConversationMessages,
+  } = useConversationTabs({
+    workspace,
     host,
+    assistantVisible,
     currentSessionId: state.currentSession?.id,
     messages: state.messages,
     isStreaming: state.isStreaming,
     postToHost,
   });
+  const conversationSendSessionRef = useRef<string | undefined>(undefined);
+  conversationSendSessionRef.current =
+    assistantVisible && activeSessionId ? activeSessionId : undefined;
+
   // 焦点不在左侧事项或右侧面板时，⌘W 关闭窗口。侧栏里关不掉的页（Muse Bot、详情）不再连带关窗口。
   useEffect(() => {
     if (paneId !== undefined) return;
@@ -404,7 +393,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     postToHost,
     assistantVisible,
     workspaceActive: workspace.active,
-    openIssueSessionId,
   });
   useHostStartupEffects({
     postToHost,
@@ -421,10 +409,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       previewGroupKeyRef,
     });
 
-  const issueSendSessionRef = useRef<string | undefined>(undefined);
-  issueSendSessionRef.current =
-    assistantVisible && openIssueSessionId ? openIssueSessionId : undefined;
-
   const send = useChatSend({
     postToHost,
     patchPane,
@@ -438,7 +422,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     worktreeBranch,
     gitBranches,
     effectiveWorkdir,
-    pinnedSessionIdRef: issueSendSessionRef,
+    pinnedSessionIdRef: conversationSendSessionRef,
   });
   const {
     handleSendMessage,
@@ -716,16 +700,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     stateRef,
     messageInputRef,
     setView,
-    onUndoIssueClose: async (issueId) => {
-      await museApi.undoIssueClose(issueId);
-      window.postMessage(
-        {
-          command: "showToast",
-          toast: { id: `issue-undo-${issueId}`, message: "已撤销关闭" },
-        },
-        "*",
-      );
-    },
   });
   const {
     handleConfigurationSave,
@@ -815,55 +789,14 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   // setInitialState updates isAuthenticated to true.
   const showWelcomeReady = showWelcome && state.initialized;
 
-  // "最近一次修改" diff source: every assistant message of the NEWEST turn
-  // that carries an enriched file_history block (server adds +N/−M + hunks in
-  // getMessages). A turn starts at a real user message (role=user, not isMeta)
-  // and runs to the next one. Only the newest turn is considered — a plain
-  // question with no file changes shows nothing (no fallback to earlier
-  // turns). Derived from the live message list so it survives session
-  // switches — the reloaded transcript carries the same file_history blocks.
-  const {
-    recentDiffFiles,
-    issueRecentDiffFiles,
-    activeIssueGroup,
-    issueClosed,
-    issueViewTab,
-    handleIssueTabChange,
-    handleSelectIssue,
-  } = useIssueSessionChrome({
-    state,
-    host,
-    effectiveWorkdir,
-    dockWorkdir,
-    dockIssueGroup,
-    assistantVisible,
-    shownIssueGroup,
-    openIssueSessionId,
-    shownIssueMessages,
-    setIssueTabChoice,
-    paneIssueViewTab: paneUi.issueViewTab,
-    patchPane,
-    api: museApi,
-  });
+  const recentDiffFiles = useMemo(
+    () => recentTurnDiffFiles(state.messages),
+    [state.messages],
+  );
 
-
-  const {
-    showIssueChrome,
-    issueSessionHeader,
-    sendIssueMessage,
-    composer,
-  } = useIssueComposer({
-    activeIssueGroup,
-    issueViewTab,
-    handleIssueTabChange,
-    shownIssueGroup,
-    assistantVisible,
-    openIssueViewTab,
-    setIssueTabChoice,
-    issueSendSessionRef,
+  const { composer } = useIssueComposer({
     handleSendMessage,
     messageInputRef,
-    issueStreaming,
     state,
     handleAbortMessage,
     handleSubmitQueuedEdit,
@@ -893,9 +826,18 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     currentModel,
     handleModelSelect,
     handleModelPopupClose,
-    issueClosed,
   });
 
+  const handleSelectIssue = useCallback(
+    (issueId: string) => {
+      selectBotPanel({ kind: "issue", issueId });
+      if (host?.type === "desktop") {
+        setView("assistant");
+        setNoPaneRail("assistant");
+      }
+    },
+    [selectBotPanel, host?.type],
+  );
 
   // One assembly for the 4 return branches (desktop shell / pane / layout / web).
   const quickOpenWorkdir = assistantVisible
@@ -906,11 +848,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   const quickOpenWorkdirs = assistantVisible
     ? uniqueWorkdirs([
         ...(host?.issueGroups ?? []).map((group) =>
-          issueGroupSessionWorkdir(
-            group,
-            issueTabSessionId(group) ?? "",
-            host?.workdir,
-          ),
+          issueGroupWorkdir(group, host?.workdir),
         ),
         ...(host?.recentWorkdirs ?? []),
         quickOpenWorkdir,
@@ -1002,28 +940,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
   });
 
 
-  const loadIssue = useCallback(
-    async (issueId: string) => {
-      const page = await museApi.getIssue(issueId);
-      return page.issue;
-    },
-    [museApi],
-  );
-  const loadIssueTasks = useCallback(
-    async (sessionId: string) => {
-      const result = await museApi.getTasks(sessionId);
-      return result.tasks as Task[];
-    },
-    [museApi],
-  );
-  const loadClosedIssuePage = useCallback(
-    async (offset: number, limit: number) =>
-      museApi.listClosedIssues(offset, limit),
-    [museApi],
-  );
-
-  // 待办事项的「编辑」：复用新建事项那张表单，保存走 PATCH。
-  const [editingIssueId, setEditingIssueId] = useState<string | null>(null);
   const dock = useChatDock({
     surface,
     board,
@@ -1031,8 +947,8 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     host,
     panelDisabled,
     assistantVisible,
+    api: museApi,
     recentDiffFiles,
-    issueRecentDiffFiles,
     state,
     effectiveWorkdir,
     sessionBaseBranch: sessionGitMeta?.baseBranch,
@@ -1066,19 +982,14 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       if (openFileHistoryDiff(path)) return;
       handleOpenFile(path);
     },
-    onOpenPlanning: setPlanningIssueId,
-    onEditIssue: setEditingIssueId,
-    onDeleteIssue: (issueId) => {
-      void museApi
-        .deleteIssue(issueId)
-        .then(() => {
-          workspace.closeIssueTab(issueId);
-          postToHost({ command: "desktopRefreshSessionTree" });
-        })
-        .catch((err: unknown) => {
-          window.alert(err instanceof Error ? err.message : String(err));
-        });
+    onOpenConversation: workspace.openSessionTab,
+    onFocusAssistant: () => workspace.focusTab("bot"),
+    onIssueChanged: () => {
+      postToHost({ command: "desktopRefreshSessionTree" });
     },
+    candidateSessions: (host?.sessionTree ?? []).flatMap((group) => group.sessions),
+    recentWorkdirs: host?.recentWorkdirs ?? [],
+    sendToChat: (text: string) => handleSendMessage(text),
     openArtifact: (path, workdir, gallery) => {
       const base = workdir ?? effectiveWorkdir;
       const kind = fileLinkKind(path);
@@ -1096,20 +1007,8 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       }
       handleOpenFile(path);
     },
-    loadIssue,
-    loadIssueTasks,
-    loadClosedIssuePage,
-    loadIssueUpdates: (issueId, opts) => museApi.listIssueUpdates(issueId, opts),
-    completeIssue: async (issueId, note) => {
-      await museApi.completeIssue(issueId, note);
-    },
-    cancelIssue: async (issueId, note) => {
-      await museApi.cancelIssue(issueId, note);
-    },
-    generateIssueSummary: (issueId) => museApi.generateIssueSummary(issueId),
     revealOpenedFile,
     handleRefreshOpenFile,
-    sendIssueMessage,
     selectShownFileTab,
     closeShownFileTab,
     pinShownFileTab,
@@ -1137,34 +1036,25 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       assistantView={assistantView}
       board={board}
       setAssistantDockOpen={setAssistantDockOpen}
-      openIssueViewTab={openIssueViewTab}
-      setIssueTabChoice={setIssueTabChoice}
       assistantDockOpen={assistantDockOpen}
       toggleAssistantDock={toggleAssistantDock}
       chatContainerRef={chatContainerRef}
       chatColumnWidth={chatColumnWidth}
       chatMinWidth={chatMinWidth}
-      issueTitles={issueTitles}
       museApi={museApi}
       vscode={vscode}
       assistantInputRef={assistantInputRef}
       messageInputRef={messageInputRef}
       onAssistantViewMode={onAssistantViewMode}
       openMessageFile={openMessageFile}
-      openIssueMessageFile={openIssueMessageFile}
       handleOpenPreview={handleOpenPreview}
       host={host}
       setBotComposerFocused={setBotComposerFocused}
-      issueShowWelcome={issueShowWelcome}
-      shownIssueMessages={shownIssueMessages}
       state={state}
       handleLogin={handleLogin}
-      issueLoading={issueLoading}
-      issueStreaming={issueStreaming}
       handleRewindToMessage={handleRewindToMessage}
       dockWorkdir={dockWorkdir}
       handleOpenAgentTranscript={handleOpenAgentTranscript}
-      loadOlderIssueMessages={loadOlderIssueMessages}
       handleRevertFileHistory={handleRevertFileHistory}
       revertingFileHistory={revertingFileHistory}
       openFileHistoryDiff={openFileHistoryDiff}
@@ -1177,6 +1067,13 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       handleRejection={handleRejection}
       composer={composer}
       dock={dock}
+      conversationTab={conversationTab}
+      conversationLoading={conversationLoading}
+      conversationShowWelcome={conversationShowWelcome}
+      conversationStreaming={conversationStreaming}
+      conversationMessages={conversationMessages}
+      loadOlderConversationMessages={loadOlderConversationMessages}
+      sessionPresence={sessionPresence}
     />
   );
 
@@ -1215,8 +1112,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       handleConfirmation={handleConfirmation}
       handleRejection={handleRejection}
       composer={composer}
-      issueSessionHeader={issueSessionHeader}
-      showIssueChrome={showIssueChrome}
       chatColumnWidth={chatColumnWidth}
       chatMinWidth={chatMinWidth}
     />
@@ -1243,10 +1138,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
         noPaneRail={noPaneRail}
         setNoPaneRail={setNoPaneRail}
         settingsPageRef={settingsPageRef}
-        showNewIssue={showNewIssue}
-        setShowNewIssue={setShowNewIssue}
-        planningIssueId={planningIssueId}
-        setPlanningIssueId={setPlanningIssueId}
         handleSelectIssue={handleSelectIssue}
         handleLogin={handleLogin}
         handleConfigurationSave={handleConfigurationSave}
@@ -1258,18 +1149,6 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
         sessionListWidth={sessionListWidth}
         setSessionListWidth={setSessionListWidth}
       />
-      {editingIssueId ? (
-        <NewIssueDialog
-          api={museApi}
-          issueId={editingIssueId}
-          onCancel={() => setEditingIssueId(null)}
-          onCreated={() => setEditingIssueId(null)}
-          onSaved={() => {
-            setEditingIssueId(null);
-            postToHost({ command: "desktopRefreshSessionTree" });
-          }}
-        />
-      ) : null}
       </>
     );
   }

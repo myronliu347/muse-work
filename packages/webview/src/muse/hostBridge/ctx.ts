@@ -1,5 +1,5 @@
-import type { VsCodeApi } from "../../types";
-import type { MuseApiClient, MuseIssueUpdate, MuseSession, MuseSessionsGrouped } from "../apiClient.js";
+import type { DesktopIssueGroup, VsCodeApi } from "../../types";
+import type { MuseApiClient, MuseSession, MuseSessionsGrouped } from "../apiClient.js";
 import type { MuseWsClient, MuseWsEvent } from "../wsClient.js";
 import { allTreeSessions, postToWebview } from "./utils.js";
 import type { PendingPermission, TreeSession } from "./utils.js";
@@ -21,6 +21,11 @@ export type WorkdirStatePatch = {
   clearSession?: boolean;
   /** When true, clear current workdir (new-session default). */
   clearWorkdir?: boolean;
+};
+
+/** Issue list entry in host state: the grouped payload plus its live sessions. */
+export type CtxIssueGroup = Omit<DesktopIssueGroup, "sessions"> & {
+  sessions: TreeSession[];
 };
 
 /**
@@ -72,53 +77,9 @@ export interface BridgeCtx {
   activeProviderId: string | undefined;
   pinned: TreeSession[];
   recent: TreeSession[];
-  /** Issue 分组（规划会话 + 执行会话），来自 grouped 响应的 issueGroups。 */
-  issueGroups: Array<{
-    issueId: string;
-    title: string;
-    description?: string;
-    priority: string;
-    type?: string;
-    status: string;
-    items: NonNullable<MuseSessionsGrouped["issueGroups"]>[number]["items"];
-    latestUpdate?: MuseIssueUpdate;
-    updates?: MuseIssueUpdate[];
-    updateCount?: number;
-    planningSessionId?: string;
-    executionSessionId?: string;
-    agentMode?: "single" | "split";
-    closeNote?: string;
-    closedAt?: number;
-    updatedAt?: number;
-    descriptionPreview?: string;
-    descriptionUpdatedAt?: number;
-    workdir?: string;
-    baseBranch?: string;
-    sessions: TreeSession[];
-  }>;
-  closedIssueGroups: Array<{
-    issueId: string;
-    title: string;
-    description?: string;
-    priority: string;
-    type?: string;
-    status: string;
-    items: NonNullable<MuseSessionsGrouped["closedIssueGroups"]>[number]["items"];
-    latestUpdate?: MuseIssueUpdate;
-    updates?: MuseIssueUpdate[];
-    updateCount?: number;
-    planningSessionId?: string;
-    executionSessionId?: string;
-    agentMode?: "single" | "split";
-    closeNote?: string;
-    closedAt?: number;
-    updatedAt?: number;
-    descriptionPreview?: string;
-    descriptionUpdatedAt?: number;
-    workdir?: string;
-    baseBranch?: string;
-    sessions: TreeSession[];
-  }>;
+  /** Issue 分组（人工跟进会话 + worker 会话），来自 grouped 响应的 issueGroups。 */
+  issueGroups: CtxIssueGroup[];
+  closedIssueGroups: CtxIssueGroup[];
   titledSessions: Set<string>;
   /** Cached permission:request for non-focus (and active) sessions until responded/disposed. */
   pendingPermissions: Map<string, PendingPermission>;

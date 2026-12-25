@@ -6,18 +6,14 @@ import {
 } from "../../src/components/automation/scheduleUi";
 
 describe("compileIssueTrigger", () => {
-  it("keeps tags and priority so editor autosave cannot drop skill filters", () => {
+  it("compiles the new lifecycle events without priority/tag filters", () => {
     expect(
       compileIssueTrigger({
-        events: ["created", "review"],
-        tags: ["ops"],
-        priority: "p0",
+        events: ["created", "needs_you", "reopened"],
       }),
     ).toEqual({
       type: "issue",
-      events: ["created", "review"],
-      tags: ["ops"],
-      priority: "p0",
+      events: ["created", "needs_you", "reopened"],
     });
   });
 });

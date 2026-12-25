@@ -14,10 +14,6 @@ import type {
 } from "../types";
 import type { PaneGitBranches } from "../stores";
 import type { ChatAppCore } from "./useChatAppCore";
-import {
-  findIssueGroupForSession,
-  isSplitIssueGroup,
-} from "../utils/issueGroups";
 import { openDesktopSettingsPage } from "../muse/desktopSettingsNav";
 
 interface UseChatSendParams {
@@ -37,7 +33,7 @@ interface UseChatSendParams {
   worktreeBranch: string;
   gitBranches: PaneGitBranches | null;
   effectiveWorkdir?: string;
-  /** While an issue tab is on screen, send into that session instead of the pane's. */
+  /** While a manual follow / worker tab is on screen, send into that session. */
   pinnedSessionIdRef?: MutableRefObject<string | undefined>;
 }
 
@@ -114,15 +110,7 @@ export function useChatSend({
       if (!trimmedText && (!images || images.length === 0)) return;
 
       const currentId = stateRef.current.currentSession?.id;
-      // 事项标签把消息发给正在看的会话。宿主当前会话若是另一条已关闭事项，不能把这条发送拦住。
       const pinned = pinnedSessionIdRef?.current;
-      const targetId = pinned || currentId;
-      if (
-        host?.type === "desktop" &&
-        findIssueGroupForSession(host.closedIssueGroups, targetId)
-      ) {
-        return;
-      }
 
       const slashMatch = trimmedText.match(
         /^\/(clear|compact|rewind|mcp|status|tasks|workflows|plugin|config|agents|file)(\s|$)/,
@@ -223,33 +211,19 @@ export function useChatSend({
         return;
       }
 
-      const issueGroup =
-        host?.type === "desktop"
-          ? findIssueGroupForSession(host.issueGroups, currentId)
-          : undefined;
-      const planningSessionId =
-        issueGroup && isSplitIssueGroup(issueGroup)
-          ? issueGroup.planningSessionId
-          : undefined;
-
-      // Issue tab pins the session that should receive this message. The
-      // execution tab retargets that pin to planning before send. Otherwise a
-      // split issue still sends into its planning session.
+      void currentId;
       postToHost({
         command: "sendMessage",
         text: trimmedText,
         images: images,
         force: force,
-        ...(pinned
-          ? { sessionId: pinned }
-          : planningSessionId
-            ? { sessionId: planningSessionId }
-            : {}),
+        ...(pinned ? { sessionId: pinned } : {}),
       });
     },
     [
       handleClearChat,
       host,
+      pinnedSessionIdRef,
       postToHost,
       patchPane,
       vscode,

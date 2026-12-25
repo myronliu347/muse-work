@@ -5,12 +5,13 @@ import type { BotIssueBoard } from "./useBotIssueBoard";
 import { DockDetail } from "../components/desktop/DockDetail";
 import type { BotWorkspaceContextValue } from "../components/desktop/BotTabs";
 import type { BotListIssue, BotListQueueItem } from "../components/desktop/BotLists";
-import { issueTabSessionId, sessionActionLabel } from "../components/desktop/botWorkspace";
 import type { DesktopPanelSlotsProps } from "../components/desktop/DesktopPanelSlots";
 import type { MessageInputHandle } from "../components/chat/MessageInput";
 import { DOCK_DETAIL_TAB } from "../muse/panelTabs";
 import { patchDockTool } from "../muse/dockTools";
-import { issueGroupSessionWorkdir } from "../utils/issueGroups";
+import { issueGroupWorkdir } from "../utils/issueGroups";
+import type { MuseApiClient } from "../muse/apiClient";
+import type { ConversationTab } from "../components/desktop/botWorkspace";
 import { getHostCapabilities } from "../muse/hostCapabilities";
 import {
   ASSISTANT_PANEL_GROUP_KEY,
@@ -23,49 +24,12 @@ import type {
   ChatState,
   DesktopHostProps,
   DesktopIssueGroup,
-  DesktopIssueUpdate,
+  DesktopSessionEntry,
   DesktopPanelKind,
   DiffViewState,
   Task,
   VsCodeApi,
 } from "../types";
-
-type ClosedIssueLike = {
-  issueId: string;
-  title: string;
-  type?: string;
-  priority: string;
-  status: string;
-  closeNote?: string;
-  closedAt?: number;
-  workdir?: string;
-  baseBranch?: string;
-};
-
-function toDockClosedIssue(group: ClosedIssueLike) {
-  const cancelled = group.status === "cancelled";
-  const summary = group.closeNote
-    ?.split("\n")
-    .map((line) => line.trim())
-    .find(Boolean);
-  const closedAt = group.closedAt;
-  return {
-    issueId: group.issueId,
-    title: group.title,
-    type: group.type,
-    priority: group.priority,
-    status: group.status,
-    statusLabel: cancelled ? "已取消" : "已完成",
-    ...(cancelled ? { cancelled: true } : {}),
-    ...(closedAt !== undefined ? { closedAt } : {}),
-    ...(group.closeNote ? { closeNote: group.closeNote } : {}),
-    ...(group.workdir ? { workdir: group.workdir } : {}),
-    ...(group.baseBranch ? { baseBranch: group.baseBranch } : {}),
-    ...(summary && closedAt !== undefined
-      ? { latestUpdate: { summary: summary.slice(0, 160), at: closedAt } }
-      : {}),
-  };
-}
 
 /**
  * Props for the right-hand dock. Muse Bot, the sessions page, and an issue
@@ -79,7 +43,7 @@ export function useChatDock(input: {
   panelDisabled: DesktopPanelKind[];
   assistantVisible: boolean;
   recentDiffFiles: DesktopPanelSlotsProps["recentFiles"];
-  issueRecentDiffFiles: DesktopPanelSlotsProps["recentFiles"];
+  api: MuseApiClient;
   state: ChatState;
   effectiveWorkdir: string | undefined;
   sessionBaseBranch: string | undefined;
@@ -111,46 +75,15 @@ export function useChatDock(input: {
   handleOpenFilePin: (path: string) => void;
   openChangedFile: (path: string) => void;
   openArtifact: (path: string, workdir?: string, gallery?: string[]) => void;
-  /** 待办事项开规划会话（和侧栏点无会话事项同一个弹窗）。 */
-  onOpenPlanning?: (issueId: string) => void;
-  /** 待办事项改标题 / 描述 / 优先级 / 类型。 */
-  onEditIssue?: (issueId: string) => void;
-  /** 待办事项还没开会话，可以删掉。 */
-  onDeleteIssue?: (issueId: string) => void;
-  loadIssue?: (issueId: string) => Promise<{
-    description?: string;
-    items?: DesktopIssueGroup["items"];
-  }>;
-  /** single 模式没有任何 Issue 清单，详情改读这条会话的 taskList。 */
-  loadIssueTasks?: (sessionId: string) => Promise<Task[]>;
-  loadClosedIssuePage?: (
-    offset: number,
-    limit: number,
-  ) => Promise<{
-    issues: Array<{
-      issueId: string;
-      title: string;
-      type?: string;
-      priority: string;
-      status: string;
-      closeNote?: string;
-      closedAt?: number;
-      workdir?: string;
-      baseBranch?: string;
-    }>;
-    hasMore: boolean;
-    total: number;
-  }>;
-  loadIssueUpdates?: (
-    issueId: string,
-    opts?: { limit?: number; before?: string },
-  ) => Promise<{ updates: DesktopIssueUpdate[]; hasMore: boolean }>;
-  completeIssue?: (issueId: string, note: string) => Promise<void>;
-  cancelIssue?: (issueId: string, note: string) => Promise<void>;
-  generateIssueSummary?: (issueId: string) => Promise<string>;
+  /** Open a manual follow / worker session as an ordinary conversation tab. */
+  onOpenConversation?: (tab: ConversationTab) => void;
+  onFocusAssistant?: () => void;
+  onIssueChanged?: () => void;
+  candidateSessions?: DesktopSessionEntry[];
+  recentWorkdirs?: string[];
   revealOpenedFile: () => void;
   handleRefreshOpenFile: (path: string) => void;
-  sendIssueMessage: (text: string) => void;
+  sendToChat: (text: string) => void;
   selectShownFileTab: (path: string) => void;
   closeShownFileTab: (path: string) => void;
   pinShownFileTab: (path: string) => void;
@@ -171,7 +104,6 @@ export function useChatDock(input: {
     host,
     botQueue,
     botIssues,
-    issueTabPresence,
     chromeChecked,
     chromeActive,
     activePanel,
@@ -194,7 +126,6 @@ export function useChatDock(input: {
     shownForwardError,
     diffView,
     recentDiffFiles,
-    issueRecentDiffFiles,
     state,
     effectiveWorkdir,
     dockWorkdir,
@@ -228,19 +159,15 @@ export function useChatDock(input: {
     handleOpenFilePin,
     openChangedFile,
     openArtifact,
-    onOpenPlanning,
-    onEditIssue,
-    onDeleteIssue,
-    loadIssue,
-    loadIssueTasks,
-    loadClosedIssuePage,
-    loadIssueUpdates,
-    completeIssue,
-    cancelIssue,
-    generateIssueSummary,
+    api,
+    onOpenConversation,
+    onFocusAssistant,
+    onIssueChanged,
+    candidateSessions,
+    recentWorkdirs,
     revealOpenedFile,
     handleRefreshOpenFile,
-    sendIssueMessage,
+    sendToChat,
     fileView,
     shownFileTabs,
     shownActiveFilePath,
@@ -297,40 +224,12 @@ export function useChatDock(input: {
           (group) => group.issueId === detailPanel.issueId,
         ))
       : undefined;
-  const detailActionLabel =
-    detailIssueGroup && issueTabSessionId(detailIssueGroup)
-      ? sessionActionLabel(workspace, detailIssueGroup.issueId)
-      : null;
   const detailTitle =
     detailSelection.kind === "issue"
       ? detailSelection.issue.title
       : detailSelection.kind === "queue"
         ? detailSelection.title
         : undefined;
-  const pendingPermissionIds = useMemo(
-    () =>
-      new Set(
-        state.pendingConfirmations.map((confirmation) => confirmation.confirmationId),
-      ),
-    [state.pendingConfirmations],
-  );
-  const closedIssueGroups = host?.closedIssueGroups;
-  const dockClosedIssues = useMemo(
-    () => (closedIssueGroups ?? []).map(toDockClosedIssue),
-    [closedIssueGroups],
-  );
-  const onLoadClosedIssues = useMemo(() => {
-    if (!loadClosedIssuePage) return undefined;
-    return async (offset: number, limit: number) => {
-      const page = await loadClosedIssuePage(offset, limit);
-      return {
-        issues: page.issues.map(toDockClosedIssue),
-        hasMore: page.hasMore,
-        total: page.total,
-      };
-    };
-  }, [loadClosedIssuePage]);
-
   // Shared dock payload: the 4 panel slots + dock chrome (rendered by
   // ChatContainer when a bound session is showing).
   // The highlighted kind and the visible pane follow the chrome tab.
@@ -375,57 +274,23 @@ export function useChatDock(input: {
         }
       : undefined,
     detailTitle: showIssueDetail ? detailTitle : undefined,
-    detailPresence:
-      showIssueDetail && detailIssueGroup
-        ? issueTabPresence[detailIssueGroup.issueId] ?? null
-        : null,
     detailActive,
     detail: showIssueDetail ? (
       <DockDetail
         selection={detailSelection}
         visible={detailActive}
-        recentChangedFiles={issueRecentDiffFiles.map((file) => file.path)}
-        actionLabel={detailActionLabel}
-        onOpenSession={workspace.openIssueSession}
-        onOpenInEditor={
-          capabilities.openInEditor
-            ? (workdir) =>
-                postToHost({ command: "desktopOpenInEditor", workdir })
-            : undefined
-        }
-        onRevealInFinder={
-          capabilities.revealInFinder
-            ? (workdir) =>
-                postToHost({ command: "revealInFinder", path: workdir })
-            : undefined
-        }
-        issues={botIssues.map((item) => ({
-          issueId: item.issueId,
-          title: item.title,
-          type: item.type,
-          priority: item.priority,
-          ...(item.started !== undefined ? { started: item.started } : {}),
-          ...(item.statusLabel ? { statusLabel: item.statusLabel } : {}),
-          ...(item.latestUpdate ? { latestUpdate: item.latestUpdate } : {}),
-          ...(item.unreadCount ? { unreadCount: item.unreadCount } : {}),
-          presence: item.presence,
-        }))}
-        closedIssues={dockClosedIssues}
+        api={api}
+        issues={host?.issueGroups ?? []}
+        closedIssues={host?.closedIssueGroups ?? []}
         onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
-        onOpenPlanning={onOpenPlanning}
-        onEditIssue={onEditIssue}
-        onDeleteIssue={onDeleteIssue}
-        onLoadClosedIssues={onLoadClosedIssues}
-        onLoadIssue={loadIssue}
-        onLoadTasks={loadIssueTasks}
-        onOpenChangedFile={openChangedFile}
+        onOpenConversation={onOpenConversation}
+        onFocusAssistant={onFocusAssistant}
         onOpenArtifact={openArtifact}
-        onLoadUpdates={loadIssueUpdates}
-        pendingPermissionIds={pendingPermissionIds}
-        currentSessionId={state.currentSession?.id}
-        onCompleteIssue={completeIssue}
-        onCancelIssue={cancelIssue}
-        onGenerateSummary={generateIssueSummary}
+        onChanged={onIssueChanged}
+        candidateSessions={candidateSessions}
+        recentWorkdirs={recentWorkdirs}
+        issueSessions={detailIssueGroup?.sessions}
+        workdirFallback={dockWorkdir ?? host?.workdir}
       />
     ) : undefined,
     onCloseTab: (kind) => {
@@ -538,11 +403,7 @@ export function useChatDock(input: {
     vscode,
     paneId,
     isStreaming: state.isStreaming,
-    sessionId: dockIssueId
-      ? dockIssueGroup
-        ? issueTabSessionId(dockIssueGroup)
-        : undefined
-      : state.currentSession?.id,
+    sessionId: state.currentSession?.id,
     workdir: (assistantVisible || onSessionsSurface ? dockWorkdir : effectiveWorkdir) || undefined,
     fileWorkdir: fileTreeWorkdir ?? undefined,
     baseBranch:
@@ -563,16 +424,12 @@ export function useChatDock(input: {
           ? diffView
           : issueDiffView
         : diffView,
-    recentFiles: dockIssueId ? issueRecentDiffFiles : recentDiffFiles,
+    recentFiles: recentDiffFiles,
     issues: assistantVisible
       ? (host?.issueGroups ?? []).map((group) => ({
           id: group.issueId,
           title: group.title,
-          workdir: issueGroupSessionWorkdir(
-            group,
-            issueTabSessionId(group) ?? "",
-            host?.workdir,
-          ),
+          workdir: issueGroupWorkdir(group, host?.workdir),
         }))
       : undefined,
     issueId: assistantVisible ? dockIssueId ?? undefined : undefined,
@@ -582,11 +439,7 @@ export function useChatDock(input: {
             (item) => item.issueId === issueId,
           );
           const nextWorkdir = group
-            ? issueGroupSessionWorkdir(
-                group,
-                issueTabSessionId(group) ?? "",
-                host?.workdir,
-              )
+            ? issueGroupWorkdir(group, host?.workdir)
             : undefined;
           if (nextWorkdir) {
             const store = usePanelGroupStore.getState();
@@ -621,7 +474,7 @@ export function useChatDock(input: {
       selectShownFileTab(path);
     },
     onRefreshOpenFile: handleRefreshOpenFile,
-    onSendMessage: (text) => sendIssueMessage(text),
+    onSendMessage: (text) => sendToChat(text),
     fileView,
     fileTabs: shownFileTabs,
     activeFilePath: shownActiveFilePath,

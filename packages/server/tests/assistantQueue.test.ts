@@ -24,47 +24,49 @@ describe("assistant events and queue", () => {
     })).toBe(`type: chat\ntimestamp: ${formatEventTimestamp(triggeredAt)}\nfrom: muse\nmessage: 现在`);
     expect(formatAssistantEvents([
       { type: "chat", from: "muse", message: "一" },
-      { type: "issue", issueId: "i1", title: "登录", workdir: "/repo", summary: "s" },
+      {
+        type: "worker-turn",
+        issueId: "i1",
+        taskId: "t1",
+        dispatchId: "d1",
+        outcome: "idle",
+        summary: "s",
+      },
     ])).toBe(
-      "type: chat\nfrom: muse\nmessage: 一\n\ntype: issue\nissueId: i1\ntitle: 登录\nworkdir: /repo\nsummary: s",
+      "type: chat\nfrom: muse\nmessage: 一\n\ntype: worker-turn\nissueId: i1\ntaskId: t1\ndispatchId: d1\noutcome: idle\nsummary: s",
     );
     const longSummary = "你".repeat(8001);
     const issue = formatAssistantEvent({
-      type: "issue",
+      type: "worker-turn",
       issueId: "i1",
-      title: "登录",
-      workdir: "/repo",
+      taskId: "t1",
+      dispatchId: "d1",
+      outcome: "succeeded",
       summary: longSummary,
     });
-    expect(issue).toContain("type: issue");
+    expect(issue).toContain("type: worker-turn");
     const summaryLine = issue.split("\n").find((line) => line.startsWith("summary: "));
     expect(summaryLine?.slice("summary: ".length)).toBe(longSummary);
-    expect(issue).not.toContain("summaryNote");
     expect(formatAssistantEvent({
-      type: "issue",
+      type: "worker-turn",
       issueId: "i1",
-      title: "登录",
-      workdir: "/repo",
-      request: "修登录",
-      summary: "已经修好",
+      taskId: "t1",
+      dispatchId: "d1",
+      outcome: "failed",
+      reason: "boom",
+      result: "partial",
     })).toBe(
-      "type: issue\nissueId: i1\ntitle: 登录\nworkdir: /repo\nrequest: 修登录\nsummary: 已经修好",
+      "type: worker-turn\nissueId: i1\ntaskId: t1\ndispatchId: d1\noutcome: failed\nresult: partial\nreason: boom",
     );
     expect(formatAssistantEvent({
-      type: "issue",
+      type: "worker-question",
+      questionId: "q1",
+      dispatchId: "d1",
       issueId: "i1",
-      title: "登录",
-      workdir: "/repo",
-      summary: "已经修好",
-      userPresent: true,
-    })).toContain("userPresent: true");
-    expect(formatAssistantEvent({
-      type: "issue",
-      issueId: "i1",
-      title: "登录",
-      workdir: "/repo",
-      summary: "已经修好",
-    })).not.toContain("summaryNote");
+      taskId: "t1",
+      question: "继续吗",
+      options: ["是", "否"],
+    })).toContain("type: worker-question");
     expect(formatAssistantEvent({
       type: "automation",
       automationId: "a",
@@ -118,7 +120,7 @@ describe("assistant events and queue", () => {
     expect(q.absorb({ type: "chat", from: "muse", message: "二" }, true)).toBe(false);
     expect(q.absorb({ type: "chat", from: "muse", message: "二" }, false)).toBe(true);
     expect(q.peek()).toMatchObject({ message: "一\n二" });
-    q.enqueue({ type: "issue", issueId: "i1", title: "登录", workdir: "/repo", summary: "s" });
+    q.enqueue({ type: "worker-turn", issueId: "i1", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "s" });
     expect(q.absorb({ type: "chat", from: "muse", message: "三" }, true)).toBe(false);
     q.enqueue({ type: "chat", from: "desk", user: "a", message: "4", images: [{ data: "a", mediaType: "image/png" }] });
     expect(q.absorb({
@@ -130,16 +132,24 @@ describe("assistant events and queue", () => {
     }, true)).toBe(true);
     expect(q.absorb({ type: "chat", from: "desk", user: "b", message: "6" }, true)).toBe(false);
     const tail = q.list();
-    expect(tail.map((item) => item.title)).toEqual(["Muse：一 二", "登录", "desk：4 5"]);
+    expect(tail.map((item) => item.title)).toEqual([
+      "Muse：一 二",
+      "worker-turn · idle · s",
+      "desk：4 5",
+    ]);
     const homeBatch = fs.mkdtempSync(path.join(os.tmpdir(), "muse-asst-q4-"));
     const batch = createAssistantQueue({ home: homeBatch });
-    batch.enqueue({ type: "issue", issueId: "i1", title: "登录", workdir: "/repo", summary: "s" });
+    batch.enqueue({ type: "worker-turn", issueId: "i1", taskId: "t1", dispatchId: "d1", outcome: "idle", summary: "s" });
     batch.enqueue({ type: "chat", from: "muse", message: "一" });
     expect(batch.claimBatch()).toHaveLength(2);
     expect(batch.absorb({ type: "chat", from: "muse", message: "二" }, true)).toBe(false);
     batch.enqueue({ type: "chat", from: "muse", message: "二" });
     expect(batch.claimBatch()).toHaveLength(2);
-    expect(batch.list().map((item) => item.title)).toEqual(["登录", "Muse：一", "Muse：二"]);
+    expect(batch.list().map((item) => item.title)).toEqual([
+      "worker-turn · idle · s",
+      "Muse：一",
+      "Muse：二",
+    ]);
     expect(batch.list().map((item) => item.active ?? false)).toEqual([true, true, false]);
     const reloaded = createAssistantQueue({ home: homeBatch });
     expect(reloaded.claimBatch()).toHaveLength(2);
@@ -168,11 +178,15 @@ describe("assistant events and queue", () => {
       message: "在吗",
     })).toEqual({ type: "chat", title: "desk：在吗" });
     expect(viewAssistantEvent({
-      type: "issue",
+      type: "worker-turn",
       issueId: "i1",
-      title: "分析 wave-agent",
-      workdir: "/repo",
+      taskId: "t1",
+      dispatchId: "d1",
+      outcome: "succeeded",
       summary: "x".repeat(9000),
-    })).toEqual({ type: "issue", title: "分析 wave-agent" });
+    })).toEqual({
+      type: "issue",
+      title: `worker-turn · succeeded · ${"x".repeat(80)}…`,
+    });
   });
 });

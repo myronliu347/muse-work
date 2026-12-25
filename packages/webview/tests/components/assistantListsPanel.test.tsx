@@ -9,8 +9,8 @@ const QUEUE = [
   { id: "log", kind: "自动化", title: "工作日巡检" },
 ];
 const ISSUES = [
-  { issueId: "radii", title: "圆角还没对齐", priority: "p1" },
-  { issueId: "a11y", title: "无障碍检查", priority: "p2" },
+  { issueId: "radii", title: "圆角还没对齐" },
+  { issueId: "a11y", title: "无障碍检查" },
 ];
 const PROGRESS = [
   { issueId: "radii", title: "圆角还没对齐", unread: 2, summary: "圆角已对齐" },
@@ -152,7 +152,7 @@ describe("AssistantListsPanel", () => {
   it("shows a loading icon while a queue item or Issue is running", () => {
     renderPanel({
       queue: [{ id: "ty", kind: "聊天", title: "回复 Ty", active: true }],
-      issues: [{ issueId: "radii", title: "圆角还没对齐", priority: "p1", presence: "running" }],
+      issues: [{ issueId: "radii", title: "圆角还没对齐", presence: "running" }],
     });
     const panel = screen.getByTestId("assistant-lists-panel");
 
