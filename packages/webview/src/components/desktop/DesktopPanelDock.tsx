@@ -428,15 +428,17 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
       event.dataTransfer.setData("text/plain", key);
     }
   };
-  const bindTab = (key: string) => ({
-    draggable: true,
+  const bindTab = (key: string, draggable = true) => ({
+    draggable,
     onMouseDown: (event: React.MouseEvent) => {
       const el = event.target as HTMLElement;
       suppressDrag.current = Boolean(
         el.closest(".desktop-panel-tab-close, .file-tab-close"),
       );
     },
-    onDragStart: (event: React.DragEvent) => beginDrag(event, key),
+    ...(draggable
+      ? { onDragStart: (event: React.DragEvent) => beginDrag(event, key) }
+      : {}),
     onDragOver: (event: React.DragEvent) => {
       if (!draggingDockTabKey) return;
       event.preventDefault();
@@ -474,7 +476,8 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
     (kind) => !disabledPanels.includes(kind) && isPanelAvailable(kind),
   );
   const canAdd = pickerItems.length > 0;
-  const detailLabel = detailTitle?.trim() || "详情";
+  const detailLabel = "主页";
+  const detailTooltip = detailTitle?.trim() || detailLabel;
 
   const addButton = (
     <button
@@ -546,10 +549,10 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
                   className={`desktop-panel-tab${detailActive ? " desktop-panel-tab--active" : ""}${dropClass(key)}`}
                   data-testid={`desktop-panel-tab-${DOCK_DETAIL_TAB}`}
                   onContextMenu={(event) => openTabMenu(event, key)}
-                  {...bindTab(key)}
+                  {...bindTab(key, false)}
                 >
                   <Tooltip
-                    text={detailLabel}
+                    text={detailTooltip}
                     position="bottom"
                     wrap={false}
                     className="desktop-panel-tab-tip"
@@ -562,7 +565,6 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
                         onSelectDetail();
                         revealTab(event.currentTarget);
                       }}
-                      {...dragSource(key)}
                     >
                       {detailPresence === "running" || detailPresence === "waiting" ? (
                         <span className="desktop-panel-tab-icon" data-testid="desktop-panel-tab-detail-status">
@@ -570,7 +572,7 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
                         </span>
                       ) : (
                         <i
-                          className="codicon codicon-note desktop-panel-tab-icon"
+                          className="codicon codicon-home desktop-panel-tab-icon"
                           aria-hidden
                         />
                       )}

@@ -249,6 +249,13 @@ describe("sessions HTTP routes", () => {
       r.json(),
     );
     expect(grouped.closedIssueGroups).toHaveLength(20);
+    expect(grouped.closedIssueHasMore).toBe(true);
+    expect(grouped.closedIssueCounts).toEqual({ done: 0, canceled: 21 });
+    const nextPage = await fetch(
+      `${app.baseUrl}/sessions?grouped=1&closedOffset=20`,
+    ).then((r) => r.json());
+    expect(nextPage.closedIssueGroups).toHaveLength(1);
+    expect(nextPage.closedIssueHasMore).toBe(false);
     const inTree = new Set(
       grouped.closedIssueGroups.flatMap((group: {
         sessions: Array<{ id: string }>;

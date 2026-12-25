@@ -493,6 +493,9 @@ export interface MuseSessionsGrouped {
   issueGroups?: MuseIssueGroup[];
   /** done / canceled，不与进行中 Issue 混在 issueGroups。 */
   closedIssueGroups?: MuseIssueGroup[];
+  closedIssueTotal?: number;
+  closedIssueHasMore?: boolean;
+  closedIssueCounts?: { done: number; canceled: number };
 }
 
 export type MuseAutomationPermission = "workspace";
@@ -1054,8 +1057,10 @@ export class MuseApiClient {
     return parseJson(res);
   }
 
-  async listSessionsGrouped(): Promise<MuseSessionsGrouped> {
-    const res = await this.request("/sessions?grouped=1");
+  async listSessionsGrouped(opts?: { closedOffset?: number }): Promise<MuseSessionsGrouped> {
+    const params = new URLSearchParams({ grouped: "1" });
+    if (opts?.closedOffset) params.set("closedOffset", String(opts.closedOffset));
+    const res = await this.request(`/sessions?${params.toString()}`);
     return parseJson(res);
   }
 

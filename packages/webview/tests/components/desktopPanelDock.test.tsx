@@ -46,6 +46,37 @@ describe("DesktopPanelDock", () => {
     expect(screen.getByTestId("panel-toggle-btn")).toBeInTheDocument();
   });
 
+  it("pins the detail tab as a non-draggable home tab", () => {
+    const onTabOrderChange = vi.fn();
+    render(
+      <MuseTheme>
+        <DesktopPanelDock
+          {...baseProps}
+          checked={["file"]}
+          active="file"
+          detailActive
+          detailTitle="分析 sandbox 项"
+          onSelectDetail={() => {}}
+          tabOrder={["kind:file", "detail"]}
+          onTabOrderChange={onTabOrderChange}
+        >
+          <div>body</div>
+        </DesktopPanelDock>
+      </MuseTheme>,
+    );
+
+    const detail = screen.getByTestId("desktop-panel-tab-detail");
+    expect(detail).toHaveTextContent("主页");
+    expect(detail.querySelector(".codicon-home")).toBeTruthy();
+    expect(detail).toHaveAttribute("draggable", "false");
+    expect(detail.compareDocumentPosition(screen.getByTestId("desktop-panel-tab-file"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    fireEvent.dragStart(detail);
+    fireEvent.drop(screen.getByTestId("desktop-panel-tab-file"));
+    expect(onTabOrderChange).not.toHaveBeenCalled();
+  });
+
   it("shows the loaded page title on the browser tab", () => {
     render(
       <MuseTheme>

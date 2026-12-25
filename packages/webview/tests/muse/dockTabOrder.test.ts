@@ -97,6 +97,13 @@ describe("dock tab order", () => {
     ]);
   });
 
+  it("pins the detail tab as the home tab and refuses to drag it away", () => {
+    const stored = [kindTabKey("file"), toolTabKey("t1"), kindTabKey("diff"), "detail"];
+    expect(reconcileTabOrder(stored, present)).toEqual(present);
+    expect(moveDockTab(present, "detail", kindTabKey("file"), true)).toEqual(present);
+    expect(moveDockTab(present, kindTabKey("diff"), "detail", false)).toEqual(present);
+  });
+
   it("keeps a new issue's files where the previous file tabs were", () => {
     const stored = ["detail", fileTabKey("/work/old/App.tsx"), kindTabKey("diff")];
     const next = ["detail", fileTabKey("/work/radii/App.tsx"), kindTabKey("diff")];

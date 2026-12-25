@@ -734,9 +734,14 @@
   color: var(--status-info-text);
   font: inherit;
   font-size: 10px;
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 2px;
   cursor: pointer;
+}
+
+.issue-worker-link:hover,
+.issue-worker-link:focus-visible {
+  text-decoration: underline;
 }
 
 .issue-task-time {
@@ -1300,4 +1305,128 @@
 .issue-task-md h4 {
   margin: 4px 0 2px;
   font-size: 11px;
+}
+
+/* Cleaner timeline: no colored dots or rails, quiet divider-separated rows. */
+.issue-timeline-row {
+  grid-template-columns: 46px minmax(0, 1fr);
+  min-height: 0;
+  padding: 8px 0 9px;
+}
+
+.issue-timeline-row + .issue-timeline-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.issue-timeline-mark {
+  display: none;
+}
+
+.issue-timeline-time {
+  padding-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-timeline-body {
+  padding-bottom: 0;
+}
+
+.issue-timeline-head {
+  margin-bottom: 1px;
+}
+
+.issue-timeline-kind {
+  font-size: 10.5px;
+}
+
+.issue-timeline-summary {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Keep task cards compact: long spec / result are one-line previews until opened. */
+.issue-task-disclosure {
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+}
+
+.issue-task-disclosure > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.issue-task-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.issue-task-disclosure > summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+  margin-right: 4px;
+  color: var(--text-tertiary);
+  font-size: 9px;
+}
+
+.issue-task-disclosure[open] > summary::before {
+  content: "▾";
+}
+
+.issue-task-preview {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-task-disclosure-body {
+  margin: 4px 0 0 10px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border-subtle);
+}
+
+.issue-task-disclosure-body .issue-task-md {
+  white-space: normal;
+}
+
+.issue-task-disclosure > summary .issue-task-field {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.issue-task-disclosure > summary .issue-task-preview {
+  flex: 1 1 auto;
+}
+
+.issue-rail-date-group + .issue-rail-date-group {
+  margin-top: 6px;
+}
+
+.issue-rail-date-label {
+  padding: 4px 8px 2px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.issue-rail-load-more {
+  display: block;
+  margin: 8px auto 2px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.issue-rail-load-more:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
 }

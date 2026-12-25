@@ -34,13 +34,16 @@ function onWindowMessage(event: MessageEvent) {
   const line = data.line;
   if (!line || typeof line.id !== "string") return;
   if (line.role !== "user" && line.role !== "assistant") return;
+  // Event cards (issue-created / worker-turn / issue-closed) are written with
+  // an empty message; they are not assistant replies and must not light the
+  // "小盏" tab unread dot forever while the user is reading an Issue.
+  const message = typeof line.message === "string" ? line.message.trim() : "";
+  if (!message) return;
   state = {
     unread: true,
     notice: {
       id: line.id,
-      text: assistantNoticePreview(
-        typeof line.message === "string" ? line.message : "",
-      ),
+      text: assistantNoticePreview(message),
     },
   };
   emit();

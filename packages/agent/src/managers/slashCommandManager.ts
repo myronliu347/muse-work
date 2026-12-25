@@ -557,6 +557,12 @@ export class SlashCommandManager {
     commandId?: string;
     args?: string;
   } {
+    // Queued messages include system-injected task text and absolute paths.
+    // They are not malformed commands — don't log a stack trace for each one.
+    const trimmed = input.trim();
+    if (!trimmed.startsWith("/") || trimmed === "/") {
+      return { isValid: false };
+    }
     try {
       const { command: commandId, args } = parseSlashCommandInput(input);
       const isValid = this.hasCommand(commandId);

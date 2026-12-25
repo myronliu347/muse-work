@@ -84,6 +84,10 @@ export interface DockDetailProps {
   issues?: DesktopIssueGroup[];
   /** Terminal issues (done / canceled) shown in the rail. */
   closedIssues?: DesktopIssueGroup[];
+  closedIssueHasMore?: boolean;
+  closedIssueTotal?: number;
+  closedIssueCounts?: { done: number; canceled: number };
+  onLoadMoreClosedIssues?: () => void;
   onSelectIssue?: (issueId: string) => void;
   /** Open a manual follow / worker session as an ordinary chat tab. */
   onOpenConversation?: (tab: {
@@ -167,6 +171,10 @@ export function DockDetail({
   api,
   issues = [],
   closedIssues = [],
+  closedIssueHasMore = false,
+  closedIssueTotal = closedIssues.length,
+  closedIssueCounts,
+  onLoadMoreClosedIssues,
   onSelectIssue,
   onOpenConversation,
   onFocusAssistant,
@@ -203,6 +211,70 @@ export function DockDetail({
 
   const activeRailIssues = issues.filter((issue) => issue.status !== "pending");
   const pendingRailIssues = issues.filter((issue) => issue.status === "pending");
+  const doneRailIssues = closedIssues.filter((issue) => issue.status === "done");
+  const canceledRailIssues = closedIssues.filter((issue) => issue.status === "canceled");
+
+  const railDateLabel = (at: number): string => {
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) return "更早";
+    const now = new Date();
+    const startOfDay = (value: Date) =>
+      new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+    const dayDiff = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+    if (dayDiff === 0) return "今天";
+    if (dayDiff === 1) return "昨天";
+    const label = `${date.getMonth() + 1}月${date.getDate()}日`;
+    return date.getFullYear() === now.getFullYear()
+      ? label
+      : `${date.getFullYear()}年${label}`;
+  };
+
+  const renderClosedRailGroup = (
+    key: string,
+    label: string,
+    entries: DesktopIssueGroup[],
+    totalCount: number,
+  ) => {
+    if (entries.length === 0 && totalCount === 0) return null;
+    const dateGroups: Array<{ key: string; label: string; entries: DesktopIssueGroup[] }> = [];
+    for (const issue of entries) {
+      const at = issue.closedAt ?? issue.updatedAt ?? issue.createdAt ?? 0;
+      const dateKey = String(new Date(at).setHours(0, 0, 0, 0));
+      const last = dateGroups[dateGroups.length - 1];
+      if (last && last.key === dateKey) last.entries.push(issue);
+      else dateGroups.push({ key: dateKey, label: railDateLabel(at), entries: [issue] });
+    }
+    return (
+      <section
+        className="issue-rail-section"
+        data-testid={`issue-rail-group-${key}`}
+        key={key}
+      >
+        <div className="issue-rail-section-head">
+          <span>{label}</span>
+          <span className="issue-rail-section-count">{totalCount || entries.length}</span>
+        </div>
+        {dateGroups.map((dateGroup) => (
+          <div className="issue-rail-date-group" key={dateGroup.key}>
+            <div className="issue-rail-date-label">{dateGroup.label}</div>
+            <div className="issue-rail-rows">
+              {dateGroup.entries.map((issue) => (
+                <IssueRailRow
+                  key={issue.issueId}
+                  issue={issue}
+                  current={issue.issueId === selectedIssueId}
+                  onSelect={(issueId) => {
+                    setPeek(false);
+                    onSelectIssue?.(issueId);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+    );
+  };
 
   const renderRailGroup = (
     key: string,
@@ -241,12 +313,33 @@ export function DockDetail({
     <div className="dock-detail-rail-inner issue-rail-inner" data-testid="dock-detail-rail">
       <div className="issue-rail-head">
         <span>事项</span>
-        <span className="issue-rail-count">{issues.length + closedIssues.length}</span>
+        <span className="issue-rail-count">{issues.length + closedIssueTotal}</span>
       </div>
       <div className="issue-rail-scroll">
         {renderRailGroup("working", "进行中", activeRailIssues)}
         {renderRailGroup("pending", "待办", pendingRailIssues)}
-        {renderRailGroup("closed", "已完成", closedIssues)}
+        {renderClosedRailGroup(
+          "done",
+          "已完成",
+          doneRailIssues,
+          closedIssueCounts?.done ?? doneRailIssues.length,
+        )}
+        {renderClosedRailGroup(
+          "canceled",
+          "已取消",
+          canceledRailIssues,
+          closedIssueCounts?.canceled ?? canceledRailIssues.length,
+        )}
+        {closedIssueHasMore && onLoadMoreClosedIssues ? (
+          <button
+            type="button"
+            className="issue-rail-load-more"
+            data-testid="dock-detail-closed-more"
+            onClick={onLoadMoreClosedIssues}
+          >
+            加载更多
+          </button>
+        ) : null}
         {issues.length === 0 && closedIssues.length === 0 ? (
           <div className="issue-empty">暂无事项</div>
         ) : null}

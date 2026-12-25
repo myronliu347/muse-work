@@ -202,9 +202,12 @@ export function IssueDetail({
     workdirFallback;
 
   const latest = progress[0];
+  const lastCompletedResult = [...(detail?.tasks ?? [])]
+    .filter((task) => task.status === "complete" && task.result?.trim())
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.result?.trim();
   const suggestedCloseNote =
-    latest?.summary?.trim() ||
-    [...(detail?.tasks ?? [])].reverse().find((task) => task.result?.trim())?.result?.trim() ||
+    lastCompletedResult ??
+    (latest?.kind === "issue-status" ? undefined : latest?.summary?.trim()) ??
     "已完成";
   const typeMeta = issueTypeMeta(issue.type);
 
@@ -365,6 +368,7 @@ export function IssueDetail({
             onUpdated={applyFollowIssue}
             onOpenManualSession={(tab) => onOpenConversation?.(tab)}
             onFocusAssistant={onFocusAssistant}
+            disabled={terminal}
           />
           {terminal ? (
             <Tooltip text="重开事项" position="bottom" wrap={false}>
@@ -574,7 +578,6 @@ export function IssueDetail({
           progress={progress}
           workdir={workdir}
           onOpenWorker={(tab) => onOpenConversation?.(tab)}
-          onOpenArtifact={onOpenArtifact}
         />
       ) : null}
 

@@ -3,6 +3,12 @@ import { PANEL_ADD_ORDER } from "./panelTabs";
 /** First dock tab. Not a panel kind. */
 export const DOCK_TAB_DETAIL_KEY = "detail";
 
+/** The Issue detail tab is the dock's fixed home tab, always first. */
+export function pinHomeTab(keys: readonly string[]): string[] {
+  if (!keys.includes(DOCK_TAB_DETAIL_KEY)) return [...keys];
+  return [DOCK_TAB_DETAIL_KEY, ...keys.filter((key) => key !== DOCK_TAB_DETAIL_KEY)];
+}
+
 export function kindTabKey(kind: string): string {
   return `kind:${kind}`;
 }
@@ -135,7 +141,7 @@ export function reconcileTabOrder(
     result.splice(insertAt, 0, key);
     used.add(key);
   }
-  return result;
+  return pinHomeTab(result);
 }
 
 /** Put `newKey` immediately after the tab the user is looking at. */
@@ -162,11 +168,12 @@ export function moveDockTab(
   toKey: string,
   after: boolean,
 ): string[] {
-  if (fromKey === toKey) return [...order];
+  if (fromKey === toKey || fromKey === DOCK_TAB_DETAIL_KEY) return [...order];
+  if (toKey === DOCK_TAB_DETAIL_KEY && !after) return [...order];
   const next = order.filter((key) => key !== fromKey);
   let index = next.indexOf(toKey);
   if (index < 0) return [...order];
   if (after) index += 1;
   next.splice(index, 0, fromKey);
-  return next;
+  return pinHomeTab(next);
 }

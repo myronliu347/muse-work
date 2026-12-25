@@ -79,6 +79,8 @@ export interface ChatBodyProps {
    * 这样不会出现整列「占位 ↔ 消息 + 输入框」的布局跳变。
    */
   transcriptSkeleton?: boolean;
+  /** Show the user-message rail from this many entries (default 3). */
+  messageNavMinEntries?: number;
 }
 
 export const ChatBody = forwardRef<
@@ -130,6 +132,7 @@ export const ChatBody = forwardRef<
     transcriptPending = false,
     transcriptSkeleton = false,
     hideInlineTaskLists = false,
+    messageNavMinEntries,
   },
   ref,
 ) {
@@ -259,6 +262,7 @@ export const ChatBody = forwardRef<
           onRevertFileHistory={onRevertFileHistory}
           revertingFileHistory={revertingFileHistory}
           onOpenFileHistoryFile={onOpenFileHistoryFile}
+          messageNavMinEntries={messageNavMinEntries}
         />
       )}
 

@@ -224,6 +224,11 @@ export interface DesktopHostProps {
   issueGroups?: DesktopIssueGroup[];
   /** 已完成 / 已取消。不进侧栏，用于详情栏的「已完成」归档并解析已打开的会话。 */
   closedIssueGroups?: DesktopIssueGroup[];
+  closedIssueTotal?: number;
+  closedIssueHasMore?: boolean;
+  closedIssueCounts?: { done: number; canceled: number };
+  /** Load the next closed-issue page into the host state. */
+  onLoadMoreClosedIssues?: () => void;
   /** Open a historical session; switches workdir first when needed. */
   onSelectSession: (workdir: string, sessionId: string) => void;
   /** Delete a session from the index; also removes worktree+branch if applicable. */
@@ -484,6 +489,8 @@ export interface MessageListProps {
   revertingFileHistory?: boolean;
   /** Open a file from the file_history card in the diff pane. */
   onOpenFileHistoryFile?: (path: string) => void;
+  /** Show the user-message rail from this many entries (default 3). */
+  messageNavMinEntries?: number;
 }
 
 /** FileSnapshot with server-computed line diff stats (enriched in getMessages). */

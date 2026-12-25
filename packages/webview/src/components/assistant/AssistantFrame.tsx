@@ -6,6 +6,7 @@ import type { BotWorkspaceContextValue } from "../desktop/BotTabs";
 import { DesktopPanelSlots, type DesktopPanelSlotsProps } from "../desktop/DesktopPanelSlots";
 import type { ConversationTab } from "../desktop/botWorkspace";
 import { ChatBody } from "../chat/ChatBody";
+import { SessionInfoPanel } from "../chat/SessionInfoPanel";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { type IssuePresence } from "../session/SessionStatusGlyph";
 import { PANEL_MIN_WIDTH } from "../../muse/layout";
@@ -213,6 +214,39 @@ export function AssistantFrame({
     });
 
   const workerReadOnly = conversationTab?.kind === "worker";
+  const conversationInfo = conversationTab ? (
+    <SessionInfoPanel
+      key={state.currentSession?.id ?? conversationTab.sessionId}
+      workdir={dockWorkdir ?? state.workdir}
+      tasks={state.tasks}
+      isTaskListCollapsed={state.isTaskListCollapsed}
+      onToggleTaskList={() => dispatch({ type: "TOGGLE_TASK_LIST_COLLAPSE" })}
+      backgroundTasks={state.backgroundTasks}
+      isBackgroundTasksCollapsed={state.isBackgroundTasksCollapsed}
+      onToggleBackgroundTasks={() =>
+        dispatch({ type: "TOGGLE_BACKGROUND_TASKS_COLLAPSE" })
+      }
+      onStopTask={(taskId) =>
+        postToHost({ command: "stopBackgroundTask", taskId })
+      }
+      sessionId={state.currentSession?.id}
+      vscode={vscode}
+      onRevealWorkdir={(path) =>
+        postToHost({ command: "revealInFinder", path })
+      }
+      onOpenAgentTranscript={(task) =>
+        patchPane({
+          agentTranscript: {
+            subagentId: task.subagentId ?? task.id,
+            title:
+              task.description?.trim() ||
+              task.command?.trim() ||
+              "Agent",
+          },
+        })
+      }
+    />
+  ) : null;
   const conversationBody = conversationTab ? (
     <div className="assistant-split-passthrough">
       <div
@@ -228,6 +262,7 @@ export function AssistantFrame({
         ) : null}
         <ChatBody
           hideInlineTaskLists
+          messageNavMinEntries={1}
           hideWelcome={conversationLoading ? true : !conversationShowWelcome}
           transcriptSkeleton={conversationLoading}
           onSelectPrompt={(text) => messageInputRef.current?.setText(text)}
@@ -320,7 +355,9 @@ export function AssistantFrame({
             onClose={workspace.closeSessionTab}
             progressUnread={progressUnread}
           />
-          <div className="bot-frame-switch" ref={setBotSwitchHost} />
+          <div className="bot-frame-switch" ref={setBotSwitchHost}>
+            {conversationInfo}
+          </div>
           {dockToggle ? <div className="bot-frame-end">{dockToggle}</div> : null}
         </div>
         <div className="desktop-chat-main">

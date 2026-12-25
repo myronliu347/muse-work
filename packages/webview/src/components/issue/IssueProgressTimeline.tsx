@@ -45,7 +45,6 @@ export function IssueProgressTimeline({
     );
   }
   const visibleNodes = expanded ? nodes : nodes.slice(0, PROGRESS_PREVIEW);
-  const hiddenCount = nodes.length - visibleNodes.length;
 
   return (
     <div className="issue-timeline" data-testid="issue-progress-timeline">
@@ -79,7 +78,7 @@ export function IssueProgressTimeline({
           </div>
         </div>
       ))}
-      {hiddenCount > 0 ? (
+      {nodes.length > PROGRESS_PREVIEW ? (
         <button
           type="button"
           className="issue-section-toggle"

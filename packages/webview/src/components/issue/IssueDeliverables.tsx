@@ -73,7 +73,6 @@ export function IssueDeliverables({
       <div className="issue-section-head">
         <h3>交付产物</h3>
         <span className="issue-section-count">{unique.length}</span>
-        <span className="issue-section-auto">来自已完成的任务</span>
       </div>
       <div className="issue-deliverable-list">
         {unique.map((item) => {

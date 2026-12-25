@@ -12,6 +12,9 @@ interface DesktopStore {
   sessionTree: DesktopSessionGroup[];
   issueGroups: DesktopIssueGroup[];
   closedIssueGroups: DesktopIssueGroup[];
+  closedIssueTotal: number;
+  closedIssueHasMore: boolean;
+  closedIssueCounts: { done: number; canceled: number };
   panes: DesktopPane[];
   rowHeights: number[] | undefined;
   focusedPaneId: string | null;
@@ -19,6 +22,11 @@ interface DesktopStore {
   setSessionTree: (groups: DesktopSessionGroup[]) => void;
   setIssueGroups: (groups: DesktopIssueGroup[]) => void;
   setClosedIssueGroups: (groups: DesktopIssueGroup[]) => void;
+  setClosedIssueMeta: (meta: {
+    total: number;
+    hasMore: boolean;
+    counts: { done: number; canceled: number };
+  }) => void;
   setPanes: (
     panes: DesktopPane[],
     rowHeights: number[] | undefined,
@@ -32,6 +40,9 @@ export const useDesktopStore = create<DesktopStore>((set) => ({
   sessionTree: [],
   issueGroups: [],
   closedIssueGroups: [],
+  closedIssueTotal: 0,
+  closedIssueHasMore: false,
+  closedIssueCounts: { done: 0, canceled: 0 },
   panes: [],
   rowHeights: undefined,
   focusedPaneId: null,
@@ -40,6 +51,12 @@ export const useDesktopStore = create<DesktopStore>((set) => ({
   setSessionTree: (sessionTree) => set({ sessionTree }),
   setIssueGroups: (issueGroups) => set({ issueGroups }),
   setClosedIssueGroups: (closedIssueGroups) => set({ closedIssueGroups }),
+  setClosedIssueMeta: (meta) =>
+    set({
+      closedIssueTotal: meta.total,
+      closedIssueHasMore: meta.hasMore,
+      closedIssueCounts: meta.counts,
+    }),
   setPanes: (panes, rowHeights, focusedPaneId) =>
     set({ panes, rowHeights, focusedPaneId }),
 
@@ -49,6 +66,9 @@ export const useDesktopStore = create<DesktopStore>((set) => ({
       sessionTree: [],
       issueGroups: [],
       closedIssueGroups: [],
+      closedIssueTotal: 0,
+      closedIssueHasMore: false,
+      closedIssueCounts: { done: 0, canceled: 0 },
       panes: [],
       rowHeights: undefined,
       focusedPaneId: null,
@@ -63,6 +83,9 @@ export function useDesktopShell() {
       sessionTree: s.sessionTree,
       issueGroups: s.issueGroups,
       closedIssueGroups: s.closedIssueGroups,
+      closedIssueTotal: s.closedIssueTotal,
+      closedIssueHasMore: s.closedIssueHasMore,
+      closedIssueCounts: s.closedIssueCounts,
       panes: s.panes,
       rowHeights: s.rowHeights,
       focusedPaneId: s.focusedPaneId,
@@ -70,6 +93,7 @@ export function useDesktopShell() {
       setSessionTree: s.setSessionTree,
       setIssueGroups: s.setIssueGroups,
       setClosedIssueGroups: s.setClosedIssueGroups,
+      setClosedIssueMeta: s.setClosedIssueMeta,
       setPanes: s.setPanes,
     })),
   );

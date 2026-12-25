@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   MuseApiClient,
   MuseIssue,
@@ -57,6 +57,9 @@ export function IssueFollowModeSwitch({
   const [worktreeRepo, setWorktreeRepo] = useState("");
 
   const manual = issue.followMode === "manual";
+  useEffect(() => {
+    if (disabled) setMenuOpen(false);
+  }, [disabled]);
   const candidates = useMemo(
     () => candidateSessions.filter((session) => Boolean(session.sessionId)),
     [candidateSessions],
@@ -160,6 +163,8 @@ export function IssueFollowModeSwitch({
 
   return (
     <div className="issue-follow" data-testid="issue-follow-switch">
+      {!disabled ? (
+        <>
       <Tooltip
         text={`跟进方式：${manual ? "人工跟进" : "助手跟进"}`}
         position="bottom"
@@ -232,6 +237,9 @@ export function IssueFollowModeSwitch({
           </div>
         </>
       ) : null}
+
+        </>
+      ) : null}
       {manual && issue.followSessionId ? (
         <Tooltip text="打开人工跟进会话" position="bottom" wrap={false}>
           <button
@@ -245,7 +253,7 @@ export function IssueFollowModeSwitch({
           </button>
         </Tooltip>
       ) : null}
-      {manual && !issue.followSessionId ? (
+      {manual && !issue.followSessionId && !disabled ? (
         <Tooltip text="选择人工跟进会话" position="bottom" wrap={false}>
           <button
             type="button"

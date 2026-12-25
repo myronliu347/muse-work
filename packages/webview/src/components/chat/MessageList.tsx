@@ -130,6 +130,7 @@ export const MessageList = forwardRef<
     onRevertFileHistory,
     revertingFileHistory,
     onOpenFileHistoryFile,
+    messageNavMinEntries,
   },
   ref,
 ) {
@@ -935,7 +936,12 @@ export const MessageList = forwardRef<
           <i className="codicon codicon-arrow-down" aria-hidden="true" />
         </button>
       ) : null}
-      <UserMessageNav entries={navEntries} activeId={activeNavId} onSelect={scrollToMessage} />
+      <UserMessageNav
+        entries={navEntries}
+        activeId={activeNavId}
+        onSelect={scrollToMessage}
+        minEntries={messageNavMinEntries}
+      />
     </div>
     </HoldTranscriptScrollProvider>
   );

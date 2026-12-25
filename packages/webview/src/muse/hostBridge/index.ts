@@ -901,6 +901,10 @@ export function createHostBridge(opts: HostBridgeOptions): VsCodeApi {
       void session.handleRefreshSessionTree().catch(() => {
         // 侧栏保持旧数据，下次任意刷新兜底
       }),
+    desktopLoadMoreClosedIssues: () =>
+      void session.loadMoreClosedIssues().catch(() => {
+        // keep the current page; retry on next click
+      }),
     desktopClearUnread: (msg) => {
       const sessionIds = Array.isArray(msg.sessionIds)
         ? msg.sessionIds.filter((id): id is string => typeof id === "string")

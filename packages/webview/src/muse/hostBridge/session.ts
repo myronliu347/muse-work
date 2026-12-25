@@ -31,6 +31,7 @@ export interface SessionModule {
   refreshTree: () => Promise<MuseSessionsGrouped>;
   loadMessages: (id: string) => Promise<void>;
   loadOlderMessages: (before: string) => Promise<void>;
+  loadMoreClosedIssues: () => Promise<void>;
   applyGrouped: (grouped: MuseSessionsGrouped) => void;
   patchTreeSession: (id: string, patch: Partial<TreeSession>) => void;
   clearUnreadSessions: (ids: readonly string[]) => void;
@@ -64,6 +65,9 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
         ...g,
         sessions: (g.sessions ?? []).map(toEntry),
       })),
+      closedIssueTotal: ctx.closedIssueTotal,
+      closedIssueHasMore: ctx.closedIssueHasMore,
+      closedIssueCounts: ctx.closedIssueCounts,
     });
     ctx.publishAgentBusy();
   };
@@ -80,6 +84,9 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
       ...g,
       sessions: mergeRuntimeFields(g.sessions ?? [], prev),
     }));
+    ctx.closedIssueTotal = grouped.closedIssueTotal ?? ctx.closedIssueGroups.length;
+    ctx.closedIssueHasMore = grouped.closedIssueHasMore ?? false;
+    ctx.closedIssueCounts = grouped.closedIssueCounts ?? { done: 0, canceled: 0 };
     emitSessionTree();
   };
 
@@ -148,6 +155,32 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
     const grouped = await ctx.api.listSessionsGrouped();
     applyGrouped(grouped);
     return grouped;
+  };
+
+  let loadingMoreClosed = false;
+  const loadMoreClosedIssues = async (): Promise<void> => {
+    if (loadingMoreClosed || !ctx.closedIssueHasMore) return;
+    loadingMoreClosed = true;
+    try {
+      const grouped = await ctx.api.listSessionsGrouped({
+        closedOffset: ctx.closedIssueGroups.length,
+      });
+      const prev = ctx.treeById();
+      const known = new Set(ctx.closedIssueGroups.map((g) => g.issueId));
+      const extra = (grouped.closedIssueGroups ?? [])
+        .filter((g) => !known.has(g.issueId))
+        .map((g) => ({
+          ...g,
+          sessions: mergeRuntimeFields(g.sessions ?? [], prev),
+        }));
+      ctx.closedIssueGroups = [...ctx.closedIssueGroups, ...extra];
+      ctx.closedIssueTotal = grouped.closedIssueTotal ?? ctx.closedIssueTotal;
+      ctx.closedIssueHasMore = grouped.closedIssueHasMore ?? false;
+      ctx.closedIssueCounts = grouped.closedIssueCounts ?? ctx.closedIssueCounts;
+      emitSessionTree();
+    } finally {
+      loadingMoreClosed = false;
+    }
   };
 
   const handleRefreshSessionTree = async (): Promise<void> => {
@@ -444,6 +477,7 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
     refreshTree,
     loadMessages,
     loadOlderMessages,
+    loadMoreClosedIssues,
     applyGrouped,
     patchTreeSession,
     clearUnreadSessions,

@@ -282,6 +282,10 @@ export function useChatDock(input: {
         api={api}
         issues={host?.issueGroups ?? []}
         closedIssues={host?.closedIssueGroups ?? []}
+        closedIssueHasMore={host?.closedIssueHasMore}
+        closedIssueTotal={host?.closedIssueTotal}
+        closedIssueCounts={host?.closedIssueCounts}
+        onLoadMoreClosedIssues={host?.onLoadMoreClosedIssues}
         onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
         onOpenConversation={onOpenConversation}
         onFocusAssistant={onFocusAssistant}

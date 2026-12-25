@@ -27,6 +27,9 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
     sessionTree,
     issueGroups,
     closedIssueGroups,
+    closedIssueTotal,
+    closedIssueHasMore,
+    closedIssueCounts,
     panes,
     rowHeights,
     focusedPaneId,
@@ -34,6 +37,7 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
     setSessionTree,
     setIssueGroups,
     setClosedIssueGroups,
+    setClosedIssueMeta,
     setPanes,
   } = useDesktopShell();
 
@@ -87,7 +91,26 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
         issueGroupsRef.current = message.issueGroups ?? [];
         setSessionTree(sessionTreeRef.current);
         setIssueGroups(issueGroupsRef.current);
-        setClosedIssueGroups(message.closedIssueGroups ?? []);
+        const closedGroups = message.closedIssueGroups ?? [];
+        setClosedIssueGroups(closedGroups);
+        setClosedIssueMeta({
+          total:
+            typeof message.closedIssueTotal === "number"
+              ? message.closedIssueTotal
+              : closedGroups.length,
+          hasMore: Boolean(message.closedIssueHasMore),
+          counts:
+            message.closedIssueCounts && typeof message.closedIssueCounts === "object"
+              ? message.closedIssueCounts
+              : {
+                  done: closedGroups.filter(
+                    (group: { status?: string }) => group.status === "done",
+                  ).length,
+                  canceled: closedGroups.filter(
+                    (group: { status?: string }) => group.status === "canceled",
+                  ).length,
+                },
+        });
         prunePanels();
       } else if (message.command === "desktopPanes") {
         const nextPanes = message.panes ?? [];
@@ -98,7 +121,7 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
     window.addEventListener("message", handleMessage);
     vscode.postMessage({ command: "desktopReady" });
     return () => window.removeEventListener("message", handleMessage);
-  }, [vscode, setWorkdirState, setSessionTree, setIssueGroups, setClosedIssueGroups, setPanes]);
+  }, [vscode, setWorkdirState, setSessionTree, setIssueGroups, setClosedIssueGroups, setClosedIssueMeta, setPanes]);
 
   const handleSelectWorkdir = useCallback(() => {
     const current = useDesktopStore.getState().workdirState?.workdir;
@@ -129,6 +152,10 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
     },
     [vscode],
   );
+
+  const handleLoadMoreClosedIssues = useCallback(() => {
+    vscode.postMessage({ command: "desktopLoadMoreClosedIssues" });
+  }, [vscode]);
 
   const handleSelectSession = useCallback(
     (workdir: string, sessionId: string) => {
@@ -197,6 +224,10 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
       sessionTree,
       issueGroups,
       closedIssueGroups,
+      closedIssueTotal,
+      closedIssueHasMore,
+      closedIssueCounts,
+      onLoadMoreClosedIssues: handleLoadMoreClosedIssues,
       onSelectSession: handleSelectSession,
       onDeleteSession: handleDeleteSession,
       onTogglePin: handleTogglePin,
@@ -217,6 +248,10 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({ vscode }) => {
       sessionTree,
       issueGroups,
       closedIssueGroups,
+      closedIssueTotal,
+      closedIssueHasMore,
+      closedIssueCounts,
+      handleLoadMoreClosedIssues,
       handleSelectSession,
       handleDeleteSession,
       handleTogglePin,

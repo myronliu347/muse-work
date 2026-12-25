@@ -142,6 +142,7 @@ describe("conversation tabs", () => {
     });
     expect(screen.queryByTestId("issue-worker-readonly")).toBeNull();
     expect(screen.queryByText("今天想让我帮你办点什么？")).toBeNull();
+    expect(screen.getByTestId("session-info-panel")).toBeInTheDocument();
   });
 
   it("renders a worker tab read-only with no input", async () => {
@@ -159,5 +160,6 @@ describe("conversation tabs", () => {
       "只读工作会话 · 由当前跟进方补充信息",
     );
     expect(screen.queryByTestId("message-input")).toBeNull();
+    expect(screen.getByTestId("session-info-panel")).toBeInTheDocument();
   });
 });

@@ -28,15 +28,23 @@ export interface IssueTaskCardProps {
   progress?: MuseIssueProgressNode;
   workdir?: string;
   onOpenWorker?: (tab: ConversationTab) => void;
-  onOpenArtifact?: (
-    path: string,
-    workdir?: string,
-    gallery?: string[],
-  ) => void;
 }
 
 function depsLabel(deps: string[], labels: Record<string, string>): string {
   return deps.map((id) => labels[id] ?? id).join("、");
+}
+
+/** A calm one-line preview for long Markdown payloads; full text stays in the disclosure. */
+function previewText(text: string, max = 90): string {
+  const plain = text
+    .replace(/```[\s\S]*?```/g, " [代码] ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_~-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = [...plain];
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : plain;
 }
 
 export function IssueTaskCard({
@@ -48,14 +56,12 @@ export function IssueTaskCard({
   progress,
   workdir,
   onOpenWorker,
-  onOpenArtifact,
 }: IssueTaskCardProps) {
   const status = task.status;
   const workerSessionId = worker?.id ?? dispatch?.workerId;
   const workerLabel = (
     worker?.session?.title?.trim() || shortId(workerSessionId)
   ).replace(/^(?:Worker|工作会话) · /, "");
-  const files = task.files ?? [];
   const showProgress =
     Boolean(progress) &&
     (status === "dispatched" || progress?.kind === "worker-progress");
@@ -79,10 +85,15 @@ export function IssueTaskCard({
       </header>
 
       {task.spec?.trim() ? (
-        <div className="issue-task-spec">
-          <span className="issue-task-field">说明</span>
-          <IssueMarkdown text={task.spec} className="issue-task-md" />
-        </div>
+        <details className="issue-task-disclosure issue-task-spec">
+          <summary>
+            <span className="issue-task-field">说明</span>
+            <span className="issue-task-preview">{previewText(task.spec)}</span>
+          </summary>
+          <div className="issue-task-disclosure-body">
+            <IssueMarkdown text={task.spec} className="issue-task-md" />
+          </div>
+        </details>
       ) : null}
 
       {task.deps?.length ? (
@@ -93,10 +104,15 @@ export function IssueTaskCard({
       ) : null}
 
       {task.result?.trim() ? (
-        <div className="issue-task-result">
-          <span className="issue-task-field">结果</span>
-          <IssueMarkdown text={task.result} className="issue-task-md" />
-        </div>
+        <details className="issue-task-disclosure issue-task-result">
+          <summary>
+            <span className="issue-task-field">结果</span>
+            <span className="issue-task-preview">{previewText(task.result)}</span>
+          </summary>
+          <div className="issue-task-disclosure-body">
+            <IssueMarkdown text={task.result} className="issue-task-md" />
+          </div>
+        </details>
       ) : null}
 
       {task.reason?.trim() ? (
@@ -118,22 +134,6 @@ export function IssueTaskCard({
       ) : null}
 
       <footer className="issue-task-meta">
-        {files.length > 0 ? (
-          <span className="issue-task-files">
-            {files.map((file) => (
-              <button
-                key={file}
-                type="button"
-                className="issue-task-file"
-                title={file}
-                data-testid={`issue-task-file-${task.id}-${file}`}
-                onClick={() => onOpenArtifact?.(file, workerWorkdir)}
-              >
-                {file.replace(/\\/g, "/").split("/").pop() || file}
-              </button>
-            ))}
-          </span>
-        ) : null}
         {workerSessionId && onOpenWorker ? (
           <button
             type="button"

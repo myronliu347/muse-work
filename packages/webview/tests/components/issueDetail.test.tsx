@@ -302,7 +302,7 @@ describe("IssueDetail", () => {
     });
   });
 
-  it("shows task deps/result/files/progress and opens the worker conversation tab", async () => {
+  it("shows task deps/result/progress and opens the worker conversation tab", async () => {
     const user = userEvent.setup();
     const onOpenConversation = vi.fn();
     const workerInfo = worker({ id: "w1" });
@@ -344,7 +344,8 @@ describe("IssueDetail", () => {
     await renderDetail(initial, { onOpenConversation });
     const t1 = screen.getByTestId("issue-task-t1");
     expect(t1).toHaveTextContent("已修复空响应兜底");
-    expect(t1).toHaveTextContent("report.html");
+    expect(within(t1).queryByText("report.html")).toBeNull();
+    expect(screen.getByTestId("issue-deliverables")).toHaveTextContent("report.html");
     const t2 = screen.getByTestId("issue-task-t2");
     expect(t2).toHaveTextContent("依赖");
     expect(t2).toHaveTextContent("#1");

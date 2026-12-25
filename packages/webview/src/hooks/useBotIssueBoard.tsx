@@ -123,9 +123,14 @@ export function useBotIssueBoard({
     },
     [workspace],
   );
+  const selectedIssueId =
+    workspace.panel.kind === "issue" ? workspace.panel.issueId : undefined;
+  const selectedLatestProgressAt = selectedIssueId
+    ? allGroups.find((group) => group.issueId === selectedIssueId)?.latestProgress?.createdAt
+    : undefined;
   useEffect(() => {
-    if (workspace.panel.kind === "issue") markIssueSeen(workspace.panel.issueId);
-  }, [workspace.panel]);
+    if (selectedIssueId) markIssueSeen(selectedIssueId);
+  }, [selectedIssueId, selectedLatestProgressAt]);
 
   const markAllProgressSeen = useCallback(() => {
     markIssuesSeen(

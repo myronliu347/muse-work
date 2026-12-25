@@ -616,6 +616,7 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     worktree?: FollowWorktree;
   }): { issue: Issue; session?: SessionSummary } {
     const issue = assertFollower(input.issueId, input.actor);
+    assertNotClosed(issue);
     if (input.mode !== "assistant" && input.mode !== "manual") {
       throw invalid("mode must be assistant or manual", "invalid_follow_mode");
     }
@@ -654,6 +655,7 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     worktree?: FollowWorktree;
   }): { issue: Issue; session?: SessionSummary } {
     const issue = assertFollower(input.issueId, input.actor);
+    assertNotClosed(issue);
     const session = requireFollow().ensureFollowSession(issue, {
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
       ...(input.workdir !== undefined ? { workdir: input.workdir } : {}),

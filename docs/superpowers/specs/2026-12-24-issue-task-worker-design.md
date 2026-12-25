@@ -9,7 +9,7 @@
 - Issue 只作为给人看的一件事：标题、markdown 描述、分类、状态。真正执行拆成 Task。
 - Worker 是执行 Task 的 agent 会话，不是独立实体；复用现有会话的 workdir / worktree。
 - Issue / Task 数据改为 SQLite（`~/.muse-work/db/issues.sqlite`），会话、消息、配置仍用现有存储。旧 `issues.json` / `issues-closed/` 原样归档，不迁移。
-- Issue 可以重开；可以绑定一个人工跟进会话，与助手跟进随时切换。
+- Issue 可以重开；未关闭时可以绑定一个人工跟进会话，与助手跟进切换；关闭后绑定会话只可查看。
 - 旧 Issue 的 `priority` / tag 删除；`type` 分类保留，沿用 `bug | feature | research | analysis | review | work`，默认 `work`。
 
 ## TypeScript 模型
@@ -358,7 +358,7 @@ Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 
   - 从 assistant 切 manual：**UI 上**二次确认（说清将改由绑定会话跟进、助手不再收事件、进行中 worker 不受影响）；确认后才切。manual → assistant 不需确认。服务端/CLI 不强制这道确认，允许绕过。
   - 切换模式只改 followMode；不换 Issue / Task，绑定保留；进行中的 worker 不受影响；新接手方收到 Issue 快照。事件发给当前跟进方；只有当前跟进方能改状态、创建 Task、dispatch。
   - **例外：Issue 进入 `done` / `canceled` 时，不论 followMode 是 assistant 还是 manual，都要额外给助手发一条 `issue-closed` 事件**，带 `issueId, title, status, conclusion/cancelReason`。人工跟进时这不会把普通 worker 事件发给助手，只通知关闭结果。
-  - Issue done/canceled 后绑定会话与 worker 会话都保留可查看。
+  - Issue done/canceled 后绑定会话与 worker 会话都保留可查看，但不能再切换 followMode（绑定保留；要换先 reopen）。
 - 助手跟进模式：当前 `assistant` 负责同样的事。Issue/Task 专用操作统一走 `mw` CLI + `issue-management` skill（不再为它们单独注册一批助手工具）；`ResolvePermission` 工具保留，用于处理 worker 的权限事件。
 
 ## CLI（mw）与 skill
@@ -516,7 +516,7 @@ mw permission resolve <permissionId> --dispatch <dispatchId> --allow|--deny [--m
 - Issue 详情：标题、状态、描述、跟进模式切换（助手跟进 / 人工跟进）；状态专属区（waiting 原因、needs_you 问题 + 推荐选项 + 自定义输入、done 结论、canceled 原因）；进展时间线（自动事件流）；交付产物列表（complete Task 的 files 聚合）；Task 列表（标题、状态、spec、deps、result/files 或失败/阻塞原因、worker 会话入口）；底部「完成」「取消」「重开」。
 - 人工跟进模式：从「助手跟进」切到「人工跟进」要先二次确认（说明切后由绑定会话跟进、助手不再收该 Issue 的 worker 事件、进行中 worker 不受影响）；确认后人工跟进会话在左侧会话列的顶部 tab 栏出现，跟「小盏」助手 tab 切换（同之前事项会话），走正常的会话详情 UI。在 tab 里跟绑定会话聊方案、建 Task、dispatch。未绑定时确认后先选 workdir/worktree 新建会话，或选择已有会话。
 - Worker 会话详情：直接复用现在正常的会话详情 UI（不另做弹窗/新面板）；从 Task 的 worker 入口在左侧会话列的顶部 tab 栏打开一个 worker 会话 tab（正常会话详情 UI），只读（无输入框）；要补充信息由当前跟进方 `mw work send`；消息、工具结果、progress、Task/Dispatch/worker 标识按普通会话详情展示。
-- 人只可以：回答 needs_you、完成（必填 conclusion）、取消（必填 cancelReason）、重开、切换跟进模式。
+- 人只可以：回答 needs_you、完成（必填 conclusion）、取消（必填 cancelReason）、重开、切换跟进模式（未关闭时）。
 - 人不能新建/编辑 Issue 或 Task，也不能编辑 Task 状态 / deps——这些走助手或人工跟进会话。worker transcript 只读。
 - 旧的「打开 Issue 会话」「新建 Issue」「任务清单」「待审核/待关闭」等入口删除。
 

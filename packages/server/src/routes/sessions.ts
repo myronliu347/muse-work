@@ -90,9 +90,15 @@ sessionsRoutes.get("/sessions", (c) => {
       };
     };
     const issueGroups = ctx.issueStore.listActiveIssues().map(toGroup);
-    const closedIssueGroups = ctx.issueStore
-      .listClosedIssues()
-      .slice(0, CLOSED_ISSUE_PAGE_SIZE)
+    const closedRaw = Number(c.req.query("closedOffset"));
+    const closedOffset = Number.isFinite(closedRaw) && closedRaw > 0 ? Math.floor(closedRaw) : 0;
+    const allClosed = ctx.issueStore.listClosedIssues();
+    const closedIssueCounts = {
+      done: allClosed.filter((issue) => issue.status === "done").length,
+      canceled: allClosed.filter((issue) => issue.status === "canceled").length,
+    };
+    const closedIssueGroups = allClosed
+      .slice(closedOffset, closedOffset + CLOSED_ISSUE_PAGE_SIZE)
       .map(toGroup);
     // Every issue-owned session (follow + workers) stays out of 工作空间: they
     // are reached through the issue group or the task's worker entry.
@@ -105,6 +111,9 @@ sessionsRoutes.get("/sessions", (c) => {
       recent: grouped.recent.map(toClientSession),
       issueGroups,
       closedIssueGroups,
+      closedIssueCounts,
+      closedIssueTotal: allClosed.length,
+      closedIssueHasMore: closedOffset + closedIssueGroups.length < allClosed.length,
     });
   }
   return c.json({

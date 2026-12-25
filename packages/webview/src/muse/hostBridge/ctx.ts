@@ -80,6 +80,9 @@ export interface BridgeCtx {
   /** Issue 分组（人工跟进会话 + worker 会话），来自 grouped 响应的 issueGroups。 */
   issueGroups: CtxIssueGroup[];
   closedIssueGroups: CtxIssueGroup[];
+  closedIssueTotal: number;
+  closedIssueHasMore: boolean;
+  closedIssueCounts: { done: number; canceled: number };
   titledSessions: Set<string>;
   /** Cached permission:request for non-focus (and active) sessions until responded/disposed. */
   pendingPermissions: Map<string, PendingPermission>;
@@ -169,6 +172,9 @@ export function createBridgeCtx(opts: HostBridgeOptions): BridgeCtx {
     recent: [],
     issueGroups: [],
     closedIssueGroups: [],
+    closedIssueTotal: 0,
+    closedIssueHasMore: false,
+    closedIssueCounts: { done: 0, canceled: 0 },
     titledSessions: new Set<string>(),
     pendingPermissions: new Map<string, PendingPermission>(),
     watchedSessionIds: new Set<string>(),

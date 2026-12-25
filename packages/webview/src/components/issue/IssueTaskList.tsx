@@ -15,11 +15,6 @@ export interface IssueTaskListProps {
   progress: MuseIssueProgressNode[];
   workdir?: string;
   onOpenWorker?: (tab: ConversationTab) => void;
-  onOpenArtifact?: (
-    path: string,
-    workdir?: string,
-    gallery?: string[],
-  ) => void;
 }
 
 function newestDispatch(
@@ -43,7 +38,6 @@ export function IssueTaskList({
   progress,
   workdir,
   onOpenWorker,
-  onOpenArtifact,
 }: IssueTaskListProps) {
   const [expanded, setExpanded] = useState(false);
   const taskLabels: Record<string, string> = {};
@@ -89,7 +83,6 @@ export function IssueTaskList({
                 progress={latestProgress}
                 workdir={worker?.workdir ?? workdir}
                 onOpenWorker={onOpenWorker}
-                onOpenArtifact={onOpenArtifact}
               />
             );
           })}
