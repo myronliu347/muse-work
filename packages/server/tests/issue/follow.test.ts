@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createCoreEnv, makeSession, tempDir, type CoreEnv } from "./helpers.js";
 import { createIssueFollow } from "../../src/services/issue/follow.js";
 import { isIssueError } from "../../src/services/issue/errors.js";
+import { saveScenarioModelsFile } from "../../src/services/agentConfig.js";
 
 const envs: CoreEnv[] = [];
 
@@ -123,5 +124,22 @@ describe("manual follow sessions", () => {
     // A binding whose session disappeared asks for an explicit replacement.
     current.sessions.delete(session.id);
     expectIssueError(() => follow.ensureFollowSession(updated, {}), "follow_session_missing");
+  });
+
+  it("uses the issue-plan scenario for a new manual follow session", () => {
+    const current = env();
+    const follow = createIssueFollow({
+      home: current.home,
+      store: current.store,
+      sessions: current.sessions,
+    });
+    saveScenarioModelsFile(
+      { version: 1, models: { "issue-plan": "follow-scenario-model" } },
+      current.home,
+    );
+    const issue = current.service.createIssue({ title: "做一件事" });
+    const workdir = tempDir("muse-follow-scenario-");
+    const session = follow.createFollowSession(issue, { workdir });
+    expect(session.model).toBe("follow-scenario-model");
   });
 });

@@ -223,7 +223,7 @@ export function createIssueDispatcher(
       throw invalid(`workdir not found: ${workdir}`, "workdir_not_found");
     }
     const worktree = normalizeWorktree(worktreeInput);
-    const agent = resolveAgentForScenario("session", home);
+    const agent = resolveAgentForScenario("issue-exec", home);
     const permission = resolvePermissionRules(agent.permission);
     const model = agent.model ?? DEFAULT_ACTIVE_MODEL_ID;
     if (!model) throw invalid("no active model selected", "no_model");

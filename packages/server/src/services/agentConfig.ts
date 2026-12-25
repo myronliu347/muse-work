@@ -51,8 +51,8 @@ export type ScenarioModelsFile = {
 export type ScenarioReplSettings = Record<AgentScenarioKey, boolean>;
 
 /**
- * Repl default per scenario: off for the assistant (it orchestrates sessions
- * with its own tools), on for the coding scenarios.
+ * Repl default per scenario: on for coding scenarios; the assistant is also
+ * configurable and defaults off until the user enables it.
  */
 export function defaultScenarioRepl(): ScenarioReplSettings {
   return {
@@ -196,8 +196,6 @@ export function loadScenarioRepl(home = os.homedir()): ScenarioReplSettings {
   for (const key of AGENT_SCENARIO_KEYS) {
     if (fromFile[key] !== undefined) merged[key] = fromFile[key]!;
   }
-  // Temporarily hard-off: the assistant is not allowed to use the Repl yet.
-  merged.assistant = false;
   return merged;
 }
 

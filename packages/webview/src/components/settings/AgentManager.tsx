@@ -20,8 +20,8 @@ const SCENARIO_LABELS: Array<{
   label: string;
 }> = [
   { key: "session", label: "普通会话" },
-  { key: "issue-plan", label: "Issue 规划" },
-  { key: "issue-exec", label: "Issue 执行" },
+  { key: "issue-plan", label: "Issue 规划（人工跟进）" },
+  { key: "issue-exec", label: "Issue 执行（worker）" },
   { key: "assistant", label: "AI 助手" },
 ];
 
@@ -96,7 +96,7 @@ export const AgentManager = forwardRef<
           session: repl.session ?? true,
           "issue-plan": repl["issue-plan"] ?? true,
           "issue-exec": repl["issue-exec"] ?? true,
-          assistant: false,
+          assistant: repl.assistant ?? false,
         },
       });
       setModels(res.models);
@@ -143,14 +143,13 @@ export const AgentManager = forwardRef<
                 <Switch
                   size="1"
                   data-testid={`scenario-repl-${s.key}`}
-                  checked={s.key === "assistant" ? false : (repl[s.key] ?? true)}
-                  disabled={s.key === "assistant"}
+                  checked={repl[s.key] ?? (s.key !== "assistant")}
                   onCheckedChange={(checked) =>
                     setRepl((prev) => ({ ...prev, [s.key]: checked }))
                   }
                   aria-label={`${s.label}：启用代码模式`}
                 />
-                <span>{s.key === "assistant" ? "暂不可用" : "启用代码模式"}</span>
+                <span>启用代码模式</span>
               </div>
             </div>
           ))}

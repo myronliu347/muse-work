@@ -8,6 +8,7 @@ import {
   type DispatcherEnv,
 } from "./helpers.js";
 import { isIssueError } from "../../src/services/issue/errors.js";
+import { saveScenarioModelsFile } from "../../src/services/agentConfig.js";
 import { WORKER_STALL_MS } from "../../src/services/issue/dispatcher.js";
 
 const envs: DispatcherEnv[] = [];
@@ -670,5 +671,16 @@ describe("issue dispatcher", () => {
       result: "ok",
     });
     expect(done.task.status).toBe("complete");
+  });
+
+  it("uses the issue-exec scenario for new worker sessions", async () => {
+    const current = env();
+    saveScenarioModelsFile(
+      { version: 1, models: { "issue-exec": "worker-scenario-model" } },
+      current.home,
+    );
+    const { issue } = await startTask(current);
+    const worker = current.store.listWorkers(issue.id)[0]!;
+    expect(current.sessions.get(worker.id)?.model).toBe("worker-scenario-model");
   });
 });

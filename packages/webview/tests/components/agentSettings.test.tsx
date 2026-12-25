@@ -221,12 +221,13 @@ describe("AgentSettings", () => {
     );
     const assistant = screen.getByTestId("scenario-repl-assistant");
     expect(assistant).toHaveAttribute("aria-checked", "false");
-    expect(assistant).toBeDisabled();
-    expect(screen.getByText("暂不可用")).toBeInTheDocument();
-    expect(screen.getAllByText("启用代码模式").length).toBe(3);
+    expect(assistant).not.toBeDisabled();
+    expect(screen.queryByText("暂不可用")).toBeNull();
+    expect(screen.getAllByText("启用代码模式").length).toBe(4);
 
-    // Assistant stays off; a normal scenario can still be turned off.
+    // All four switches are controllable, including the assistant.
     fireEvent.click(screen.getByTestId("scenario-repl-session"));
+    fireEvent.click(assistant);
     const ok = await ref.current!.save();
     expect(ok).toBe(true);
 
@@ -237,7 +238,7 @@ describe("AgentSettings", () => {
       session: false,
       "issue-plan": true,
       "issue-exec": true,
-      assistant: false,
+      assistant: true,
     });
   });
 

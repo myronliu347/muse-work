@@ -9,7 +9,8 @@
     "dev:server": "pnpm -F @muse-work/server dev",
     "dev:desktop": "pnpm -F @muse-work/desktop dev",
     "dist:mac": "pnpm -F @muse-work/desktop dist:mac",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "migrate:legacy-completed-issues": "node scripts/migrate-legacy-completed-issues.mjs"
   },
   "engines": {
     "node": ">=24"

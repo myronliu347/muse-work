@@ -86,8 +86,7 @@ describe("agentConfig", () => {
     );
     const repl = loadScenarioRepl(home);
     expect(repl.session).toBe(false);
-    // Temporarily hard-off regardless of the file value.
-    expect(repl.assistant).toBe(false);
+    expect(repl.assistant).toBe(true);
     expect(repl["issue-plan"]).toBe(true);
   });
 

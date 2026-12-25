@@ -60,7 +60,7 @@ function normalizeWorktree(value: unknown): FollowWorktree | undefined {
 }
 
 function sessionAgent(home: string) {
-  const agent = resolveAgentForScenario("session", home);
+  const agent = resolveAgentForScenario("issue-plan", home);
   const permission = resolvePermission(agent.permission);
   const model = agent.model ?? DEFAULT_ACTIVE_MODEL_ID;
   if (!model) throw invalid("no active model selected", "no_model");

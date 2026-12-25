@@ -12,6 +12,7 @@ import {
 } from "@muse-work/provider";
 import { createSessionRunner, type SessionAgent } from "../src/services/sessionRunner/index.js";
 import { createSessionStore } from "../src/services/sessionStore.js";
+import { saveScenarioModelsFile } from "../src/services/agentConfig.js";
 import { createWsHub } from "../src/services/wsHub.js";
 
 describe("sessionRunner concurrency / dispose", () => {
@@ -193,7 +194,7 @@ describe("sessionRunner concurrency / dispose", () => {
     expect(disposedModels).toEqual(["gpt-4.1"]);
   });
 
-  it("passes enableRepl:false for the assistant and leaves others default", async () => {
+  it("honors per-scenario repl settings for assistant, follow, and worker", async () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-runner-repl-"));
     saveProvidersConfig(
       {
@@ -236,12 +237,22 @@ describe("sessionRunner concurrency / dispose", () => {
     const store = createSessionStore({ home });
     const hub = createWsHub();
     const registry = createProviderRegistry([provider], home);
+    saveScenarioModelsFile(
+      {
+        version: 1,
+        models: {},
+        repl: { assistant: true, "issue-plan": false, "issue-exec": false },
+      },
+      home,
+    );
+    const roles = new Map<string, "follow" | "worker">();
     const seen: Array<{ enableRepl?: boolean }> = [];
     const runner = createSessionRunner({
       store,
       hub,
       registry,
       home,
+      issueSessionRole: (sessionId) => roles.get(sessionId) ?? null,
       createAgent: async (options) => {
         seen.push({ enableRepl: options.enableRepl });
         return {
@@ -257,13 +268,20 @@ describe("sessionRunner concurrency / dispose", () => {
       origin: "assistant",
     });
     const normal = store.create({ workdir: home, model: "gpt-4.1" });
+    const follow = store.create({ workdir: home, model: "gpt-4.1" });
+    roles.set(follow.id, "follow");
+    const worker = store.create({ workdir: home, model: "gpt-4.1" });
+    roles.set(worker.id, "worker");
 
-    await runner.sendMessage(assistant.id, "hi");
-    await runner.sendMessage(normal.id, "hi");
-    await expect.poll(() => seen.length).toBe(2);
+    for (const session of [assistant, normal, follow, worker]) {
+      await runner.sendMessage(session.id, "hi");
+    }
+    await expect.poll(() => seen.length).toBe(4);
 
-    expect(seen[0].enableRepl).toBe(false);
+    expect(seen[0].enableRepl).toBe(true);
     expect(seen[1].enableRepl).toBe(true);
+    expect(seen[2].enableRepl).toBe(false);
+    expect(seen[3].enableRepl).toBe(false);
   });
 
   it("recreates agent when credential fingerprint changes (e.g. token renew)", async () => {

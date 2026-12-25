@@ -479,10 +479,17 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
   }
 
   function sessionScenarioKey(
-    session: { origin?: "user" | "automation" | "assistant"; agentName?: string },
+    session: {
+      id?: string;
+      origin?: "user" | "automation" | "assistant";
+      agentName?: string;
+    },
     homeDir: string,
   ): AgentScenarioKey {
     if (session.origin === "assistant") return "assistant";
+    const role = session.id ? options.issueSessionRole?.(session.id) : null;
+    if (role === "follow") return "issue-plan";
+    if (role === "worker") return "issue-exec";
     return "session";
   }
 
@@ -515,15 +522,9 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       ...(session?.autoMemoryEnabled === false
         ? { autoMemoryEnabled: false }
         : {}),
-      // Repl is a per-scenario setting (scenario-models.json `repl`):
-      // assistant defaults off, coding scenarios default on.
+      // Repl is a per-scenario setting (scenario-models.json `repl`).
       ...(session
-        ? {
-            enableRepl:
-              sessionScenarioKey(session, home) === "assistant"
-                ? false
-                : loadScenarioRepl(home)[sessionScenarioKey(session, home)],
-          }
+        ? { enableRepl: loadScenarioRepl(home)[sessionScenarioKey(session, home)] }
         : {}),
       restoreSessionId,
       // agent 的 tools（允许列表）与 permission（拒绝/豁免）展开后存在会话里，透传 SDK
