@@ -39,11 +39,14 @@ export function issueProgressKindLabel(kind: string): string {
 
 
 /** Legacy progress rows stored the same text in summary and detail. Show it once. */
-export function visibleIssueProgressDetail(node: {
-  kind: string;
-  summary: string;
-  detail?: string;
-}): string | undefined {
+export function visibleIssueProgressDetail(
+  node: {
+    kind: string;
+    summary: string;
+    detail?: string;
+  },
+  hiddenDetails?: readonly string[],
+): string | undefined {
   if (!node.detail) return undefined;
   if (
     node.kind === "worker-progress" ||
@@ -55,5 +58,6 @@ export function visibleIssueProgressDetail(node: {
   const detail = node.detail.trim();
   const summary = node.summary.trim();
   if (!detail || detail === summary || detail.startsWith(summary)) return undefined;
+  if (hiddenDetails?.some((hidden) => hidden.trim() === detail)) return undefined;
   return node.detail;
 }

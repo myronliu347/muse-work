@@ -193,6 +193,7 @@ export function DockDetail({
   const fits = dockDetailRailFits(width, effectiveRailWidth);
   const [railOpen, setRailOpen] = useState(true);
   const [peek, setPeek] = useState(false);
+  const [collapsedClosed, setCollapsedClosed] = useState<Record<string, boolean>>({});
   const selectedIssueId =
     selection.kind === "issue" ? selection.issue.issueId : "";
   const railCount = issues.length + closedIssues.length;
@@ -236,6 +237,7 @@ export function DockDetail({
     totalCount: number,
   ) => {
     if (entries.length === 0 && totalCount === 0) return null;
+    const open = !collapsedClosed[key];
     const dateGroups: Array<{ key: string; label: string; entries: DesktopIssueGroup[] }> = [];
     for (const issue of entries) {
       const at = issue.closedAt ?? issue.updatedAt ?? issue.createdAt ?? 0;
@@ -246,32 +248,48 @@ export function DockDetail({
     }
     return (
       <section
-        className="issue-rail-section"
+        className="issue-rail-section issue-rail-section--closed"
         data-testid={`issue-rail-group-${key}`}
         key={key}
       >
-        <div className="issue-rail-section-head">
+        <button
+          type="button"
+          className="issue-rail-section-head issue-rail-section-head--toggle"
+          aria-expanded={open}
+          data-testid={`issue-rail-group-${key}-toggle`}
+          onClick={() =>
+            setCollapsedClosed((prev) => ({ ...prev, [key]: !prev[key] }))
+          }
+        >
           <span>{label}</span>
-          <span className="issue-rail-section-count">{totalCount || entries.length}</span>
-        </div>
-        {dateGroups.map((dateGroup) => (
-          <div className="issue-rail-date-group" key={dateGroup.key}>
-            <div className="issue-rail-date-label">{dateGroup.label}</div>
-            <div className="issue-rail-rows">
-              {dateGroup.entries.map((issue) => (
-                <IssueRailRow
-                  key={issue.issueId}
-                  issue={issue}
-                  current={issue.issueId === selectedIssueId}
-                  onSelect={(issueId) => {
-                    setPeek(false);
-                    onSelectIssue?.(issueId);
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
+          <span className="issue-rail-section-trailing">
+            <span className="issue-rail-section-count">{totalCount || entries.length}</span>
+            <i
+              className={`codicon codicon-chevron-${open ? "down" : "right"} issue-rail-section-chevron`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+        {open
+          ? dateGroups.map((dateGroup) => (
+              <div className="issue-rail-date-group" key={dateGroup.key}>
+                <div className="issue-rail-date-label">{dateGroup.label}</div>
+                <div className="issue-rail-rows">
+                  {dateGroup.entries.map((issue) => (
+                    <IssueRailRow
+                      key={issue.issueId}
+                      issue={issue}
+                      current={issue.issueId === selectedIssueId}
+                      onSelect={(issueId) => {
+                        setPeek(false);
+                        onSelectIssue?.(issueId);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))
+          : null}
       </section>
     );
   };
@@ -313,7 +331,7 @@ export function DockDetail({
     <div className="dock-detail-rail-inner issue-rail-inner" data-testid="dock-detail-rail">
       <div className="issue-rail-head">
         <span>事项</span>
-        <span className="issue-rail-count">{issues.length + closedIssueTotal}</span>
+        <span className="issue-rail-count">{issues.length}</span>
       </div>
       <div className="issue-rail-scroll">
         {renderRailGroup("working", "进行中", activeRailIssues)}
@@ -358,6 +376,20 @@ export function DockDetail({
             <div className="dock-detail-empty" data-testid="dock-detail-empty">
               <i className="codicon codicon-note" aria-hidden />
               <p>选择一个事项查看详情</p>
+              {railCount > 0 && !showColumn && !showPeek ? (
+                <button
+                  type="button"
+                  className="dock-detail-empty-action"
+                  data-testid="dock-detail-empty-list-toggle"
+                  onClick={() => {
+                    if (fits) setRailOpen(true);
+                    else setPeek(true);
+                  }}
+                >
+                  <i className="codicon codicon-list-tree" aria-hidden />
+                  <span>展开事项列表</span>
+                </button>
+              ) : null}
             </div>
           </div>
           {showColumn ? (
@@ -365,6 +397,11 @@ export function DockDetail({
               className="dock-detail-rail"
               style={{ "--dock-detail-rail-width": `${effectiveRailWidth}px` } as CSSProperties}
             >
+              {renderRail()}
+            </aside>
+          ) : null}
+          {showPeek ? (
+            <aside className="dock-detail-rail dock-detail-rail--peek">
               {renderRail()}
             </aside>
           ) : null}

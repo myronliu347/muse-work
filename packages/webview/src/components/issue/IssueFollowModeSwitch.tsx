@@ -240,7 +240,7 @@ export function IssueFollowModeSwitch({
 
         </>
       ) : null}
-      {manual && issue.followSessionId ? (
+      {!disabled && manual && issue.followSessionId ? (
         <Tooltip text="打开人工跟进会话" position="bottom" wrap={false}>
           <button
             type="button"

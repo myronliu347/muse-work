@@ -98,6 +98,7 @@
 }
 
 .issue-detail-description {
+  margin-top: 6px;
   color: var(--text-secondary);
   font-size: 12.5px;
 }
@@ -108,6 +109,72 @@
 
 .issue-md > :last-child {
   margin-bottom: 0;
+}
+
+.issue-md {
+  min-width: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.issue-md p,
+.issue-md ul,
+.issue-md ol,
+.issue-md blockquote,
+.issue-md pre,
+.issue-md table {
+  margin: 6px 0;
+}
+
+.issue-md h1,
+.issue-md h2,
+.issue-md h3,
+.issue-md h4 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.issue-md ul,
+.issue-md ol {
+  padding-left: 1.2em;
+}
+
+.issue-md code {
+  font-size: 12px;
+}
+
+.issue-md pre {
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--surface-card);
+}
+
+.issue-md table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.issue-md th,
+.issue-md td {
+  padding: 4px 6px;
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.issue-md a {
+  color: var(--accent-text);
 }
 
 .issue-detail-meta {
@@ -888,6 +955,7 @@
 .issue-rail-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   padding: 12px 12px 8px;
   color: var(--text-primary);
@@ -1020,7 +1088,8 @@
 /* The toolbar is now a full-width dock bar above the scroll area; keep a
    normal gap between the bar and the Issue content. */
 .issue-detail {
-  padding-top: 18px;
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 
 .issue-detail-head {
@@ -1118,6 +1187,11 @@
   margin-top: 8px;
 }
 
+.issue-rail-section--closed {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 2px;
+}
+
 .issue-rail-section-head {
   display: flex;
   align-items: center;
@@ -1128,6 +1202,33 @@
 }
 
 .issue-rail-section-count {
+  color: var(--text-disabled);
+}
+
+.issue-rail-section-head--toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 10.5px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue-rail-section-head--toggle:hover {
+  color: var(--text-secondary);
+}
+
+.issue-rail-section-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.issue-rail-section-chevron {
+  margin-left: 2px;
+  font-size: 10px;
   color: var(--text-disabled);
 }
 
@@ -1166,7 +1267,12 @@
 
 .dock-detail-topbar > .issue-detail-head {
   position: static;
+  box-sizing: border-box;
+  height: var(--desktop-shell-titlebar-height, 38px);
+  min-height: var(--desktop-shell-titlebar-height, 38px);
   margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .issue-detail-toolbar-actions .issue-follow {

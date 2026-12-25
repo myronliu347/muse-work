@@ -14,6 +14,8 @@ export interface IssueProgressTimelineProps {
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  /** Details already shown elsewhere (e.g. the complete conclusion card). */
+  hiddenDetailTexts?: readonly string[];
 }
 
 function tone(kind: string, summary: string): string {
@@ -35,6 +37,7 @@ export function IssueProgressTimeline({
   hasMore = false,
   loadingMore = false,
   onLoadMore,
+  hiddenDetailTexts,
 }: IssueProgressTimelineProps) {
   const [expanded, setExpanded] = useState(false);
   if (nodes.length === 0) {
@@ -70,9 +73,9 @@ export function IssueProgressTimeline({
               ) : null}
             </div>
             <div className="issue-timeline-summary">{node.summary}</div>
-            {visibleIssueProgressDetail(node) ? (
+            {visibleIssueProgressDetail(node, hiddenDetailTexts) ? (
               <div className="issue-timeline-detail">
-                {visibleIssueProgressDetail(node)}
+                {visibleIssueProgressDetail(node, hiddenDetailTexts)}
               </div>
             ) : null}
           </div>

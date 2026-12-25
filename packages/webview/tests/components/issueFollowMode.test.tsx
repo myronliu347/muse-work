@@ -183,6 +183,25 @@ describe("IssueFollowModeSwitch", () => {
     expect(setIssueFollowMode).not.toHaveBeenCalled();
   });
 
+  it("hides the bound follow-session button after the issue is closed", () => {
+    render(
+      <IssueFollowModeSwitch
+        issue={issue({
+          status: "done",
+          followMode: "manual",
+          followSessionId: "f1",
+        })}
+        api={makeApi().api}
+        onUpdated={vi.fn()}
+        onOpenManualSession={vi.fn()}
+        disabled
+      />,
+    );
+
+    expect(screen.queryByTestId("issue-follow-menu")).toBeNull();
+    expect(screen.queryByTestId("issue-open-manual-session")).toBeNull();
+  });
+
   it("builds a worktree object when the worktree option is selected", async () => {
     const user = userEvent.setup();
     const { api, setIssueFollowMode } = makeApi();

@@ -254,6 +254,12 @@ describe("issue service", () => {
     });
     expect(done.status).toBe("done");
     expect(done.conclusion).toBe("做完了");
+    expect(
+      current.store
+        .listProgress(issue.id)
+        .nodes.find((node) => node.kind === "issue-status" && node.summary.includes("已完成"))
+        ?.detail,
+    ).toBeUndefined();
     expect(current.store.getTask(task.id)).toMatchObject({
       status: "failed",
       reason: "Issue 已完成",

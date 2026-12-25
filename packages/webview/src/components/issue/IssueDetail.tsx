@@ -202,6 +202,9 @@ export function IssueDetail({
     workdirFallback;
 
   const latest = progress[0];
+  const hiddenProgressDetails = [issue.conclusion, issue.cancelReason].filter(
+    (text): text is string => Boolean(text?.trim()),
+  );
   const lastCompletedResult = [...(detail?.tasks ?? [])]
     .filter((task) => task.status === "complete" && task.result?.trim())
     .sort((a, b) => b.updatedAt - a.updatedAt)[0]?.result?.trim();
@@ -536,9 +539,9 @@ export function IssueDetail({
               </span>
             </div>
             <div className="issue-latest-summary">{latest.summary}</div>
-            {visibleIssueProgressDetail(latest) ? (
+            {visibleIssueProgressDetail(latest, hiddenProgressDetails) ? (
               <div className="issue-latest-detail">
-                {visibleIssueProgressDetail(latest)}
+                {visibleIssueProgressDetail(latest, hiddenProgressDetails)}
               </div>
             ) : null}
           </div>
@@ -565,6 +568,7 @@ export function IssueDetail({
             hasMore={hasMoreProgress}
             loadingMore={loadingMore}
             onLoadMore={() => void loadMoreProgress()}
+            hiddenDetailTexts={hiddenProgressDetails}
           />
         )}
       </section>

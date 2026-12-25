@@ -520,6 +520,32 @@
   margin: 0;
 }
 
+.dock-detail-empty-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dock-detail-empty-action:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.dock-detail-empty-action .codicon {
+  color: inherit;
+  font-size: 13px;
+}
+
 .dock-detail-toolbar {
   gap: 8px;
   min-height: 36px;

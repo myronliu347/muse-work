@@ -422,7 +422,6 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
           issueId: issue.id,
           kind: "dispatch-finished",
           summary: `派发中止：${disposition}`,
-          detail: reason,
           taskId: dispatch.taskId,
           dispatchId: dispatch.id,
         });
@@ -460,7 +459,6 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
         issueId: issue.id,
         kind: "issue-status",
         summary: `Issue 状态：${ISSUE_STATUS_LABEL[issue.status]} → ${ISSUE_STATUS_LABEL[status]}`,
-        detail: reason,
       });
     });
     abortWorkers(activeDispatches.map((dispatch) => dispatch.workerId));
