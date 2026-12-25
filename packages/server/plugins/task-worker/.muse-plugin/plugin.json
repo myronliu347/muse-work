@@ -1,0 +1,8 @@
+{
+  "name": "task-worker",
+  "description": "Issue worker 会话：通过 mw 回报 Task 执行结果",
+  "version": "1.0.0",
+  "author": {
+    "name": "muse-work"
+  }
+}

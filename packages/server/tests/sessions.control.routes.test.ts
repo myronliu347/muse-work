@@ -236,6 +236,32 @@ user-invocable: true
     ).toBe(true);
   });
 
+  it("GET /skills exposes workflow skills only for assistant/follow sessions", async () => {
+    const app = await listen(async () => stubAgent());
+    const normal = app.ctx.store.create({
+      workdir: app.home,
+      model: "gpt-4.1",
+    });
+    const assistant = app.ctx.store.create({
+      workdir: app.home,
+      model: "gpt-4.1",
+      origin: "assistant",
+    });
+    const namesFor = async (sessionId?: string) => {
+      const query = new URLSearchParams({ workdir: app.home });
+      if (sessionId) query.set("sessionId", sessionId);
+      const res = await fetch(`${app.baseUrl}/skills?${query.toString()}`);
+      return ((await res.json()) as { skills: Array<{ name: string }> }).skills.map(
+        (skill) => skill.name,
+      );
+    };
+
+    expect(await namesFor()).not.toContain("issue:issue-management");
+    expect(await namesFor(normal.id)).not.toContain("issue:automation-management");
+    expect(await namesFor(assistant.id)).toContain("issue:issue-management");
+    expect(await namesFor(assistant.id)).toContain("issue:automation-management");
+  });
+
   it("GET slash-commands returns the agent's slash commands (handler stripped)", async () => {
     // 斜杠指令来自 agent.getSlashCommands（SDK 内置 /subtask + userInvocable
     // 技能），不返回硬编码系统指令；handler 函数不下发。

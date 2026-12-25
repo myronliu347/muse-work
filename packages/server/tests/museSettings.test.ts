@@ -87,7 +87,7 @@ describe("museSettings", () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const root = findServerPackageRoot(here);
     expect(root).toBeTruthy();
-    for (const name of ["issue", "automation"]) {
+    for (const name of ["issue", "task-worker"]) {
       const dir = resolvePluginDir(name);
       expect(dir).toBe(path.join(root as string, "plugins", name));
       expect(

@@ -1,5 +1,4 @@
 import { createWebSearchTool } from "../webSearchTool.js";
-import { createIssueTools } from "./issueTools.js";
 import { createMessageTools } from "./messageTools.js";
 import { compactText, tool, type AssistantToolDeps } from "./toolKit.js";
 
@@ -16,7 +15,6 @@ export function createAssistantTools(deps: AssistantToolDeps) {
     ),
   );
   return [
-    ...createIssueTools(deps),
     ...createMessageTools(deps),
     ...extras,
     createWebSearchTool({ home: deps.home, tavily: deps.tavily }),

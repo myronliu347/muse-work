@@ -129,6 +129,7 @@ export interface CreateSessionServicesOptions {
   createAgent?: CreateAgent;
   loadSubagentMessages?: CreateAppContextOptions["loadSubagentMessages"];
   getAssistantTools?: () => import("@muse-work/agent").ToolPlugin[];
+  issueSessionRole?: (sessionId: string) => "follow" | "worker" | null;
 }
 
 export function createSessionServices(
@@ -144,6 +145,7 @@ export function createSessionServices(
     createAgent: options.createAgent,
     loadSubagentMessages: options.loadSubagentMessages,
     getAssistantTools: options.getAssistantTools,
+    issueSessionRole: options.issueSessionRole,
   });
   hub.setSnapshotProvider(() => runner.snapshotEvents());
   return { store, hub, runner };
@@ -203,6 +205,12 @@ export function createAppContext(
     createAgent: options?.createAgent,
     loadSubagentMessages: options?.loadSubagentMessages,
     getAssistantTools: () => assistantTools ?? [],
+    issueSessionRole: (sessionId) =>
+      issues.getWorker(sessionId)
+        ? "worker"
+        : issues.getIssueByFollowSession(sessionId)
+          ? "follow"
+          : null,
   });
   // Rotated assistant segments lose their session link; adopt them once so the
   // dream allowlist (session records only) still sees the assistant's old days.

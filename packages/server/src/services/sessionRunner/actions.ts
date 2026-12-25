@@ -792,8 +792,8 @@ const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
       }
     },
 
-    async getSkillsForWorkdir(workdir) {
-      const skills = await agent.getSkillsForWorkdir(workdir);
+    async getSkillsForWorkdir(workdir, sessionId) {
+      const skills = await agent.getSkillsForWorkdir(workdir, sessionId);
       return skills.map(toSerializableSkill);
     },
 

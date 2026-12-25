@@ -294,14 +294,14 @@ CREATE INDEX dispatch_questions_dispatch_idx ON dispatch_questions(dispatch_id);
 
 - `pending`：已记下，没有 worker 在推进。
 - `working`：有 worker 在推进。
-- `waiting`：等待外部（必须 `waitReason`）。
+- `waiting`：等待外部（必须 `waitReason`），也用于交付后等用户审核/验收。
 - `needs_you`：等待用户回答（必须 `question`：Markdown 说明、2~4 个推荐选项、可自定义输入，单选）。
   - 用户提交：写 `answer`，状态仍为 `needs_you`；发事件给当前跟进方，不发自动状态变更。
   - 离开 `needs_you` 时清 question / answer。
 - `done`：完成（必须 `conclusion`）；不要求全部 Task complete。
 - `canceled`：取消（必须 `cancelReason`）。
 
-Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 `pending → working`，不自动做其他 Issue 状态迁移。
+Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 `pending → working`，不自动做其他 Issue 状态迁移。最后一个活跃 Dispatch 结束、所有 Task 都 complete 且没有待派发 Task 时，跟进方必须把 Issue 从 `working` 收敛：默认 `waiting`（waitReason「等待用户审核/验收」），不能停在 `working`，也不能自动 `done`；用户明确确认完成（或事先授权）才 `done`，需要用户回答具体问题才 `needs_you`。
 
 - `done` / `canceled` 都停掉活跃 worker。
 - `canceled`：所有未完成 Task 置 `failed`，reason 记取消原因（已 complete 的保留）。
@@ -359,7 +359,7 @@ Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 
   - 切换模式只改 followMode；不换 Issue / Task，绑定保留；进行中的 worker 不受影响；新接手方收到 Issue 快照。事件发给当前跟进方；只有当前跟进方能改状态、创建 Task、dispatch。
   - **例外：Issue 进入 `done` / `canceled` 时，不论 followMode 是 assistant 还是 manual，都要额外给助手发一条 `issue-closed` 事件**，带 `issueId, title, status, conclusion/cancelReason`。人工跟进时这不会把普通 worker 事件发给助手，只通知关闭结果。
   - Issue done/canceled 后绑定会话与 worker 会话都保留可查看，但不能再切换 followMode（绑定保留；要换先 reopen）。
-- 助手跟进模式：当前 `assistant` 负责同样的事。Issue/Task 专用操作统一走 `mw` CLI + `issue-management` skill（不再为它们单独注册一批助手工具）；`ResolvePermission` 工具保留，用于处理 worker 的权限事件。
+- 助手跟进模式：当前 `assistant` 负责同样的事。Issue/Task/权限操作统一走 `mw` CLI + `issue-management` skill，不再注册专用的助手工具。
 
 ## CLI（mw）与 skill
 
@@ -461,7 +461,7 @@ mw permission list [--dispatch <dispatchId>]
 mw permission resolve <permissionId> --dispatch <dispatchId> --allow|--deny [--message "..."]
 ```
 
-助手侧仍保留 `ResolvePermission` 工具，但参数也改为 `dispatchId` + `permissionId`；人工跟进会话用 `mw permission resolve`。权限事件带 `permissionId / dispatchId / issueId / taskId / sessionId / toolName / description`。
+助手和人工跟进会话都用 `mw permission resolve`。权限事件带 `permissionId / dispatchId / issueId / taskId / sessionId / toolName / description`。`toolName` 为 `AskUserQuestion` 时先转为 Issue `needs_you` 表单，用户回答（`issue-answer`）后再用 `mw permission resolve --allow --message '<JSON>'` 把答案回给 worker，并把 Issue 设回 working。
 
 ## 助手联动（事件）
 
@@ -489,7 +489,7 @@ mw permission resolve <permissionId> --dispatch <dispatchId> --allow|--deny [--m
 | `worker-stalled` | 活跃 Dispatch 超过 30 分钟无活动 | `issueId, taskId, dispatchId, lastActivityAt` | 提醒；不改状态。看 transcript，`work send` / `work stop` / `work retry` 由跟进方决定 |
 | `worker-question` | worker 调 `mw work ask` | `questionId, dispatchId, issueId, taskId, question, options?` | 能答就 `mw work send`；要用户拍板就把 Issue 设为 `needs_you` |
 | `issue-answer` | 用户在详情页提交 `needs_you` 表单 | `issueId, question, answer` | 用 `mw work send` 把答案回给 worker，或继续派 Task |
-| `permission` | worker 会话请求权限 | `permissionId, dispatchId, issueId, taskId, sessionId, toolName, description` | 用 `ResolvePermission`；拿不准先 `SendMessage` 问用户 |
+| `permission` | worker 会话请求权限 | `permissionId, dispatchId, issueId, taskId, sessionId, toolName, description` | 普通工具权限用 `mw permission resolve`；`AskUserQuestion` 先转 `needs_you`，等 `issue-answer` 后再带答案 resolve |
 | `issue-changed`（人工操作） | 用户在详情页重开/切到助手跟进 | `issueId, 状态/结论/原因` | 更新判断；重开或新接手先 `mw issue get` |
 | `issue-closed` | Issue 进入 done / canceled（**任何跟进模式都给助手**） | `issueId, title, status, conclusion? / cancelReason?` | 知道这件事已关闭；不再对已关闭 Issue 派活 |
 | `issue-snapshot` | 从 manual 切回 assistant | Issue 快照 | 先读 Issue 再动 |

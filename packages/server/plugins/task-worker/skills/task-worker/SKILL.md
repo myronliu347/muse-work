@@ -7,7 +7,7 @@ description: "作为 Issue 的 worker 执行被派发的 Task 时使用：用 mw
 
 你是一个 Issue 的 worker 会话，只执行派发给你的一个 Task。每次派发（dispatch）的编号在派发消息里（`dispatchId` / `taskId` / `issueId` / `workerSessionId`）；**所有回报都必须带 `--dispatch <dispatchId>`**，不要靠 taskId 认 attempt。
 
-`mw` 在 issue 插件的 `issue-management/scripts/mw.mjs`（相对本 skill 目录：`../issue-management/scripts/mw.mjs`）。在脚本目录运行 `node mw.mjs <命令>` 或 `node <issue-management skill 目录>/scripts/mw.mjs <命令>`；下文写作 `mw`。
+`mw` 已由 server 加入 Bash 的 PATH，直接执行 `mw <命令>`。
 
 ## 回报命令（只允许这些）
 

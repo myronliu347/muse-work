@@ -277,7 +277,7 @@ export interface SessionRunner {
   getWorkflowRuns(sessionId: string): Promise<unknown[]>;
   stopWorkflowRun(sessionId: string, runId: string): Promise<{ ok: true }>;
   getSlashCommands(sessionId: string): Promise<unknown[]>;
-  getSkillsForWorkdir(workdir: string): Promise<unknown[]>;
+  getSkillsForWorkdir(workdir: string, sessionId?: string): Promise<unknown[]>;
   invalidateSkillsListCache(): void;
 }
 
@@ -335,6 +335,11 @@ export interface CreateSessionRunnerOptions {
   /** True when this session is an Issue planning session (deny source-code writes). */
   /** Tools injected only into the assistant session. */
   getAssistantTools?: () => import("@muse-work/agent").ToolPlugin[];
+  /**
+   * Issue/automation plugins only load in assistant and manual follow sessions;
+   * worker sessions get just the task-worker skill.
+   */
+  issueSessionRole?: (sessionId: string) => "follow" | "worker" | null;
 }
 
 /**
@@ -385,7 +390,7 @@ export interface AgentLayer {
     truncated?: boolean;
   } | null>;
   reconcileBackgroundTasks(sessionId: string): Promise<unknown[]>;
-  getSkillsForWorkdir(workdir: string): Promise<unknown[]>;
+  getSkillsForWorkdir(workdir: string, sessionId?: string): Promise<unknown[]>;
   invalidateSkillsListCache(): void;
 }
 

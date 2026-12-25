@@ -586,7 +586,7 @@ describe("sessionRunner concurrency / dispose", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("passes local plugins for each enabled builtin plugin", async () => {
+  it("does not pass workflow plugins to ordinary sessions", async () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-runner-sp-on-"));
     saveProvidersConfig(
       {
@@ -597,6 +597,7 @@ describe("sessionRunner concurrency / dispose", () => {
       home,
     );
     let seenPlugins: unknown;
+    let created = false;
     const provider: AiProvider = {
       id: "openai-compatible",
       displayName: "OpenAI Compatible",
@@ -635,6 +636,7 @@ describe("sessionRunner concurrency / dispose", () => {
       registry,
       home,
       createAgent: async (options) => {
+        created = true;
         seenPlugins = options.plugins;
         return {
           sendMessage: async () => {},
@@ -645,17 +647,8 @@ describe("sessionRunner concurrency / dispose", () => {
 
     const session = store.create({ workdir: home, model: "gpt-4.1" });
     await runner.sendMessage(session.id, "hello");
-    await expect.poll(() => seenPlugins !== undefined).toBe(true);
-    expect(seenPlugins).toEqual([
-      {
-        type: "local",
-        path: expect.stringMatching(/plugins[\\/]issue$/),
-      },
-      {
-        type: "local",
-        path: expect.stringMatching(/plugins[\\/]automation$/),
-      },
-    ]);
+    await expect.poll(() => created).toBe(true);
+    expect(seenPlugins).toBeUndefined();
   });
 
   it("passes a per-session logger into createAgent", async () => {
@@ -952,7 +945,7 @@ describe("sessionRunner concurrency / dispose", () => {
     await expect.poll(() => store.get(session.id)?.status).toBe("idle");
   });
 
-  it("mounts issue plugin on default sessions but not issue-exec", async () => {
+  it("mounts the merged issue plugin only in assistant and follow sessions", async () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-runner-issue-plugin-"));
     saveProvidersConfig(
       {
@@ -996,11 +989,13 @@ describe("sessionRunner concurrency / dispose", () => {
     const store = createSessionStore({ home });
     const hub = createWsHub();
     const registry = createProviderRegistry([provider], home);
+    const roles = new Map<string, "follow" | "worker">();
     const runner = createSessionRunner({
       store,
       hub,
       registry,
       home,
+      issueSessionRole: (sessionId) => roles.get(sessionId) ?? null,
       getAssistantTools: () => [
         {
           name: "CreateIssue",
@@ -1035,21 +1030,31 @@ describe("sessionRunner concurrency / dispose", () => {
     });
     await runner.sendMessage(normal.id, "hi");
     await expect.poll(() => seen.length).toBe(1);
-    expect(JSON.stringify(seen[0].plugins)).toContain("plugins/issue");
-    expect(JSON.stringify(seen[0].plugins)).toContain("plugins/automation");
+    expect(seen[0]?.plugins ?? []).toEqual([]);
     expect(seen[0].tools).toEqual(["WebSearch"]);
 
-    const exec = store.create({
+    const worker = store.create({
       workdir: home,
       model: "gpt-4.1",
-      agentName: "execute",
     });
-    await runner.sendMessage(exec.id, "hi");
+    roles.set(worker.id, "worker");
+    await runner.sendMessage(worker.id, "hi");
     await expect.poll(() => seen.length).toBe(2);
-    // Worker sessions are normal sessions now: the issue plugin (mw + skills)
-    // is mounted so workers can report via `mw work ...`.
-    expect(JSON.stringify(seen[1].plugins ?? [])).toContain("plugins/issue");
+    expect(JSON.stringify(seen[1].plugins ?? [])).toContain("plugins/task-worker");
+    expect(JSON.stringify(seen[1].plugins ?? [])).not.toContain("plugins/issue");
     expect(seen[1].tools).toEqual(["WebSearch"]);
+
+    const follow = store.create({
+      workdir: home,
+      model: "gpt-4.1",
+    });
+    roles.set(follow.id, "follow");
+    await runner.sendMessage(follow.id, "hi");
+    await expect.poll(() => seen.length).toBe(3);
+    expect(JSON.stringify(seen[2].plugins ?? [])).toContain("plugins/issue");
+    expect(JSON.stringify(seen[2].plugins ?? [])).not.toContain("plugins/automation");
+    expect(JSON.stringify(seen[2].plugins ?? [])).not.toContain("plugins/task-worker");
+    expect(seen[2].tools).toEqual(["WebSearch"]);
 
     const automation = store.create({
       workdir: home,
@@ -1058,10 +1063,9 @@ describe("sessionRunner concurrency / dispose", () => {
       origin: "automation",
     });
     await runner.sendMessage(automation.id, "hi");
-    await expect.poll(() => seen.length).toBe(3);
-    expect(JSON.stringify(seen[2].plugins ?? [])).not.toContain("plugins/issue");
-    expect(JSON.stringify(seen[2].plugins ?? [])).not.toContain("plugins/automation");
-    expect(seen[2].tools).toEqual(["WebSearch"]);
+    await expect.poll(() => seen.length).toBe(4);
+    expect(seen[3]?.plugins ?? []).toEqual([]);
+    expect(seen[3].tools).toEqual(["WebSearch"]);
 
     const assistant = store.create({
       workdir: home,
@@ -1069,7 +1073,9 @@ describe("sessionRunner concurrency / dispose", () => {
       origin: "assistant",
     });
     await runner.sendMessage(assistant.id, "hi");
-    await expect.poll(() => seen.length).toBe(4);
-    expect(seen[3].tools).toEqual(["CreateIssue", "WebSearch"]);
+    await expect.poll(() => seen.length).toBe(5);
+    expect(JSON.stringify(seen[4].plugins ?? [])).toContain("plugins/issue");
+    expect(JSON.stringify(seen[4].plugins ?? [])).not.toContain("plugins/automation");
+    expect(seen[4].tools).toEqual(["CreateIssue", "WebSearch"]);
   });
 });

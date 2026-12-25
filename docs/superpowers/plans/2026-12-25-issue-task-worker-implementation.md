@@ -66,7 +66,7 @@ packages/server/src/services/
 │   │                                            issue-closed/issue-changed/issue-snapshot/permission
 │   ├── runtime.ts                             ~ 新事件分组
 │   ├── observe.ts                             ~ 删除旧 issue 回合事件/权限事件，改新事件
-│   ├── tools/issueTools.ts                    ~ 只保留 ResolvePermission（dispatchId + permissionId）
+│   ├── tools/issueTools.ts                    ~ 删除（权限也改走 mw CLI）
 │   ├── tools/index.ts                         ~ 挂载更新
 │   ├── tools/toolKit.ts                       ~ 去掉 recordIssueUpdate/openIssue 旧 deps
 │   └── tools/messageTools.ts                  ~ 去掉旧 issueId/replyPending 语义
@@ -82,7 +82,7 @@ packages/server/plugins/issue/skills/
 ├── issue-management/scripts/mw.mjs            + 新的 mw CLI
 ├── issue-management/scripts/issue.mjs         - 旧 CLI
 └── task-worker/SKILL.md                       + worker 回报 skill
-packages/server/plugins/automation/skills/automation-management/SKILL.md  ~ Issue 触发器描述
+packages/server/plugins/issue/skills/automation-management/SKILL.md  ~ Issue 触发器描述
 scripts/cleanup-closed-issue-sessions.mjs      -（旧模式脚本）
 ```
 
@@ -245,8 +245,7 @@ Webview 测试：`issueTab.test.tsx`、`IssueSessionHeader.test.tsx`、`NewIssue
 目标：新事件只发给当前跟进方（Issue 关闭额外通知助手），助手能按新模型工作。
 
 改动：
-- `assistant/tools/issueTools.ts`：删除旧的 Issue/Task 专用工具；保留 `ResolvePermission`
-  （参数改 `dispatchId` + `permissionId`）；其余操作统一靠 skill 的 `mw` + Bash。
+- `assistant/tools/issueTools.ts`：删除旧的 Issue/Task 专用工具；权限也统一走 skill 的 `mw permission resolve` + Bash。
 - `assistant/prompt.ts`：按新主链路重写（Issue → Task → Dispatch → worker-turn → 决策）；
   用户 chat 先 SendMessage；`needs_you`/waiting/done/cancel；`issue-closed` 仍通知助手。
 - `assistant/events.ts` / `runtime.ts` / `observe.ts`：

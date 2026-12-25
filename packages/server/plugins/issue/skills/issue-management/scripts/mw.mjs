@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * mw — Issue / Task / Worker / Dispatch / Permission CLI.
+ * mw — Issue / Task / Worker / Dispatch / Permission / Automation CLI.
  *
  * Calls the local muse-work server REST API. Base URL discovery:
  *   MUSE_SERVER_URL → server-url file under the muse home → http://127.0.0.1:$MUSE_SERVER_PORT (8787).
@@ -46,6 +46,7 @@ const BOOLEAN_FLAGS = new Set([
   "allow",
   "deny",
   "help",
+  "remind",
 ]);
 
 class CliError extends Error {
@@ -288,6 +289,21 @@ Worker / Permission:
   mw worker list <issueId> [--active]
   mw permission list [--dispatch D]
   mw permission resolve <permissionId> --dispatch D --allow|--deny [--message M]
+
+Automation:
+  mw automation create --name N (--prompt P --workdir W | --remind --hint H) [--hint H]
+                       [--cron EXPR]... [--issue-events created,working] [--description D]
+                       [--model M] [--agent A]
+  mw automation list
+  mw automation get --id ID
+  mw automation update --id ID [--name N] [--prompt P] [--workdir W] [--hint H]
+                       [--remind] [--description D] [--model M] [--agent A]
+                       [--cron EXPR]... [--issue-events E]
+  mw automation enable --id ID
+  mw automation disable --id ID
+  mw automation run --id ID
+  mw automation runs --id ID
+  mw automation delete --id ID
 `);
 }
 
@@ -313,6 +329,9 @@ async function main() {
   }
   if (group === "permission") {
     return handlePermission(action, rest, opts);
+  }
+  if (group === "automation") {
+    return handleAutomation(action, rest, opts);
   }
   if (group === "work-start") {
     return handleWork("start", [action, ...rest].filter(Boolean), opts);
@@ -758,6 +777,146 @@ async function handleWorker(action, rest, opts) {
     );
   }
   throw new CliError("unknown_command", `unknown worker command: ${String(action)}`);
+}
+
+
+async function handleAutomation(action, rest, opts) {
+  const id =
+    action && action !== "create" && action !== "list"
+      ? requireOne(opts, "id")
+      : "";
+  if (action === "create") {
+    const name = requireOne(opts, "name");
+    const remind = opts.remind === true;
+    if (remind) {
+      requireOne(opts, "hint");
+    } else {
+      requireOne(opts, "prompt");
+      requireOne(opts, "workdir");
+    }
+    const body = {
+      name,
+      prompt: one(opts, "prompt") ?? "",
+      workdir: one(opts, "workdir") ?? "",
+      triggers: automationTriggersFrom(opts),
+    };
+    if (remind) body.mode = "remind";
+    applyAutomationFields(opts, body);
+    const ready = remind
+      ? Boolean(String(one(opts, "hint") ?? "").trim()) && body.triggers.length > 0
+      : Boolean(body.prompt.trim()) &&
+        Boolean(body.workdir.trim()) &&
+        body.triggers.length > 0;
+    if (ready) body.enabled = true;
+    const result = await request("POST", "/automations", { body });
+    return emit(opts, result, ({ automation }) => automationBrief(automation));
+  }
+  if (action === "list") {
+    const result = await request("GET", "/automations");
+    return emit(opts, result, ({ automations }) =>
+      automations.length
+        ? automations.map((automation) => automationBrief(automation)).join("\n\n")
+        : "(no automations)",
+    );
+  }
+  if (action === "get") {
+    const result = await request("GET", `/automations/${encodeURIComponent(id)}`);
+    return emit(opts, result, ({ automation }) => automationBrief(automation));
+  }
+  if (action === "update") {
+    const body = {};
+    applyAutomationFields(opts, body);
+    if (automationHasTriggerArgs(opts)) body.triggers = automationTriggersFrom(opts);
+    const result = await request("PATCH", `/automations/${encodeURIComponent(id)}`, {
+      body,
+    });
+    return emit(opts, result, ({ automation }) => automationBrief(automation));
+  }
+  if (action === "enable" || action === "disable") {
+    const result = await request(
+      "POST",
+      `/automations/${encodeURIComponent(id)}/${action}`,
+      { body: {} },
+    );
+    return emit(opts, result, ({ automation }) => automationBrief(automation));
+  }
+  if (action === "run") {
+    const result = await request("POST", `/automations/${encodeURIComponent(id)}/run`, {
+      body: {},
+    });
+    return emit(opts, result, ({ run }) => automationRunLine(run));
+  }
+  if (action === "runs") {
+    const result = await request("GET", `/automations/${encodeURIComponent(id)}/runs`);
+    return emit(opts, result, ({ runs }) =>
+      runs.length ? runs.map((run) => automationRunLine(run)).join("\n") : "(no runs)",
+    );
+  }
+  if (action === "delete") {
+    const result = await request("DELETE", `/automations/${encodeURIComponent(id)}`);
+    return emit(opts, result, () => `deleted automation ${id}`);
+  }
+  throw new CliError("unknown_command", `unknown automation command: ${String(action)}`);
+}
+
+function automationTriggersFrom(opts) {
+  const triggers = [];
+  for (const expr of many(opts, "cron")) {
+    triggers.push({ type: "cron", expr });
+  }
+  const events = many(opts, "issue-events").flatMap((value) => commaList(value));
+  if (events.length > 0) triggers.push({ type: "issue", events });
+  return triggers;
+}
+
+function automationHasTriggerArgs(opts) {
+  return many(opts, "cron").length > 0 || one(opts, "issue-events") !== undefined;
+}
+
+function applyAutomationFields(opts, body) {
+  const fields = [
+    ["name", "name"],
+    ["prompt", "prompt"],
+    ["workdir", "workdir"],
+    ["description", "description"],
+    ["model", "model"],
+    ["agent", "agentName"],
+    ["hint", "assistantHint"],
+  ];
+  for (const [flag, field] of fields) {
+    const value = one(opts, flag);
+    if (value !== undefined) body[field] = value;
+  }
+  if (opts.remind) body.mode = "remind";
+}
+
+function automationTriggerText(trigger) {
+  if (!trigger || typeof trigger !== "object") return "";
+  if (trigger.type === "cron") return `cron:${trigger.expr}`;
+  if (trigger.type === "issue") return `issue:${(trigger.events ?? []).join(",")}`;
+  if (trigger.type === "once") return `once:${trigger.at}`;
+  return String(trigger.type ?? "");
+}
+
+function automationLine(automation) {
+  return `${automation.id}  [${automation.enabled ? "enabled" : "disabled"}]  [${automation.mode ?? "agent"}]  ${automation.name}`;
+}
+
+function automationBrief(automation) {
+  const lines = [automationLine(automation)];
+  if (automation.description) lines.push(`description: ${automation.description}`);
+  if (automation.workdir) lines.push(`workdir: ${automation.workdir}`);
+  if (automation.assistantHint) lines.push(`assistantHint: ${automation.assistantHint}`);
+  const triggers = (automation.triggers ?? [])
+    .map(automationTriggerText)
+    .filter(Boolean);
+  if (triggers.length > 0) lines.push(`triggers: ${triggers.join(" | ")}`);
+  return lines.join("\n");
+}
+
+function automationRunLine(run) {
+  const at = run.startedAt ? new Date(run.startedAt).toISOString() : "";
+  return `${run.id}  [${run.status}]  ${run.trigger?.type ?? "unknown"}${at ? `  ${at}` : ""}`;
 }
 
 async function handlePermission(action, rest, opts) {

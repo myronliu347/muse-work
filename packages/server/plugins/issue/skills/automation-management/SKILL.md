@@ -5,9 +5,9 @@ description: "用户要创建、查看、修改、启用、停用、立即跑或
 
 # 自动化管理
 
-你负责在本机创建与管理自动化规则。操作通过同目录下的 `scripts/automation.mjs` 调用本地 REST API。
+你负责在本机创建与管理自动化规则。所有操作都走 `mw automation` 命令。
 
-**自动化运行会话不会挂载本插件**，因此无人值守运行看不到这些命令。只在普通 / 助手 / 人工跟进会话里创建和管理规则。
+本插件只在助手和人工跟进会话里加载；自动化运行会话、worker 和普通会话看不到这些命令。只在助手和人工跟进会话里创建和管理规则。
 
 ## 何时不要用
 
@@ -27,7 +27,7 @@ description: "用户要创建、查看、修改、启用、停用、立即跑或
 
 ## 禁止
 
-- **不要用 issue 插件去 `dispatch`、改 Issue 状态或关单。** 本 skill 只管自动化规则本身。
+- **不要用同一插件的 issue 命令去 `dispatch`、改 Issue 状态或关单。** 本 skill 只管自动化规则本身。
 
 ## 触发器
 
@@ -45,19 +45,19 @@ description: "用户要创建、查看、修改、启用、停用、立即跑或
 
 ## 命令速查
 
-在 skill 的 `scripts/` 目录执行（Base URL：`MUSE_SERVER_URL`，或 `MUSE_HOME` 下的 `server-url` 文件，否则 `http://127.0.0.1:$MUSE_SERVER_PORT`，端口默认 8787）：
+直接执行 `mw automation ...`（`mw` 已由 server 加入 Bash 的 PATH；默认输出摘要，加 `--json` 输出 `{ok,result}`）：
 
 ```bash
-node automation.mjs create --name "名称" --prompt "指令" --workdir /abs/path --hint "收到后把结论发回提问的频道" [--cron "0 9 * * *"] [--cron "0 18 * * *"] [--issue-events created,review] [--description D] [--model M] [--agent A]
-node automation.mjs create --remind --name "站会" --hint "提醒用户该开站会了" --cron "30 9 * * 1-5"
-node automation.mjs list
-node automation.mjs get --id ID
-node automation.mjs update --id ID [--name N] [--prompt P] [--workdir W] [--hint H] [--remind] [--description D] [--model M] [--agent A] [--cron EXPR] [--issue-events E]
-node automation.mjs enable --id ID
-node automation.mjs disable --id ID
-node automation.mjs run --id ID
-node automation.mjs runs --id ID
-node automation.mjs delete --id ID
+mw automation create --name "名称" --prompt "指令" --workdir /abs/path --hint "收到后把结论发回提问的频道" [--cron "0 9 * * *"] [--cron "0 18 * * *"] [--issue-events created,review] [--description D] [--model M] [--agent A]
+mw automation create --remind --name "站会" --hint "提醒用户该开站会了" --cron "30 9 * * 1-5"
+mw automation list
+mw automation get --id ID
+mw automation update --id ID [--name N] [--prompt P] [--workdir W] [--hint H] [--remind] [--description D] [--model M] [--agent A] [--cron EXPR] [--issue-events E]
+mw automation enable --id ID
+mw automation disable --id ID
+mw automation run --id ID
+mw automation runs --id ID
+mw automation delete --id ID
 ```
 
 `run` 是立即跑一轮（调试 prompt）；规则必须已启用。`disable` 之后 cron / Issue / 立即运行都不会再 enqueue。

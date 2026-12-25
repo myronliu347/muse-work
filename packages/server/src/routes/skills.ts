@@ -18,7 +18,8 @@ skillsRoutes.get("/skills", async (c) => {
     return c.json({ error: "workdir query parameter is required" }, 400);
   }
   try {
-    const skills = await ctx.runner.getSkillsForWorkdir(workdir);
+    const sessionId = c.req.query("sessionId")?.trim() || undefined;
+    const skills = await ctx.runner.getSkillsForWorkdir(workdir, sessionId);
     return c.json({ skills });
   } catch (err) {
     return c.json(

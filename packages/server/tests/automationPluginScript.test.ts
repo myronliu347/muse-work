@@ -12,26 +12,32 @@ const SCRIPT = path.join(
   import.meta.dirname,
   "..",
   "plugins",
-  "automation",
+  "issue",
   "skills",
-  "automation-management",
+  "issue-management",
   "scripts",
-  "automation.mjs",
+  "mw.mjs",
 );
 
-async function runScript(
+async function runAutomation<T = unknown>(
   args: string[],
   env: NodeJS.ProcessEnv,
-): Promise<{ stdout: string }> {
+): Promise<T> {
   // Must be async execFile: execFileSync would block the event loop and
   // deadlock the in-process listenTestApp HTTP server.
-  return execFileAsync(process.execPath, [SCRIPT, ...args], {
-    encoding: "utf8",
-    env,
-  });
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [SCRIPT, "automation", ...args, "--json"],
+    { encoding: "utf8", env },
+  );
+  const parsed = JSON.parse(stdout) as { ok?: boolean; result?: T };
+  if (!parsed.ok || parsed.result === undefined) {
+    throw new Error(stdout);
+  }
+  return parsed.result;
 }
 
-describe("automation plugin script (automation.mjs)", () => {
+describe("automation via mw automation", () => {
   let server: Server | undefined;
   let home: string | undefined;
 
@@ -46,7 +52,14 @@ describe("automation plugin script (automation.mjs)", () => {
     server = app.server;
     home = app.home;
 
-    const { stdout } = await runScript(
+    const { automation: parsed } = await runAutomation<{
+      automation: {
+        name?: string;
+        prompt?: string;
+        workdir?: string;
+        triggers?: Array<{ type: string; expr?: string }>;
+      };
+    }>(
       [
         "create",
         "--name",
@@ -60,12 +73,6 @@ describe("automation plugin script (automation.mjs)", () => {
       ],
       { ...process.env, MUSE_SERVER_URL: app.baseUrl },
     );
-    const parsed = JSON.parse(stdout) as {
-      name?: string;
-      prompt?: string;
-      workdir?: string;
-      triggers?: Array<{ type: string; expr?: string }>;
-    };
     expect(parsed.name).toBe("巡检");
     expect(parsed.prompt).toBe("检查 changelog");
     expect(parsed.workdir).toBe(app.home);
@@ -87,7 +94,9 @@ describe("automation plugin script (automation.mjs)", () => {
       MUSE_HOME_DIR: _hd,
       ...rest
     } = process.env;
-    const { stdout } = await runScript(
+    const { automation: parsed } = await runAutomation<{
+      automation: { name?: string };
+    }>(
       [
         "create",
         "--name",
@@ -101,7 +110,6 @@ describe("automation plugin script (automation.mjs)", () => {
       ],
       { ...rest, MUSE_HOME: home },
     );
-    const parsed = JSON.parse(stdout) as { name?: string };
     expect(parsed.name).toBe("端口文件自动化");
   });
 
@@ -111,7 +119,16 @@ describe("automation plugin script (automation.mjs)", () => {
     home = app.home;
     const env = { ...process.env, MUSE_SERVER_URL: app.baseUrl };
 
-    const createdOut = await runScript(
+    const { automation: created } = await runAutomation<{
+      automation: {
+        id: string;
+        enabled: boolean;
+        description: string;
+        model?: string;
+        agentName?: string;
+        triggers: Array<{ type: string }>;
+      };
+    }>(
       [
         "create",
         "--name",
@@ -135,14 +152,6 @@ describe("automation plugin script (automation.mjs)", () => {
       ],
       env,
     );
-    const created = JSON.parse(createdOut.stdout) as {
-      id: string;
-      enabled: boolean;
-      description: string;
-      model?: string;
-      agentName?: string;
-      triggers: Array<{ type: string }>;
-    };
     expect(created.enabled).toBe(true);
     expect(created.description).toBe("每日");
     expect(created.model).toBe("fast");
@@ -153,36 +162,36 @@ describe("automation plugin script (automation.mjs)", () => {
       { type: "issue", events: ["created", "working"] },
     ]);
 
-    const listed = JSON.parse((await runScript(["list"], env)).stdout) as {
+    const listed = await runAutomation<{
       automations: Array<{ id: string }>;
-    };
+    }>(["list"], env);
     expect(listed.automations.map((a) => a.id)).toContain(created.id);
 
-    const got = JSON.parse(
-      (await runScript(["get", "--id", created.id], env)).stdout,
-    ) as { id: string };
+    const { automation: got } = await runAutomation<{
+      automation: { id: string };
+    }>(["get", "--id", created.id], env);
     expect(got.id).toBe(created.id);
 
-    const disabled = JSON.parse(
-      (await runScript(["disable", "--id", created.id], env)).stdout,
-    ) as { enabled: boolean };
+    const { automation: disabled } = await runAutomation<{
+      automation: { enabled: boolean };
+    }>(["disable", "--id", created.id], env);
     expect(disabled.enabled).toBe(false);
 
-    const enabled = JSON.parse(
-      (await runScript(["enable", "--id", created.id], env)).stdout,
-    ) as { enabled: boolean };
+    const { automation: enabled } = await runAutomation<{
+      automation: { enabled: boolean };
+    }>(["enable", "--id", created.id], env);
     expect(enabled.enabled).toBe(true);
 
-    const run = JSON.parse(
-      (await runScript(["run", "--id", created.id], env)).stdout,
-    ) as { status?: string; trigger?: { type?: string } };
+    const { run } = await runAutomation<{
+      run: { status?: string; trigger?: { type?: string } };
+    }>(["run", "--id", created.id], env);
     expect(run.status).toBe("running");
     expect(run.trigger?.type).toBe("manual");
 
-    const runs = JSON.parse(
-      (await runScript(["runs", "--id", created.id], env)).stdout,
-    ) as { runs?: Array<{ id: string }> };
-    expect(runs.runs).toHaveLength(1);
+    const { runs } = await runAutomation<{
+      runs: Array<{ id: string }>;
+    }>(["runs", "--id", created.id], env);
+    expect(runs).toHaveLength(1);
   });
 
   it("create --remind --hint 不需要 prompt 和 workdir", async () => {
@@ -191,7 +200,14 @@ describe("automation plugin script (automation.mjs)", () => {
     home = app.home;
     const env = { ...process.env, MUSE_SERVER_URL: app.baseUrl };
 
-    const { stdout } = await runScript(
+    const { automation: parsed } = await runAutomation<{
+      automation: {
+        mode?: string;
+        assistantHint?: string;
+        enabled?: boolean;
+        prompt?: string;
+      };
+    }>(
       [
         "create",
         "--remind",
@@ -204,12 +220,6 @@ describe("automation plugin script (automation.mjs)", () => {
       ],
       env,
     );
-    const parsed = JSON.parse(stdout) as {
-      mode?: string;
-      assistantHint?: string;
-      enabled?: boolean;
-      prompt?: string;
-    };
     expect(parsed.mode).toBe("remind");
     expect(parsed.assistantHint).toBe("提醒用户开站会");
     expect(parsed.enabled).toBe(true);
@@ -222,7 +232,16 @@ describe("automation plugin script (automation.mjs)", () => {
     home = app.home;
     const env = { ...process.env, MUSE_SERVER_URL: app.baseUrl };
 
-    const { stdout } = await runScript(
+    const { automation: parsed } = await runAutomation<{
+      automation: {
+        triggers: Array<{
+          type: string;
+          events?: string[];
+          tags?: string[];
+          priority?: string;
+        }>;
+      };
+    }>(
       [
         "create",
         "--name",
@@ -236,14 +255,6 @@ describe("automation plugin script (automation.mjs)", () => {
       ],
       env,
     );
-    const parsed = JSON.parse(stdout) as {
-      triggers: Array<{
-        type: string;
-        events?: string[];
-        tags?: string[];
-        priority?: string;
-      }>;
-    };
     expect(parsed.triggers).toEqual([
       { type: "issue", events: ["working", "done", "reopened"] },
     ]);

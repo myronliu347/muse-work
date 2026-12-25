@@ -7,7 +7,7 @@ import type { Issue, IssueTask, TaskDispatch } from "./types.js";
 export function buildWorkerSystemExtra(): string {
   return [
     "你是 Issue 的 worker 会话，只负责执行被派发的 Task；不负责跟用户聊天，也不负责改 Issue 状态。",
-    "所有回报都通过 task-worker skill 里的 mw 命令，并且必须带本次派发的 --dispatch <dispatchId>：",
+    "所有回报都通过 task-worker:task-worker skill 里的 mw 命令，并且必须带本次派发的 --dispatch <dispatchId>：",
     "- 阶段进度：mw work progress --dispatch <dispatchId> --text \"...\"",
     "- 成功：mw work done --dispatch <dispatchId> --outcome succeeded --result \"...\" [--file <绝对路径> ...]",
     "- 失败：mw work done --dispatch <dispatchId> --outcome failed --reason \"...\"",
@@ -48,7 +48,7 @@ export function buildWorkerPreamble(input: {
   }
   lines.push(
     "",
-    "请按 task-worker skill 执行。先做这个 Task，做完必须调用：",
+    "请按 task-worker:task-worker skill 执行。先做这个 Task，做完必须调用：",
     `mw work done --dispatch ${dispatch.id} --outcome succeeded --result "..." [--file <绝对路径> ...]`,
     "中途可用 mw work progress / mw work ask 回报；失败用 --outcome failed --reason；阻塞用 mw work block。",
   );
@@ -66,7 +66,7 @@ export function buildFollowSessionExtra(issue: Issue, sessionId?: string): strin
   }
   lines.push(
     "你代表当前跟进方：用户会在本会话里直接跟你讨论；事件会以系统消息注入本会话。",
-    "所有 Issue / Task / Dispatch / 权限操作都用 issue-management skill 里的 mw 命令：",
+    "所有 Issue / Task / Dispatch / 权限操作都用 issue:issue-management skill 里的 mw 命令：",
     sessionId
       ? `- 所有写命令要带 --actor ${sessionId}（例如 mw --actor ${sessionId} task create ...；或把 --actor 放在子命令后）。`
       : "- 写命令要带 --actor <本会话 sessionId>。",

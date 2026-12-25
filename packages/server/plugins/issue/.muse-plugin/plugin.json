@@ -1,6 +1,6 @@
 {
   "name": "issue",
-  "description": "Issue 工作流：对话创建 Issue、维护清单并调度执行会话",
+  "description": "Issue / Task / worker 协调与本地自动化规则",
   "version": "1.0.0",
   "author": {
     "name": "muse-work"

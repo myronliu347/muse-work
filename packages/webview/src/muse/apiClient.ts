@@ -1292,16 +1292,16 @@ export class MuseApiClient {
     return parseJson(res);
   }
 
-  async getSkills(workdir: string): Promise<{
+  async getSkills(workdir: string, sessionId?: string): Promise<{
     skills: Array<{
       name: string;
       description: string;
       userInvocable?: boolean;
     }>;
   }> {
-    const res = await this.request(
-      `/skills?workdir=${encodeURIComponent(workdir)}`,
-    );
+    const params = new URLSearchParams({ workdir });
+    if (sessionId) params.set("sessionId", sessionId);
+    const res = await this.request(`/skills?${params.toString()}`);
     return parseJson(res);
   }
 

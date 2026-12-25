@@ -36,11 +36,12 @@ describe("ensureAssistantSession", () => {
     expect(first.systemPrompt).toContain("worker");
     expect(first.systemPrompt).toContain("mw work start");
     expect(first.systemPrompt).toContain("worker-turn");
+    expect(first.systemPrompt).toContain("不能停在 working");
     expect(first.systemPrompt).toContain("needs_you");
     expect(first.systemPrompt).toContain("issue-closed");
     expect(first.systemPrompt).toContain("issue-snapshot");
-    expect(first.systemPrompt).toContain("ResolvePermission");
-    expect(first.systemPrompt).toContain("dispatchId + permissionId");
+    expect(first.systemPrompt).toContain("mw permission resolve");
+    expect(first.systemPrompt).not.toContain("ResolvePermission");
     expect(first.systemPrompt).not.toContain("RecordProgress");
     expect(first.systemPrompt).not.toContain("replyPending");
     expect(first.systemPrompt).toContain("不做长时间任务");

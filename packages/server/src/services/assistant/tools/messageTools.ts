@@ -1,6 +1,4 @@
 import type { AssistantApp } from "@muse-work/plugin-sdk";
-import { userMessageText } from "../../sessionRunner/serialization.js";
-import { ASSISTANT_TEXT_MAX } from "../messages.js";
 import {
   compactText,
   fail,
@@ -23,67 +21,6 @@ function userWantsFullText(log: AssistantToolDeps["log"]): boolean {
     return /写在聊天里|全文|不要附件/.test(line.message);
   }
   return false;
-}
-
-type SessionWindowLine = {
-  id?: string;
-  role: string;
-  text: string;
-  truncated?: true;
-};
-
-function windowSessionLines(
-  messages: unknown[],
-  before?: string,
-): { messages: SessionWindowLine[]; omitted: number } {
-  const lines: SessionWindowLine[] = [];
-  for (const message of messages) {
-    if (!message || typeof message !== "object") continue;
-    const role = (message as { role?: string }).role;
-    if (role !== "user" && role !== "assistant") continue;
-    const content = userMessageText(message);
-    if (!content) continue;
-    const id = (message as { id?: string }).id;
-    lines.push({
-      ...(typeof id === "string" && id ? { id } : {}),
-      role,
-      text: content,
-    });
-  }
-
-  let end = lines.length;
-  if (before) {
-    const index = lines.findIndex((line) => line.id === before);
-    if (index >= 0) end = index;
-  }
-
-  const selected: SessionWindowLine[] = [];
-  let used = 0;
-  let oldest = end;
-  for (let i = end - 1; i >= 0; i--) {
-    const line = lines[i]!;
-    const room = ASSISTANT_TEXT_MAX - used;
-    if (room <= 0) break;
-    const chars = [...line.text];
-    if (chars.length <= room) {
-      selected.push(line);
-      used += chars.length;
-      oldest = i;
-      continue;
-    }
-    if (selected.length === 0) {
-      selected.push({
-        ...(line.id ? { id: line.id } : {}),
-        role: line.role,
-        text: chars.slice(chars.length - room).join(""),
-        truncated: true,
-      });
-      oldest = i;
-    }
-    break;
-  }
-  selected.reverse();
-  return { messages: selected, omitted: oldest };
 }
 
 function composeOutbound(message: string, extras: string[]): string {
@@ -121,12 +58,6 @@ function withIssueLead(message: string, lead: string, joiner: string): string {
     return message;
   }
   return message ? `${lead}${joiner}${message}` : lead;
-}
-
-function truncateCodePoints(input: string, max: number): { text: string; truncated?: true } {
-  const chars = [...input];
-  if (chars.length <= max) return { text: input };
-  return { text: chars.slice(0, max).join(""), truncated: true };
 }
 
 export function createMessageTools(deps: AssistantToolDeps) {
@@ -280,92 +211,6 @@ export function createMessageTools(deps: AssistantToolDeps) {
         return { success: true, content: JSON.stringify(body) };
       },
       (params) => compactText(params.message),
-    ),
-    tool(
-      "ReadSessionMessages",
-      "查看一个会话的最近消息（worker / follow session / 自动化运行）。最多 8000 字，超长的最新一条只保留结尾。omitted 大于 0 表示前面还有消息，把本页最早一条的 id 作为 before 再查。sessionId、dispatchId、runId 至少给一个。",
-      {
-        type: "object",
-        properties: {
-          sessionId: { type: "string" },
-          dispatchId: { type: "string" },
-          runId: { type: "string" },
-          before: { type: "string" },
-        },
-      },
-      async (args) => {
-        const sessionIdArg = text(args.sessionId);
-        const dispatchId = text(args.dispatchId);
-        const runId = text(args.runId);
-        const before = text(args.before);
-        if (!sessionIdArg && !dispatchId && !runId) {
-          return fail("sessionId, dispatchId or runId required");
-        }
-        const readTexts = async (sessionId: string) => {
-          const messages = await deps.runner.getMessages(sessionId);
-          return windowSessionLines(messages, before);
-        };
-        const result: Record<string, unknown> = {};
-        if (sessionIdArg) {
-          result.messages = await readTexts(sessionIdArg);
-        }
-        if (dispatchId) {
-          const dispatch = deps.issues.getDispatch(dispatchId);
-          if (!dispatch) return fail("dispatch not found");
-          result.messages = await readTexts(dispatch.workerId);
-        }
-        if (runId) {
-          const run = deps.automations.getRun(runId);
-          if (!run) return fail("not found");
-          result.messages = run.sessionId ? await readTexts(run.sessionId) : [];
-        }
-        return ok(result);
-      },
-      (params) =>
-        compactText(params.sessionId) ||
-        compactText(params.dispatchId) ||
-        compactText(params.runId),
-    ),
-    tool(
-      "ListMuseMessages",
-      "从最新一片往前查询对话记录。没有 app 的是 Muse 里的对话。",
-      {
-        type: "object",
-        properties: {
-          before: { type: "string" },
-          q: { type: "string" },
-          limit: { type: "number" },
-        },
-      },
-      async (args) => {
-        const before = text(args.before) || undefined;
-        const limit = typeof args.limit === "number" ? args.limit : undefined;
-        const q = text(args.q);
-        const page = q
-          ? deps.log.search({ q, before, limit })
-          : deps.log.page({ before, limit });
-        // 事件行是给界面看的记录，不是对话，别混进给模型的历史里。
-        const messages = page.messages.filter((line) => !line.event);
-        return ok({
-          ...page,
-          messages: messages.map((line) => {
-            const clipped = truncateCodePoints(line.message, ASSISTANT_TEXT_MAX);
-            const truncated =
-              clipped.truncated ||
-              ("truncated" in line && line.truncated === true);
-            return {
-              id: line.id,
-              at: line.at,
-              role: line.role,
-              ...(line.app ? { app: line.app } : {}),
-              ...(line.msgIds && line.msgIds.length > 0 ? { msgIds: line.msgIds } : {}),
-              message: clipped.text,
-              ...(truncated ? { truncated: true } : {}),
-            };
-          }),
-        });
-      },
-      (params) => compactText(params.q),
     ),
   ];
 }

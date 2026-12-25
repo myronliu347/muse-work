@@ -417,9 +417,11 @@ describe("issue event routing", () => {
     expect(text).toContain("type: issue-snapshot");
     expect(text).toContain("snapshot body");
 
-    expect(ASSISTANT_TOOLS).toContain("ResolvePermission");
     expect(ASSISTANT_TOOLS).toContain("SendMessage");
     for (const removed of [
+      "ResolvePermission",
+      "ReadSessionMessages",
+      "ListMuseMessages",
       "ListIssues",
       "GetIssue",
       "CreateIssue",

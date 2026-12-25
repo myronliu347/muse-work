@@ -115,19 +115,23 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
     }
   }
 
-  async function getSkillsForWorkdir(workdir: string): Promise<unknown[]> {
+  async function getSkillsForWorkdir(
+    workdir: string,
+    sessionId?: string,
+  ): Promise<unknown[]> {
     const trimmed = workdir.trim();
     if (!trimmed) {
       throw Object.assign(new Error("workdir is required"), { statusCode: 400 });
     }
     const workdirKey = path.resolve(trimmed);
+    const session = sessionId ? store.get(sessionId) : undefined;
     const now = Date.now();
-    const cacheKey = `${workdirKey}\0${pluginsFlag()}`;
+    const cacheKey = `${workdirKey}\0${pluginsFlag(session)}`;
     const cached = skillsListCache.get(cacheKey);
     if (cached && now - cached.at < SKILLS_LIST_CACHE_MS) {
       return cached.skills;
     }
-    const pluginDirs = enabledPluginDirs();
+    const pluginDirs = enabledPluginDirs(session);
     const skills = await listSkillMetadataForWorkdir(workdirKey, pluginDirs);
     skillsListCache.set(cacheKey, { at: now, skills });
     pruneSkillsListCache(now);
@@ -139,24 +143,35 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
   }
 
   /**
-   * Paths of built-in plugins whose dirs are present.
-   * Normal, assistant, follow and worker sessions all mount issue (mw + skills)
-   * and automation. Unattended automation runs mount neither.
+   * The merged issue + automation plugin is only mounted in the assistant and
+   * manual-follow sessions. Worker sessions need just task-worker; ordinary
+   * sessions and unattended automation runs get no workflow plugin.
    */
   function enabledPluginDirs(session?: {
+    id?: string;
     agentName?: string;
     origin?: "user" | "automation" | "assistant";
   }): string[] {
-    if (session?.origin === "automation") return [];
-    const dirs: string[] = [];
-    for (const name of ["issue", "automation"]) {
-      const dir = pluginDirIfPresent(name);
-      if (dir) dirs.push(dir);
+    if (!session) return [];
+    const role =
+      session.origin === "assistant"
+        ? "assistant"
+        : session.id
+          ? options.issueSessionRole?.(session.id) ?? null
+          : null;
+    if (role === "assistant" || role === "follow") {
+      const dir = pluginDirIfPresent("issue");
+      return dir ? [dir] : [];
     }
-    return dirs;
+    if (role === "worker") {
+      const dir = pluginDirIfPresent("task-worker");
+      return dir ? [dir] : [];
+    }
+    return [];
   }
 
   function pluginsFlag(session?: {
+    id?: string;
     agentName?: string;
     origin?: "user" | "automation" | "assistant";
   }): string {
@@ -165,7 +180,7 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
 
   function gatewayIdentity(
     gateway: GatewayResolution,
-    session?: { agentName?: string; origin?: "user" | "automation" | "assistant" },
+    session?: { id?: string; agentName?: string; origin?: "user" | "automation" | "assistant" },
   ): string {
     const credential =
       gateway.credentialFingerprint ?? gateway.apiKey ?? "";
