@@ -13,6 +13,10 @@ import type {
   IssueTaskStatus,
   IssueType,
 } from "../services/issue/types.js";
+import {
+  createIssueWorktree,
+  parseIssueWorktreeSpec,
+} from "../services/issue/worktree.js";
 
 export const issuesRoutes = new Hono<HonoEnv>();
 
@@ -62,6 +66,42 @@ function optionalLimit(c: Ctx): number | undefined {
   if (!raw) return undefined;
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * Manual follow creation accepts a worktree spec, not metadata for an
+ * already-existing tree. Create it first so the follow session gets the
+ * worktree path as its real workdir.
+ */
+async function materializeFollowWorktree(
+  c: Ctx,
+  input: {
+    mode?: unknown;
+    sessionId?: string;
+    workdir?: string;
+    worktree?: unknown;
+  },
+): Promise<{ workdir?: string; worktree?: unknown }> {
+  const { sessionId, workdir, worktree } = input;
+  if (input.mode !== undefined && input.mode !== "manual") {
+    return { workdir, worktree };
+  }
+  if (
+    sessionId !== undefined ||
+    worktree === undefined ||
+    workdir === undefined ||
+    !workdir.trim()
+  ) {
+    return { workdir, worktree };
+  }
+  const spec = parseIssueWorktreeSpec(worktree);
+  if (!spec) return { workdir };
+  const created = await createIssueWorktree({
+    home: c.get("ctx").home,
+    workdir,
+    spec,
+  });
+  return { workdir: created.path, worktree: created.worktree };
 }
 
 /**
@@ -301,18 +341,28 @@ issuesRoutes.post("/issues/:id/follow-mode", async (c) => {
   try {
     const actor = actorOf(c);
     const body = await readBody(c);
+    const sessionId =
+      body.sessionId !== undefined
+        ? optionalString(body.sessionId) ?? ""
+        : undefined;
+    const workdir =
+      body.workdir !== undefined
+        ? optionalString(body.workdir) ?? ""
+        : undefined;
+    const prepared = await materializeFollowWorktree(c, {
+      mode: body.mode,
+      sessionId,
+      workdir,
+      worktree: body.worktree,
+    });
     const result = ctx.issueService.followMode({
       actor,
       issueId: c.req.param("id"),
       mode: body.mode as "assistant" | "manual",
-      ...(body.sessionId !== undefined
-        ? { sessionId: optionalString(body.sessionId) ?? "" }
-        : {}),
-      ...(body.workdir !== undefined
-        ? { workdir: optionalString(body.workdir) ?? "" }
-        : {}),
-      ...(body.worktree !== undefined
-        ? { worktree: body.worktree as never }
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(prepared.workdir !== undefined ? { workdir: prepared.workdir } : {}),
+      ...(prepared.worktree !== undefined
+        ? { worktree: prepared.worktree as never }
         : {}),
     });
     return c.json(result);
@@ -326,17 +376,26 @@ issuesRoutes.post("/issues/:id/follow-session", async (c) => {
   try {
     const actor = actorOf(c);
     const body = await readBody(c);
+    const sessionId =
+      body.sessionId !== undefined
+        ? optionalString(body.sessionId) ?? ""
+        : undefined;
+    const workdir =
+      body.workdir !== undefined
+        ? optionalString(body.workdir) ?? ""
+        : undefined;
+    const prepared = await materializeFollowWorktree(c, {
+      sessionId,
+      workdir,
+      worktree: body.worktree,
+    });
     const result = ctx.issueService.bindFollowSession({
       actor,
       issueId: c.req.param("id"),
-      ...(body.sessionId !== undefined
-        ? { sessionId: optionalString(body.sessionId) ?? "" }
-        : {}),
-      ...(body.workdir !== undefined
-        ? { workdir: optionalString(body.workdir) ?? "" }
-        : {}),
-      ...(body.worktree !== undefined
-        ? { worktree: body.worktree as never }
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(prepared.workdir !== undefined ? { workdir: prepared.workdir } : {}),
+      ...(prepared.worktree !== undefined
+        ? { worktree: prepared.worktree as never }
         : {}),
     });
     return c.json(result);
@@ -853,19 +912,29 @@ issuesRoutes.post("/user/issues/:id/follow-mode", async (c) => {
   const ctx = c.get("ctx");
   try {
     const body = await readBody(c);
+    const sessionId =
+      body.sessionId !== undefined
+        ? optionalString(body.sessionId) ?? ""
+        : undefined;
+    const workdir =
+      body.workdir !== undefined
+        ? optionalString(body.workdir) ?? ""
+        : undefined;
+    const prepared = await materializeFollowWorktree(c, {
+      mode: body.mode,
+      sessionId,
+      workdir,
+      worktree: body.worktree,
+    });
     return c.json(
       ctx.issueService.followMode({
         actor: UI_ACTOR,
         issueId: c.req.param("id"),
         mode: body.mode as "assistant" | "manual",
-        ...(body.sessionId !== undefined
-          ? { sessionId: optionalString(body.sessionId) ?? "" }
-          : {}),
-        ...(body.workdir !== undefined
-          ? { workdir: optionalString(body.workdir) ?? "" }
-          : {}),
-        ...(body.worktree !== undefined
-          ? { worktree: body.worktree as never }
+        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(prepared.workdir !== undefined ? { workdir: prepared.workdir } : {}),
+        ...(prepared.worktree !== undefined
+          ? { worktree: prepared.worktree as never }
           : {}),
       }),
     );
@@ -878,18 +947,27 @@ issuesRoutes.post("/user/issues/:id/follow-session", async (c) => {
   const ctx = c.get("ctx");
   try {
     const body = await readBody(c);
+    const sessionId =
+      body.sessionId !== undefined
+        ? optionalString(body.sessionId) ?? ""
+        : undefined;
+    const workdir =
+      body.workdir !== undefined
+        ? optionalString(body.workdir) ?? ""
+        : undefined;
+    const prepared = await materializeFollowWorktree(c, {
+      sessionId,
+      workdir,
+      worktree: body.worktree,
+    });
     return c.json(
       ctx.issueService.bindFollowSession({
         actor: UI_ACTOR,
         issueId: c.req.param("id"),
-        ...(body.sessionId !== undefined
-          ? { sessionId: optionalString(body.sessionId) ?? "" }
-          : {}),
-        ...(body.workdir !== undefined
-          ? { workdir: optionalString(body.workdir) ?? "" }
-          : {}),
-        ...(body.worktree !== undefined
-          ? { worktree: body.worktree as never }
+        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(prepared.workdir !== undefined ? { workdir: prepared.workdir } : {}),
+        ...(prepared.worktree !== undefined
+          ? { worktree: prepared.worktree as never }
           : {}),
       }),
     );

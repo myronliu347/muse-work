@@ -96,7 +96,7 @@ export const AgentManager = forwardRef<
           session: repl.session ?? true,
           "issue-plan": repl["issue-plan"] ?? true,
           "issue-exec": repl["issue-exec"] ?? true,
-          assistant: repl.assistant ?? false,
+          assistant: repl.assistant ?? true,
         },
       });
       setModels(res.models);
@@ -143,7 +143,7 @@ export const AgentManager = forwardRef<
                 <Switch
                   size="1"
                   data-testid={`scenario-repl-${s.key}`}
-                  checked={repl[s.key] ?? (s.key !== "assistant")}
+                  checked={repl[s.key] ?? true}
                   onCheckedChange={(checked) =>
                     setRepl((prev) => ({ ...prev, [s.key]: checked }))
                   }

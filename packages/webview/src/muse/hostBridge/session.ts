@@ -12,10 +12,7 @@ import {
 } from "./utils.js";
 import type { TreeSession } from "./utils.js";
 import type { BridgeCtx } from "./ctx.js";
-import {
-  pendingIssueWorktreeRemovals,
-  worktreeRemovalForSession,
-} from "../worktreeCleanup.js";
+import { worktreeRemovalForSession } from "../worktreeCleanup.js";
 
 const DRAFT_SESSION_ID = "__draft__";
 
@@ -184,26 +181,7 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
   };
 
   const handleRefreshSessionTree = async (): Promise<void> => {
-    const pending = pendingIssueWorktreeRemovals(ctx.issueGroups);
     await refreshTree();
-    if (pending.length === 0) return;
-    const closedIds = new Set(ctx.closedIssueGroups.map((g) => g.issueId));
-    const posted = new Set<string>();
-    for (const removal of pending) {
-      if (!closedIds.has(removal.issueId)) continue;
-      const key = `${removal.path}\0${removal.branch}\0${removal.repoRoot}`;
-      if (posted.has(key)) continue;
-      posted.add(key);
-      void ctx.api
-        .removeWorktree({
-          path: removal.path,
-          branch: removal.branch,
-          repoRoot: removal.repoRoot,
-        })
-        .catch(() => {
-          // Best-effort cleanup after the Issue has already closed.
-        });
-    }
   };
 
   let loadingOlder = false;

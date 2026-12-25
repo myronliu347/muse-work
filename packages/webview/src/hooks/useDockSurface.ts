@@ -87,8 +87,10 @@ export function useDockSurface({
       : undefined;
   const sessionPanelWorkdir =
     sessionOwnWorkdir || effectiveWorkdir || host?.workdir || undefined;
+  const activeIssueSessionId =
+    workspace.active !== "bot" ? workspace.active : undefined;
   const dockWorkdir = dockIssueGroup
-    ? issueGroupWorkdir(dockIssueGroup, host?.workdir)
+    ? issueGroupWorkdir(dockIssueGroup, host?.workdir, activeIssueSessionId)
     : onSessionsSurface
       ? sessionPanelWorkdir
       : assistantWorkdir;

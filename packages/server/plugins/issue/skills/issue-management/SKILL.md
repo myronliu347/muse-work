@@ -29,7 +29,7 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 
 1. **建事**：`mw issue create --title "..." --description "..." [--type ...]`。
 2. **拆任务**：`mw task create <issueId> --title "..." --spec "目标、范围/边界、产物、验收标准、相关文件" [--deps id1,id2]`。spec 写判断后的任务，不转发用户原话。
-3. **派发**：`mw work start <taskId> [--worker <sessionId>] [--workdir <path>] [--worktree '<json>']`。有空闲 worker 可复用；没有就传 workdir，由 server 新建工作会话。
+3. **派发**：`mw work start <taskId> [--worker <sessionId>] [--workdir <path>] [--worktree '<json>']`。有空闲 worker 可复用；没有就传 workdir，由 server 新建工作会话。要隔离修改，同时传 `--worktree '{}'`（可带 name/branch/baseBranch），server 会创建 worktree 并把会话工作目录设到那里。
 4. **等待事件**：这一轮结束，等 `worker-turn` / `worker-question` / `worker-stalled` 回来再决定。
 
 ## worker 事件怎么接
@@ -47,7 +47,7 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 - `working` 只表示还有 worker 在推进。最后一个活跃 Dispatch 结束、所有 Task 都 complete 且没有待派发 Task 时，**不要停在 working，也不要自动 done**。
 - 默认先把结果发给用户，再把 Issue 设为 `waiting`，`--wait-reason "等待用户审核/验收"`。
 - 只有用户明确确认完成（或事先授权自动关单）才 `done --conclusion "..."`；需要用户在选项里拍板才 `needs_you --question ... --option ...`；真正等外部条件用 `waiting` 并写清原因。
-- 用户明确说取消才 `canceled --cancel-reason "..."`。已 closed 的 Issue 不能直接改，先 `mw issue reopen`。
+- 用户明确说取消才 `canceled --cancel-reason "..."`。已 closed 的 Issue 不能直接改，先 `mw issue reopen`。Issue 关闭时 server 会删除它下属 worker 和人工跟进会话的 worktree；重开后这些旧 worker 不能复用，派发时要传 `--workdir`（需要隔离再加 `--worktree`）新建 worker。
 
 ## 参考文档
 

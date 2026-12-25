@@ -40,6 +40,8 @@ import { ensureMwOnPath } from "./issue/mwPath.js";
 import { createIssueFollow } from "./issue/follow.js";
 import { createIssueEventRouter } from "./issue/events.js";
 import { createIssueService } from "./issue/service.js";
+import { collectIssueWorktreeRemovals } from "./issue/worktree.js";
+import { removeWorktree } from "./gitWorktree.js";
 import {
   createIssueStore,
   type IssueStore,
@@ -325,6 +327,18 @@ export function createAppContext(
       };
     },
     abortWorker: (sessionId) => sessions.runner.abortMessage(sessionId),
+    cleanupWorktrees: (issue) => {
+      const followSession = issue.followSessionId
+        ? sessions.store.get(issue.followSessionId)
+        : undefined;
+      const removals = collectIssueWorktreeRemovals({
+        workers: issues.listWorkers(issue.id),
+        followSession,
+      });
+      return Promise.all(removals.map((removal) => removeWorktree(removal))).then(
+        () => undefined,
+      );
+    },
     onChatEvent: appendChatEvent,
   });
   const dispatcher = createIssueDispatcher({

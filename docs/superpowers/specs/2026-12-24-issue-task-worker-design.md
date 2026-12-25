@@ -8,6 +8,7 @@
 - 旧 Issue 模式整套重做，不留兼容层：删除 `agentMode`（single/split）、checklist items、规划/执行会话、待审核/待关闭、replyNote/replyPending、旧的 `issue-progress` JSONL / RecordProgress 台账等概念；新的 Issue 进展另做自动事件流。
 - Issue 只作为给人看的一件事：标题、markdown 描述、分类、状态。真正执行拆成 Task。
 - Worker 是执行 Task 的 agent 会话，不是独立实体；复用现有会话的 workdir / worktree。
+- 新建 worker / 人工跟进会话时，传了 worktree spec 就由 server 创建 worktree（name/branch 可省，按 workdir 所在仓库推导），并把会话工作目录设为新建路径；Issue 关闭时删除该 Issue 的所有 worker/follow worktree。
 - Issue / Task 数据改为 SQLite（`~/.muse-work/db/issues.sqlite`），会话、消息、配置仍用现有存储。旧 `issues.json` / `issues-closed/` 原样归档，不迁移。
 - Issue 可以重开；未关闭时可以绑定一个人工跟进会话，与助手跟进切换；关闭后绑定会话只可查看。
 - 旧 Issue 的 `priority` / tag 删除；`type` 分类保留，沿用 `bug | feature | research | analysis | review | work`，默认 `work`。
@@ -277,7 +278,7 @@ CREATE INDEX dispatch_questions_dispatch_idx ON dispatch_questions(dispatch_id);
 
 - `deps_json` 存 `string[]`，`question_json` 存 `IssueQuestion`；写入时在服务层校验 JSON 结构。
 - worker 的展示信息来自对应会话；`issue_workers` 负责归属和 workdir/worktree 配置（创建后固定）。
-- 活跃 worker = 有 `dispatches.status IN ('pending','dispatched')` 的 worker；没有 active dispatch 的同 Issue worker 即可复用。
+- 活跃 worker = 有 `dispatches.status IN ('pending','dispatched')` 的 worker；没有 active dispatch 且 workdir 仍存在的同 Issue worker 才可复用。关闭时被清理了 worktree 的旧 worker 不可复用，重开后再派发要用 `--workdir` 新建 worker。
 - Dispatch `pending` = `work start` 已建 attempt 但还没确认发出；`dispatched` = worker 已派发/在跑；`completed` = worker 报了成功；`failed` = worker 报失败、报 blocked、强制中止，或 worker 没汇报就退出。
 - `work start`/`work retry` 事务顺序：建 Dispatch `pending` → 给 worker 发消息成功 → `dispatched` + Task `dispatched`。发消息失败：Dispatch `failed`、Task 回到派发前状态，命令报错。`pending` 只在这次命令内短暂存在。
 - `lastActivityAt` 在 dispatch 成功、worker progress、`work send`、worker-turn、question 时更新。active Dispatch 超过 **30 分钟**无活动 → 给当前跟进方发一条 `worker-stalled` 提醒（同一段静默期只发一次），不改任何状态；有新活动重置。

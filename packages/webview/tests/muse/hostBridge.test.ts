@@ -378,7 +378,7 @@ describe("createHostBridge desktop workdir bootstrap", () => {
     );
   });
 
-  it("desktopRefreshSessionTree removes the worktree when an issue moves to closed", async () => {
+  it("does not duplicate server-side worktree removal when an issue moves to closed", async () => {
     const wtSession: MuseSession = {
       ...baseSession,
       id: "sess-plan",
@@ -430,11 +430,7 @@ describe("createHostBridge desktop workdir bootstrap", () => {
     bridge.postMessage({ command: "desktopRefreshSessionTree" });
     await flushUntil(() => calls >= 2);
 
-    expect(removeWorktree).toHaveBeenCalledWith({
-      path: "/Users/me/.muse-work/worktrees/login-fix",
-      branch: "worktree-login-fix",
-      repoRoot: "/repo",
-    });
+    expect(removeWorktree).not.toHaveBeenCalled();
   });
 
   it("issue:changed WS posts issue:changed to webview (all panes)", async () => {

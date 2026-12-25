@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,18 @@ const cleanups: Array<() => void> = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
+
+function initGitRepo(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muse-issue-http-repo-"));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-b", "main"], { cwd: dir });
+  execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: dir });
+  execFileSync("git", ["config", "user.name", "t"], { cwd: dir });
+  fs.writeFileSync(path.join(dir, "README.md"), "hi\n");
+  execFileSync("git", ["add", "."], { cwd: dir });
+  execFileSync("git", ["commit", "-m", "init"], { cwd: dir });
+  return dir;
+}
 
 function createTestApp() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-issue-http-"));
@@ -525,4 +538,62 @@ describe("issues HTTP contract", () => {
     expect(String(askBtw.mock.calls[0]?.[1])).toContain("最终结论");
   });
 
+
+  it("creates manual-follow and worker worktrees and removes them on issue close", async () => {
+    const { app, ctx } = createTestApp();
+
+    const followIssue = await createIssue(app, { title: "人工跟进 worktree" });
+    const followRepo = initGitRepo();
+    const followResult = await call(
+      app,
+      "POST",
+      `/issues/${followIssue.id}/follow-mode`,
+      { mode: "manual", workdir: followRepo, worktree: {} },
+      "assistant",
+    );
+    expect(followResult.status).toBe(200);
+    const followSession = ctx.store.get(followResult.json.session.id)!;
+    expect(followSession.worktreeName).toBeTruthy();
+    expect(followSession.workdir).not.toBe(followRepo);
+    expect(fs.existsSync(followSession.workdir)).toBe(true);
+    await call(
+      app,
+      "POST",
+      `/issues/${followIssue.id}/status`,
+      { status: "done", conclusion: "完成" },
+      followSession.id,
+    );
+    await expect.poll(() => fs.existsSync(followSession.workdir)).toBe(false);
+
+    const workerIssue = await createIssue(app, { title: "worker worktree" });
+    const workerRepo = initGitRepo();
+    const taskResult = await call(
+      app,
+      "POST",
+      `/issues/${workerIssue.id}/tasks`,
+      { title: "改代码" },
+      "assistant",
+    );
+    const workerResult = await call(
+      app,
+      "POST",
+      `/tasks/${taskResult.json.task.id}/dispatch`,
+      { workdir: workerRepo, worktree: {} },
+      "assistant",
+    );
+    expect(workerResult.status).toBe(200);
+    const worker = ctx.issueStore.getWorker(workerResult.json.dispatch.workerId)!;
+    expect(worker.worktree?.name).toBeTruthy();
+    expect(worker.workdir).not.toBe(workerRepo);
+    expect(fs.existsSync(worker.workdir)).toBe(true);
+    const closed = await call(
+      app,
+      "POST",
+      `/issues/${workerIssue.id}/status`,
+      { status: "done", conclusion: "完成" },
+      "assistant",
+    );
+    expect(closed.status).toBe(200);
+    await expect.poll(() => fs.existsSync(worker.workdir)).toBe(false);
+  });
 });

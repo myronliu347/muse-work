@@ -51,15 +51,15 @@ export type ScenarioModelsFile = {
 export type ScenarioReplSettings = Record<AgentScenarioKey, boolean>;
 
 /**
- * Repl default per scenario: on for coding scenarios; the assistant is also
- * configurable and defaults off until the user enables it.
+ * Repl default per scenario: on for every scenario, including the assistant.
+ * scenario-models.json can still turn any one of them off.
  */
 export function defaultScenarioRepl(): ScenarioReplSettings {
   return {
     session: true,
     "issue-plan": true,
     "issue-exec": true,
-    assistant: false,
+    assistant: true,
   };
 }
 
@@ -189,7 +189,7 @@ function parseScenarioReplFile(
   return out;
 }
 
-/** 各场景的 Repl 开关：文件值覆盖默认（助手默认关，其余默认开）。 */
+/** 各场景的 Repl 开关：默认全开，文件值可逐项覆盖。 */
 export function loadScenarioRepl(home = os.homedir()): ScenarioReplSettings {
   const merged = defaultScenarioRepl();
   const fromFile = parseScenarioReplFile(home);

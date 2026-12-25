@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +23,15 @@ function env(opts: { now?: () => number } = {}): DispatcherEnv {
 afterEach(() => {
   for (const current of envs.splice(0)) current.close();
 });
+
+function initGitRepo(dir: string): void {
+  execFileSync("git", ["init", "-b", "main"], { cwd: dir });
+  execFileSync("git", ["config", "user.email", "t@example.com"], { cwd: dir });
+  execFileSync("git", ["config", "user.name", "t"], { cwd: dir });
+  fs.writeFileSync(path.join(dir, "README.md"), "hi\n");
+  execFileSync("git", ["add", "."], { cwd: dir });
+  execFileSync("git", ["commit", "-m", "init"], { cwd: dir });
+}
 
 function expectIssueError(fn: () => unknown, code: string) {
   let caught: unknown;
@@ -682,5 +692,96 @@ describe("issue dispatcher", () => {
     const { issue } = await startTask(current);
     const worker = current.store.listWorkers(issue.id)[0]!;
     expect(current.sessions.get(worker.id)?.model).toBe("worker-scenario-model");
+  });
+
+  it("creates a worktree and starts the new worker in its path", async () => {
+    const current = env();
+    const repo = tempDir("muse-issue-worktree-repo-");
+    try {
+      initGitRepo(repo);
+      const issue = current.service.createIssue({ title: "用 worktree" });
+      const task = current.service.createTask({
+        actor: "assistant",
+        issueId: issue.id,
+        title: "改代码",
+      });
+      const result = await current.dispatcher.workStart({
+        actor: "assistant",
+        taskId: task.id,
+        workdir: repo,
+        worktree: { name: "issue-wt", branch: "issue-branch", baseBranch: "main" },
+      });
+      const worker = current.store.getWorker(result.dispatch.workerId)!;
+      expect(worker.worktree).toMatchObject({
+        name: "issue-wt",
+        branch: "issue-branch",
+        baseBranch: "main",
+      });
+      expect(worker.workdir).not.toBe(repo);
+      expect(fs.existsSync(worker.workdir)).toBe(true);
+      expect(current.sessions.get(worker.id)?.workdir).toBe(worker.workdir);
+      expect(current.sessions.get(worker.id)?.worktreeName).toBe("issue-wt");
+      expect(
+        execFileSync("git", ["-C", worker.workdir, "rev-parse", "--abbrev-ref", "HEAD"], {
+          encoding: "utf8",
+        }).trim(),
+      ).toBe("issue-branch");
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("does not reuse a worker whose workdir disappeared after closing and reopening", async () => {
+    const current = env();
+    const repo = tempDir("muse-issue-worktree-reopen-");
+    try {
+      initGitRepo(repo);
+      const issue = current.service.createIssue({ title: "重开" });
+      const firstTask = current.service.createTask({
+        actor: "assistant",
+        issueId: issue.id,
+        title: "一",
+      });
+      const first = await current.dispatcher.workStart({
+        actor: "assistant",
+        taskId: firstTask.id,
+        workdir: repo,
+        worktree: {},
+      });
+      const worker = current.store.getWorker(first.dispatch.workerId)!;
+      current.service.complete({ actor: "assistant", issueId: issue.id, conclusion: "完成" });
+      // The real server removes the Issue worktree on close; emulate its result.
+      fs.rmSync(worker.workdir, { recursive: true, force: true });
+      current.service.reopen({ actor: "assistant", issueId: issue.id });
+
+      const retry = await expectAsyncIssueError(
+        () => current.dispatcher.workRetry({ actor: "assistant", dispatchId: first.dispatch.id }),
+        "workdir_required",
+      );
+      expect(retry).toBeUndefined();
+
+      const secondTask = current.service.createTask({
+        actor: "assistant",
+        issueId: issue.id,
+        title: "二",
+      });
+      await expectAsyncIssueError(
+        () =>
+          current.dispatcher.workStart({
+            actor: "assistant",
+            taskId: secondTask.id,
+          }),
+        "workdir_required",
+      );
+      const second = await current.dispatcher.workStart({
+        actor: "assistant",
+        taskId: secondTask.id,
+        workdir: repo,
+        worktree: {},
+      });
+      expect(second.dispatch.workerId).not.toBe(worker.id);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 });

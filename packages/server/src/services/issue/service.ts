@@ -169,6 +169,8 @@ export interface IssueServiceOptions {
   sessionSummary?: (sessionId: string) => SessionSummary | null | undefined;
   /** Abort the live worker turn (runner.abortMessage). Best effort. */
   abortWorker?: (sessionId: string) => void | Promise<unknown>;
+  /** Remove the worktrees owned by a just-closed Issue's sessions. */
+  cleanupWorktrees?: (issue: Issue) => void | Promise<unknown>;
   /** Append an event card to the assistant transcript (Issue created / closed). */
   onChatEvent?: (event: AssistantChatEvent) => void;
 }
@@ -229,19 +231,22 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     return summary ?? null;
   }
 
-  function abortWorkers(sessionIds: string[]): void {
+  function abortWorkers(sessionIds: string[]): Promise<unknown>[] {
     const abort = options.abortWorker;
-    if (!abort) return;
+    if (!abort) return [];
+    const pending: Promise<unknown>[] = [];
     for (const sessionId of new Set(sessionIds)) {
       try {
         const result = abort(sessionId);
         if (result && typeof (result as Promise<unknown>).catch === "function") {
-          (result as Promise<unknown>).catch((err: unknown) => {
-            getLogger().warn("issue worker abort failed", {
-              sessionId,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          });
+          pending.push(
+            (result as Promise<unknown>).catch((err: unknown) => {
+              getLogger().warn("issue worker abort failed", {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }),
+          );
         }
       } catch (err: unknown) {
         getLogger().warn("issue worker abort failed", {
@@ -250,6 +255,7 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
         });
       }
     }
+    return pending;
   }
 
   function requireIssue(issueId: string): Issue {
@@ -461,7 +467,18 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
         summary: `Issue 状态：${ISSUE_STATUS_LABEL[issue.status]} → ${ISSUE_STATUS_LABEL[status]}`,
       });
     });
-    abortWorkers(activeDispatches.map((dispatch) => dispatch.workerId));
+    const aborting = abortWorkers(activeDispatches.map((dispatch) => dispatch.workerId));
+    if (options.cleanupWorktrees) {
+      const cleanup = options.cleanupWorktrees;
+      void Promise.allSettled(aborting)
+        .then(() => cleanup(updated!))
+        .catch((err: unknown) => {
+          getLogger().warn("issue worktree cleanup failed", {
+            issueId: updated!.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+    }
     notifier.issueClosed({ issue: updated!, actor });
     options.onChatEvent?.({
       kind: "issue-closed",

@@ -73,20 +73,20 @@ describe("agentConfig", () => {
     expect(buildSystemPrompt(agent, "extra")).toContain("extra");
   });
 
-  it("loadScenarioRepl 默认助手关、其余开，并支持文件覆盖", () => {
+  it("loadScenarioRepl 默认全开，并支持文件逐项覆盖", () => {
     expect(defaultScenarioRepl()).toEqual({
       session: true,
       "issue-plan": true,
       "issue-exec": true,
-      assistant: false,
+      assistant: true,
     });
     saveScenarioModelsFile(
-      { version: 1, models: {}, repl: { session: false, assistant: true } },
+      { version: 1, models: {}, repl: { session: false, assistant: false } },
       home,
     );
     const repl = loadScenarioRepl(home);
     expect(repl.session).toBe(false);
-    expect(repl.assistant).toBe(true);
+    expect(repl.assistant).toBe(false);
     expect(repl["issue-plan"]).toBe(true);
   });
 

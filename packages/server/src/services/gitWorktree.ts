@@ -122,12 +122,12 @@ export function getDefaultRemoteBranch(cwd: string): string {
 export async function createWorktree(
   name: string,
   cwd: string,
-  options?: { baseBranch?: string; home?: string },
+  options?: { baseBranch?: string; home?: string; branch?: string },
 ): Promise<WorktreeSession> {
   validateWorktreeSlug(name);
   const repoRoot = getGitMainRepoRoot(cwd);
   const worktreePath = resolveWorktreePath(name, repoRoot, options?.home);
-  const branchName = `worktree-${name}`;
+  const branchName = options?.branch?.trim() || `worktree-${name}`;
   const resolvedBaseBranch = options?.baseBranch || getDefaultRemoteBranch(cwd);
 
   fs.mkdirSync(path.dirname(worktreePath), { recursive: true });
@@ -211,10 +211,12 @@ export async function createServerWorktree(args: {
   workdir: string;
   baseBranch?: string;
   name?: string;
+  branch?: string;
 }): Promise<ServerWorktree> {
   const name = args.name ?? worktreeName();
   const created = await createWorktree(name, args.workdir, {
     baseBranch: args.baseBranch,
+    ...(args.branch ? { branch: args.branch } : {}),
     home: args.home,
   });
   return {

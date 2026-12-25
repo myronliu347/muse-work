@@ -12,17 +12,39 @@ export function findIssueGroupForSession(
   );
 }
 
-/** Workdir shown by the issue dock: follow/worker sessions carry it. */
+/**
+ * Workdir for an issue's docks (变更 / 终端 / 文件树).
+ *
+ * An Issue no longer owns one workdir: its manual follow session and workers
+ * each have their own. Prefer the selected session when it belongs to this
+ * Issue, then the most recently active worker (execution), then the manual
+ * follow session (planning), then the caller's fallback.
+ */
 export function issueGroupSessionWorkdir(
   group: DesktopIssueGroup,
   sessionId?: string,
   fallbackWorkdir?: string,
 ): string {
   const sessions = group.sessions ?? [];
+  const chosen = sessionId
+    ? sessions.find((session) => session.sessionId === sessionId)
+    : undefined;
+  const workers = sessions.filter(
+    (session) => session.sessionId !== group.followSessionId,
+  );
+  const worker = workers
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.running)) - Number(Boolean(a.running)) ||
+        (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0),
+    )[0];
+  const follow = sessions.find(
+    (session) => session.sessionId === group.followSessionId,
+  );
   return (
-    sessions.find((session) => session.sessionId === sessionId)?.workdir ??
-    sessions.find((session) => session.sessionId === group.followSessionId)
-      ?.workdir ??
+    chosen?.workdir ??
+    worker?.workdir ??
+    follow?.workdir ??
     sessions[0]?.workdir ??
     group.workdir ??
     fallbackWorkdir ??
@@ -31,13 +53,13 @@ export function issueGroupSessionWorkdir(
 }
 
 /**
- * A best-effort workdir for an issue that has no open follow/worker session
- * yet. The detail fetch carries per-worker workdirs; this is only the list
- * fallback so the file tree has somewhere to point before that arrives.
+ * The issue-wide workdir list/default (when no explicit session tab is open):
+ * latest worker first, otherwise the manual follow session.
  */
 export function issueGroupWorkdir(
   group: DesktopIssueGroup,
   fallbackWorkdir?: string,
+  activeSessionId?: string,
 ): string {
-  return issueGroupSessionWorkdir(group, undefined, fallbackWorkdir);
+  return issueGroupSessionWorkdir(group, activeSessionId, fallbackWorkdir);
 }

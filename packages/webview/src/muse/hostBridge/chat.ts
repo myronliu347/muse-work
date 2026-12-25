@@ -540,7 +540,9 @@ export function createChatModule(ctx: BridgeCtx): ChatModule {
     const workdir = ctx.currentWorkdir?.trim();
     if (workdir) {
       try {
-        const { skills } = await ctx.api.getSkills(workdir, ctx.sessionId ?? undefined);
+        const { skills } = ctx.sessionId
+          ? await ctx.api.getSkills(workdir, ctx.sessionId)
+          : await ctx.api.getSkills(workdir);
         postToWebview({
           command: "slashCommandsResponse",
           commands: skillsToSlashCommands(skills),

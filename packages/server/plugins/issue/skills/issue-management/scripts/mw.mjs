@@ -276,7 +276,7 @@ Work / Dispatch:
   mw work read <dispatchId> [--limit 50]
   mw work send <dispatchId> --text T
   mw work stop <dispatchId> --reason R
-  mw work retry <dispatchId> [--worker S | --workdir P]
+  mw work retry <dispatchId> [--worker S | --workdir P [--worktree JSON]]
   mw work progress --dispatch D --text T
   mw work done --dispatch D --outcome succeeded --result R [--file P]...
   mw work done --dispatch D --outcome failed --reason R

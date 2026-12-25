@@ -159,6 +159,7 @@ export function tempDir(prefix: string): string {
 export function createCoreEnv(opts: {
   now?: () => number;
   onChatEvent?: (event: AssistantChatEvent) => void;
+  cleanupWorktrees?: (issue: Issue) => void | Promise<unknown>;
 } = {}): CoreEnv {
   const home = tempDir("muse-issue-home-");
   const workdir = tempDir("muse-issue-workdir-");
@@ -192,6 +193,7 @@ export function createCoreEnv(opts: {
     },
     onChange: () => undefined,
     ...(opts.onChatEvent ? { onChatEvent: opts.onChatEvent } : {}),
+    ...(opts.cleanupWorktrees ? { cleanupWorktrees: opts.cleanupWorktrees } : {}),
   });
   return {
     home,

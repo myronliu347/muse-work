@@ -571,3 +571,33 @@ describe("issue service", () => {
     expect(task.title).toBe("from follow");
   });
 });
+
+describe("issue worktree cleanup", () => {
+  it("runs cleanup after closing as done or canceled", async () => {
+    const cleaned: string[] = [];
+    const current = createCoreEnv({
+      cleanupWorktrees: (issue) => {
+        cleaned.push(issue.id);
+      },
+    });
+    envs.push(current);
+
+    const done = current.service.createIssue({ title: "done" });
+    current.service.setStatus({
+      actor: "assistant",
+      issueId: done.id,
+      status: "done",
+      conclusion: "完成",
+    });
+    await expect.poll(() => cleaned).toEqual([done.id]);
+
+    const canceled = current.service.createIssue({ title: "canceled" });
+    current.service.setStatus({
+      actor: "assistant",
+      issueId: canceled.id,
+      status: "canceled",
+      cancelReason: "不做了",
+    });
+    await expect.poll(() => cleaned).toEqual([done.id, canceled.id]);
+  });
+});

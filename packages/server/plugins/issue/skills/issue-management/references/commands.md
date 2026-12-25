@@ -35,7 +35,7 @@ mw work show <dispatchId>
 mw work read <dispatchId> [--limit 50]
 mw work send <dispatchId> --text "补充给 worker 的信息"
 mw work stop <dispatchId> --reason "停止原因"
-mw work retry <dispatchId> [--worker S | --workdir P]
+mw work retry <dispatchId> [--worker S | --workdir P [--worktree JSON]]
 mw worker list <issueId> [--active]
 
 # 权限
@@ -44,5 +44,9 @@ mw permission resolve <permissionId> --dispatch <dispatchId> --allow|--deny [--m
 ```
 
 `mw work start` 有空闲 worker 可复用（沿用它的 workdir）；没有就传 `--workdir`，server 会新建 worker 会话。
+
+要隔离 worktree，新 worker 再传 `--worktree '{}'`（或 `--worktree true`）：server 会根据 `--workdir` 所在的仓库创建 worktree，自动生成 name 和 branch，并把 worker 会话的工作目录换成新 worktree。也可以传 `{"name":"...","branch":"...","baseBranch":"...","repoRoot":"..."}` 指定；缺省字段自动生成。创建失败不会建会话。复用 `--worker` 时沿用它原来的 worktree；`--worktree` 必须和 `--workdir` 一起用。人工跟进也可 `mw issue follow <issueId> manual --workdir <repo> --worktree '{}'`。
+
+Issue 进入 done / canceled 时，server 会自动删除它下面 worker 和人工跟进会话的 worktree（目录和对应分支）。重开后，workdir 已被清理的旧 worker 不再可复用（显式 `--worker` 会报错），派发要用 `--workdir`（需要隔离再加 `--worktree`）新建 worker。
 
 正常结果由 worker 用 `mw work done` 回报。只有确认 worker 已完成但没回报时，跟进方才用 `mw work done --dispatch <dispatchId> --outcome succeeded --result "..." [--file ...]` 补认。

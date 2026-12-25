@@ -21,6 +21,12 @@ import {
 import { buildWorkerPreamble, buildWorkerSystemExtra } from "./prompts.js";
 import type { IssueService } from "./service.js";
 import type { IssueStore } from "./store.js";
+import {
+  createIssueWorktree,
+  parseIssueWorktreeSpec,
+  type IssueWorktreeSpec,
+} from "./worktree.js";
+import { removeWorktree } from "../gitWorktree.js";
 import type {
   DispatchMessage,
   DispatchQuestion,
@@ -40,18 +46,12 @@ function clip(value: string, max: number): string {
   return chars.length <= max ? value : chars.slice(0, max).join("");
 }
 
-function normalizeWorktree(value: unknown): IssueWorker["worktree"] | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== "object") throw invalid("worktree must be an object");
-  const raw = value as Record<string, unknown>;
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  const branch = typeof raw.branch === "string" ? raw.branch.trim() : "";
-  const repoRoot = typeof raw.repoRoot === "string" ? raw.repoRoot.trim() : "";
-  if (!name || !branch || !repoRoot) {
-    throw invalid("worktree requires name, branch and repoRoot");
+function workerWorkdirExists(worker: IssueWorker): boolean {
+  try {
+    return fs.statSync(worker.workdir).isDirectory();
+  } catch {
+    return false;
   }
-  const baseBranch = typeof raw.baseBranch === "string" ? raw.baseBranch.trim() : "";
-  return { name, branch, repoRoot, ...(baseBranch ? { baseBranch } : {}) };
 }
 
 /** Marks an active dispatch's stall reminder for a given lastActivityAt. */
@@ -82,7 +82,7 @@ export interface WorkStartInput {
   taskId: string;
   workerId?: string;
   workdir?: string;
-  worktree?: IssueWorker["worktree"];
+  worktree?: IssueWorktreeSpec | true;
   retryOf?: string;
 }
 
@@ -103,7 +103,7 @@ export interface IssueDispatcher {
     dispatchId: string;
     workerId?: string;
     workdir?: string;
-    worktree?: IssueWorker["worktree"];
+    worktree?: IssueWorktreeSpec | true;
   }): Promise<{ task: IssueTask; dispatch: TaskDispatch }>;
   workSend(input: {
     actor: IssueActorOrUser;
@@ -212,48 +212,79 @@ export function createIssueDispatcher(
 
   // ---------- worker sessions ----------
 
-  function createWorkerForIssue(
+  async function createWorkerForIssue(
     issue: Issue,
     workdirInput: string,
     worktreeInput: unknown,
-  ): IssueWorker {
-    const workdir = workdirInput.trim();
-    if (!workdir) throw invalid("workdir required", "workdir_required");
-    if (!fs.existsSync(workdir) || !fs.statSync(workdir).isDirectory()) {
-      throw invalid(`workdir not found: ${workdir}`, "workdir_not_found");
+  ): Promise<IssueWorker> {
+    const sourceWorkdir = workdirInput.trim();
+    if (!sourceWorkdir) throw invalid("workdir required", "workdir_required");
+    if (!fs.existsSync(sourceWorkdir) || !fs.statSync(sourceWorkdir).isDirectory()) {
+      throw invalid(`workdir not found: ${sourceWorkdir}`, "workdir_not_found");
     }
-    const worktree = normalizeWorktree(worktreeInput);
     const agent = resolveAgentForScenario("issue-exec", home);
     const permission = resolvePermissionRules(agent.permission);
     const model = agent.model ?? DEFAULT_ACTIVE_MODEL_ID;
     if (!model) throw invalid("no active model selected", "no_model");
-    const session = sessions.create({
-      workdir,
-      model,
-      permissionMode: "bypassPermissions",
-      title: `工作会话 · ${issue.title}`,
-      agentName: agent.key,
-      systemPrompt: buildSystemPrompt(agent, buildWorkerSystemExtra()),
-      fastModel: agent.fastModel,
-      tools: agent.tools,
-      disallowedTools:
-        permission.disallowedTools.length > 0 ? permission.disallowedTools : undefined,
-      allowedTools: permission.allowedTools.length > 0 ? permission.allowedTools : undefined,
-      ...(worktree
-        ? {
-            worktreeName: worktree.name,
-            worktreeBranch: worktree.branch,
-            baseBranch: worktree.baseBranch,
-            worktreeRepoRoot: worktree.repoRoot,
-          }
-        : {}),
-    });
-    return store.createWorker({
-      sessionId: session.id,
-      issueId: issue.id,
-      workdir,
-      ...(worktree ? { worktree } : {}),
-    });
+    const spec = parseIssueWorktreeSpec(worktreeInput);
+    let workdir = sourceWorkdir;
+    let worktree: IssueWorker["worktree"];
+    let createdWorktree: Awaited<ReturnType<typeof createIssueWorktree>> | undefined;
+    if (spec) {
+      createdWorktree = await createIssueWorktree({
+        home,
+        workdir: sourceWorkdir,
+        spec,
+      });
+      workdir = createdWorktree.path;
+      worktree = createdWorktree.worktree;
+    }
+    let sessionId: string | undefined;
+    try {
+      const session = sessions.create({
+        workdir,
+        model,
+        permissionMode: "bypassPermissions",
+        title: `工作会话 · ${issue.title}`,
+        agentName: agent.key,
+        systemPrompt: buildSystemPrompt(agent, buildWorkerSystemExtra()),
+        fastModel: agent.fastModel,
+        tools: agent.tools,
+        disallowedTools:
+          permission.disallowedTools.length > 0 ? permission.disallowedTools : undefined,
+        allowedTools: permission.allowedTools.length > 0 ? permission.allowedTools : undefined,
+        ...(worktree
+          ? {
+              worktreeName: worktree.name,
+              worktreeBranch: worktree.branch,
+              baseBranch: worktree.baseBranch,
+              worktreeRepoRoot: worktree.repoRoot,
+            }
+          : {}),
+      });
+      sessionId = session.id;
+      return store.createWorker({
+        sessionId: session.id,
+        issueId: issue.id,
+        workdir,
+        ...(worktree ? { worktree } : {}),
+      });
+    } catch (err) {
+      if (sessionId) sessions.delete(sessionId);
+      if (createdWorktree?.isNew) {
+        await removeWorktree({
+          path: createdWorktree.path,
+          branch: createdWorktree.worktree.branch,
+          repoRoot: createdWorktree.worktree.repoRoot,
+        }).catch((cleanupErr: unknown) => {
+          getLogger().warn("issue worker worktree rollback failed", {
+            issueId: issue.id,
+            error: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr),
+          });
+        });
+      }
+      throw err;
+    }
   }
 
   async function abortWorker(sessionId: string): Promise<void> {
@@ -318,10 +349,19 @@ export function createIssueDispatcher(
       retryWorkerId = previous.workerId;
     }
 
-    if (input.workerId !== undefined && input.workdir !== undefined) {
+    if (
+      input.workerId !== undefined &&
+      (input.workdir !== undefined || input.worktree !== undefined)
+    ) {
       throw invalid(
-        "--worker and --workdir cannot be combined (a reused worker keeps its own workdir)",
+        "--worker cannot be combined with --workdir or --worktree (a reused worker keeps its own workdir)",
         "worker_workdir_conflict",
+      );
+    }
+    if (input.worktree !== undefined && input.workdir === undefined) {
+      throw invalid(
+        "--worktree requires --workdir (a new worker must start from a repository)",
+        "workdir_required",
       );
     }
 
@@ -335,20 +375,47 @@ export function createIssueDispatcher(
       if (store.getActiveDispatchByWorker(found.id)) {
         throw conflict(`worker ${found.id} is busy`, "worker_busy");
       }
+      if (!workerWorkdirExists(found)) {
+        throw invalid(
+          "worker workdir no longer exists (its worktree may have been removed); pass --workdir to create a new worker",
+          "worker_workdir_missing",
+        );
+      }
       worker = found;
     } else if (input.workdir !== undefined) {
-      worker = createWorkerForIssue(issue, input.workdir, input.worktree);
+      worker = await createWorkerForIssue(issue, input.workdir, input.worktree);
     } else if (retryWorkerId !== undefined) {
       const found = store.getWorker(retryWorkerId);
       if (!found) throw notFound("worker");
       if (store.getActiveDispatchByWorker(found.id)) {
         throw conflict(`worker ${found.id} is busy`, "worker_busy");
       }
-      worker = found;
+      if (workerWorkdirExists(found)) {
+        worker = found;
+      } else {
+        const idle = store
+          .listWorkers(issue.id)
+          .find(
+            (entry) =>
+              workerWorkdirExists(entry) &&
+              !store.getActiveDispatchByWorker(entry.id),
+          );
+        if (!idle) {
+          throw invalid(
+            "previous worker workdir no longer exists; pass --workdir to create a new worker",
+            "workdir_required",
+          );
+        }
+        worker = idle;
+      }
     } else {
       const idle = store
         .listWorkers(issue.id)
-        .find((entry) => !store.getActiveDispatchByWorker(entry.id));
+        .find(
+          (entry) =>
+            workerWorkdirExists(entry) &&
+            !store.getActiveDispatchByWorker(entry.id),
+        );
       if (!idle) {
         throw invalid(
           "new worker requires --workdir",
@@ -448,7 +515,7 @@ export function createIssueDispatcher(
     dispatchId: string;
     workerId?: string;
     workdir?: string;
-    worktree?: IssueWorker["worktree"];
+    worktree?: IssueWorktreeSpec | true;
   }): Promise<{ task: IssueTask; dispatch: TaskDispatch }> {
     const previous = requireDispatch(input.dispatchId);
     if (previous.status !== "failed") {

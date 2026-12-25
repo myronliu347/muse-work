@@ -220,7 +220,7 @@ describe("AgentSettings", () => {
       "true",
     );
     const assistant = screen.getByTestId("scenario-repl-assistant");
-    expect(assistant).toHaveAttribute("aria-checked", "false");
+    expect(assistant).toHaveAttribute("aria-checked", "true");
     expect(assistant).not.toBeDisabled();
     expect(screen.queryByText("暂不可用")).toBeNull();
     expect(screen.getAllByText("启用代码模式").length).toBe(4);
@@ -238,7 +238,7 @@ describe("AgentSettings", () => {
       session: false,
       "issue-plan": true,
       "issue-exec": true,
-      assistant: true,
+      assistant: false,
     });
   });
 
