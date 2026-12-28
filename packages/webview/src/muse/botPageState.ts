@@ -112,18 +112,6 @@ function parseDock(value: unknown): DockChrome {
   return DOCKS.find((dock) => dock === value) ?? "detail";
 }
 
-function parseDocks(value: unknown, openTabIds: readonly string[]): Record<string, DockChrome> {
-  if (!isRecord(value)) return {};
-  const allowed = new Set<string>(["bot", ...openTabIds]);
-  const docks: Record<string, DockChrome> = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (!allowed.has(key)) continue;
-    const dock = DOCKS.find((entry) => entry === item);
-    if (dock) docks[key] = dock;
-  }
-  return docks;
-}
-
 function parseConversationTabs(value: unknown): ConversationTab[] {
   if (!Array.isArray(value)) return [];
   const tabs: ConversationTab[] = [];
@@ -156,14 +144,11 @@ function parseWorkspace(value: unknown): BotWorkspaceState | null {
   const active = typeof value.active === "string" && value.active ? value.active : "bot";
   const lastIssueId = typeof value.lastIssueId === "string" && value.lastIssueId ? value.lastIssueId : null;
   const dock = parseDock(value.dock);
-  const docks = parseDocks(value.docks, openTabIds);
-  if (!docks[active]) docks[active] = dock;
   return {
     active: active === "bot" || openTabIds.includes(active) ? active : "bot",
     openTabs,
     panel: parsePanel(value.panel),
     dock,
-    docks,
     lastIssueId,
   };
 }
@@ -289,7 +274,6 @@ export function saveBotWorkspace(state: BotWorkspaceState): void {
     openTabs: state.openTabs.slice(0, 30),
     panel: state.panel,
     dock: state.dock,
-    docks: state.docks,
     lastIssueId: state.lastIssueId,
   };
   writeSnapshot(current);
@@ -501,29 +485,20 @@ export function pruneBotWorkspace(
   const openTabIds = new Set(openTabs.map((tab) => tab.sessionId));
   const active =
     state.active === "bot" || openTabIds.has(state.active) ? state.active : "bot";
-  const docks: Record<string, DockChrome> = {};
-  for (const [key, dock] of Object.entries(state.docks ?? {})) {
-    if (key === "bot" || openTabIds.has(key)) docks[key] = dock;
-  }
   // 事项从列表里消失时只回收中间栏和详情绑定；右侧停在哪个标签不跟着变。
   // 只有 变更 没有事项可看时才退回详情。
   const issueLeft = panel.kind === "issue" || Boolean(lastIssueId);
   const dock = state.dock !== "diff" || issueLeft ? state.dock : "detail";
-  docks[active] = dock;
-  const docksUnchanged =
-    Object.keys(docks).length === Object.keys(state.docks ?? {}).length &&
-    Object.entries(docks).every(([key, value]) => state.docks?.[key] === value);
   if (
     active === state.active &&
     lastIssueId === state.lastIssueId &&
     panel === state.panel &&
     openTabs.length === state.openTabs.length &&
-    dock === state.dock &&
-    docksUnchanged
+    dock === state.dock
   ) {
     return state;
   }
-  return { ...state, active, openTabs, panel, lastIssueId, dock, docks };
+  return { ...state, active, openTabs, panel, lastIssueId, dock };
 }
 
 export function readInitialBotWorkspace(

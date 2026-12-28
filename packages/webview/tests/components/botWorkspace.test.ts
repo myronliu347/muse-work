@@ -40,24 +40,22 @@ describe("botWorkspace", () => {
     expect(next.lastIssueId).toBe("a11y");
   });
 
-  it("opens a manual follow / worker session as a sessionId-keyed tab", () => {
+  it("opens a manual follow / worker session as a sessionId-keyed tab without changing the dock", () => {
     const onFile = selectDock(initialBotWorkspace("radii"), "file");
     const next = openSessionTab(onFile, tab("worker-1"));
     expect(next.active).toBe("worker-1");
     expect(next.openTabs.map((item) => item.sessionId)).toEqual(["worker-1"]);
-    expect(next.dock).toBe("detail");
-    expect(next.docks.bot).toBe("file");
+    expect(next.dock).toBe("file");
     expect(findSessionTab(next, "worker-1")?.kind).toBe("manual");
     expect(issueFollowTab(next, "radii")?.sessionId).toBe("worker-1");
   });
 
-  it("focus restores each tab's dock chrome without touching the issue panel", () => {
+  it("keeps the dock chrome across tab switches without touching the issue panel", () => {
     const opened = openSessionTab(initialBotWorkspace("radii"), tab("manual-1"));
     const onFile = selectDock(opened, "file");
     const onBot = focusTab(onFile, "bot");
     expect(onBot.active).toBe("bot");
-    expect(onBot.dock).toBe("detail");
-    expect(onBot.docks).toMatchObject({ "manual-1": "file", bot: "detail" });
+    expect(onBot.dock).toBe("file");
     const back = focusTab(onBot, "manual-1");
     expect(back.active).toBe("manual-1");
     expect(back.dock).toBe("file");
@@ -78,7 +76,6 @@ describe("botWorkspace", () => {
     expect(closed.panel).toEqual({ kind: "issue", issueId: "radii" });
     expect(closed.lastIssueId).toBe("radii");
     expect(closed.dock).toBe("file");
-    expect(closed.docks.bot).toBe("file");
   });
 
   it("focus rejects session ids that are not open", () => {

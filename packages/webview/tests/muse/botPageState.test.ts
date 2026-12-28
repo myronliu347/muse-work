@@ -100,7 +100,6 @@ describe("bot page persistence", () => {
         ],
         panel: { kind: "issue", issueId: "radii" },
         dock: "diff",
-        docks: { "manual-radii": "diff" },
         lastIssueId: "radii",
       },
       assistant: {
@@ -125,7 +124,7 @@ describe("bot page persistence", () => {
     expect(restored.active).toBe("manual-radii");
     expect(restored.openTabs.map((tab) => tab.sessionId)).toEqual(["manual-radii"]);
     expect(restored.panel).toEqual({ kind: "issue", issueId: "radii" });
-    expect(restored.docks["manual-radii"]).toBe("diff");
+    expect(restored.dock).toBe("diff");
 
     const patches = panelPatchesFromSnapshot(loadBotPageSnapshot()!);
     expect(patches["/work/radii"]?.fileTabs?.[0]).toMatchObject({
@@ -253,13 +252,11 @@ describe("bot page persistence", () => {
         panel: { kind: "issue", issueId: "gone" },
         lastIssueId: "gone",
         dock: "file",
-        docks: { "manual-gone": "file" },
       },
       ["radii"],
     );
     expect(pruned.active).toBe("bot");
     expect(pruned.dock).toBe("file");
-    expect(pruned.docks.bot).toBe("file");
   });
 
   it("returns 变更 to 详情 when the removed issue leaves nothing to diff", () => {
@@ -278,7 +275,6 @@ describe("bot page persistence", () => {
         panel: { kind: "issue", issueId: "gone" },
         lastIssueId: "gone",
         dock: "diff",
-        docks: { "manual-gone": "diff" },
       },
       ["radii"],
     );

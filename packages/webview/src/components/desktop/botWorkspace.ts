@@ -23,20 +23,10 @@ export interface BotWorkspaceState {
   /** 小盏 + manual follow / worker sessions, keyed by sessionId. */
   openTabs: ConversationTab[];
   panel: PanelSelection;
+  /** Right-hand dock tab, shared across the center tabs (it does not follow
+   *  switching between 小盏 and an issue conversation tab). */
   dock: DockChrome;
-  /** Per center-tab chrome: Muse Bot and each session tab remember their own dock. */
-  docks: Record<string, DockChrome>;
   lastIssueId: string | null;
-}
-
-function withDockForTab(
-  state: BotWorkspaceState,
-  nextActive: string,
-): Pick<BotWorkspaceState, "dock" | "docks"> {
-  const docks = { ...state.docks, [state.active]: state.dock };
-  const dock = docks[nextActive] ?? "detail";
-  docks[nextActive] = dock;
-  return { docks, dock };
 }
 
 export function initialBotWorkspace(firstIssueId: string | null): BotWorkspaceState {
@@ -45,7 +35,6 @@ export function initialBotWorkspace(firstIssueId: string | null): BotWorkspaceSt
     openTabs: [],
     panel: firstIssueId ? { kind: "issue", issueId: firstIssueId } : { kind: "none" },
     dock: "detail",
-    docks: {},
     lastIssueId: firstIssueId,
   };
 }
@@ -68,14 +57,11 @@ export function selectPanel(
         state.panel.id === panel.id));
   if (samePanel && state.lastIssueId === lastIssueId) return state;
   const dock = panel.kind === "issue" ? state.dock : "detail";
-  const docks = { ...state.docks, [state.active]: state.dock };
-  docks[state.active] = dock;
   return {
     ...state,
     panel,
     dock,
     lastIssueId,
-    docks,
   };
 }
 
@@ -88,11 +74,9 @@ export function openSessionTab(
   const openTabs = exists
     ? state.openTabs.map((item) => (item.sessionId === tab.sessionId ? tab : item))
     : [...state.openTabs, tab];
-  if (state.active === tab.sessionId && exists) {
-    return { ...state, openTabs };
-  }
-  const next = { ...state, openTabs };
-  return { ...next, active: tab.sessionId, ...withDockForTab(next, tab.sessionId) };
+  // The right dock tab is shared across the center tabs; opening/focusing a
+  // conversation tab changes the left active tab only.
+  return { ...state, openTabs, active: tab.sessionId };
 }
 
 /** Companion for people opening a worker / manual session that is already in `state`. */
@@ -121,12 +105,8 @@ export function focusTab(state: BotWorkspaceState, tab: "bot" | string): BotWork
   ) {
     return state;
   }
-  if (tab === "bot") {
-    if (state.active === "bot") return state;
-    return { ...state, active: tab, ...withDockForTab(state, tab) };
-  }
   if (state.active === tab) return state;
-  return { ...state, active: tab, ...withDockForTab(state, tab) };
+  return { ...state, active: tab };
 }
 
 export function closeSessionTab(
@@ -135,27 +115,17 @@ export function closeSessionTab(
 ): BotWorkspaceState {
   if (!state.openTabs.some((item) => item.sessionId === sessionId)) return state;
   const hadActive = state.active === sessionId;
-  const docks = { ...state.docks };
-  delete docks[sessionId];
   const active = hadActive ? "bot" : state.active;
-  const dock = state.dock;
-  docks[active] = dock;
   return {
     ...state,
     openTabs: state.openTabs.filter((item) => item.sessionId !== sessionId),
     active,
-    dock,
-    docks,
   };
 }
 
 export function selectDock(state: BotWorkspaceState, dock: DockChrome): BotWorkspaceState {
-  if (state.dock === dock && state.docks[state.active] === dock) return state;
-  return {
-    ...state,
-    dock,
-    docks: { ...state.docks, [state.active]: dock },
-  };
+  if (state.dock === dock) return state;
+  return { ...state, dock };
 }
 
 /** The manual-follow chat tab for an issue, when one has been opened. */
