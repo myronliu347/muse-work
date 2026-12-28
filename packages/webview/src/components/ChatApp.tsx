@@ -879,6 +879,12 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     const observer =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
     observer?.observe(el);
+    // The message container is replaced when switching between 小盏 and a
+    // conversation tab. Observe the persistent chat frame too, otherwise a
+    // later dock/window resize only fires on the detached node and the
+    // user-message rail can stay visible with no gutter left.
+    const main = el.querySelector<HTMLElement>(".desktop-chat-main");
+    if (main) observer?.observe(main);
     const messages = el.querySelector<HTMLElement>(".messages-container");
     if (messages) observer?.observe(messages);
     window.addEventListener("resize", sync);
@@ -898,13 +904,28 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       mutation?.disconnect();
       window.removeEventListener("resize", sync);
     };
-  }, [leftPanelWidth, chatContainerRef, view, assistantVisible]);
+  }, [
+    leftPanelWidth,
+    chatContainerRef,
+    view,
+    assistantVisible,
+    workspace.active,
+    conversationLoading,
+    state.currentSession?.id,
+  ]);
 
   useEffect(() => {
     const el = chatContainerRef.current;
     if (!el) return;
     el.classList.toggle("chat-container--no-user-nav", hideUserNav);
-  }, [hideUserNav, chatContainerRef, view, assistantVisible]);
+  }, [
+    hideUserNav,
+    chatContainerRef,
+    view,
+    assistantVisible,
+    workspace.active,
+    state.currentSession?.id,
+  ]);
 
   const dialogProps = buildChatDialogProps({
     state,
