@@ -682,11 +682,11 @@ const DesktopShellView: React.FC<
   }, [rowHeightsKey, hasTwoRows]);
 
   const handleColumnResizeLayoutChange = useCallback(() => {
-    beginPanelDrag("x");
+    beginPanelDrag("x", { fromLayoutChange: true });
   }, []);
 
   const handleRowResizeLayoutChange = useCallback(() => {
-    beginPanelDrag("y");
+    beginPanelDrag("y", { fromLayoutChange: true });
   }, []);
 
   const handleRowStackLayoutChanged = useCallback(

@@ -110,7 +110,7 @@ export const DesktopSessionList: React.FC<DesktopSessionListProps> = ({
   };
 
   const handleLayoutChange = () => {
-    beginPanelDrag();
+    beginPanelDrag("x", { fromLayoutChange: true });
     const current = panelRef.current?.getSize().inPixels ?? 0;
     if (current > 0) setLayoutInset(Math.round(current));
   };

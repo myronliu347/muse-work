@@ -157,7 +157,7 @@ export function ResizableSplit({
   }, [sizedPanelRef, target, visible, side, fixedBehavior, sized]);
 
   const handleLayoutChange = () => {
-    beginPanelDrag();
+    beginPanelDrag("x", { fromLayoutChange: true });
   };
 
   const handleLayoutChanged = (

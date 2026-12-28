@@ -11,8 +11,54 @@
 let dragging = false;
 const endListeners = new Set<() => void>();
 
-/** Called on every layout change while a separator is being dragged. */
-export function beginPanelDrag(axis: "x" | "y" = "x"): void {
+/**
+ * A real pointer is held down somewhere in the document. Layout changes can
+ * also come from window resizes and imperative width seeding; those must not
+ * start (or restart) a drag.
+ */
+let pointerHeld = false;
+
+function onPointerDown(): void {
+  pointerHeld = true;
+}
+
+/**
+ * Runs in the bubble phase so react-resizable-panels' capture-phase pointerup
+ * handler commits the final layout (and fires onLayoutChanged) first. If the
+ * final layout equals the last reported one, that callback is skipped; ending
+ * here still clears the body state whenever the pointer is actually released.
+ */
+function onPointerEnd(): void {
+  pointerHeld = false;
+  endPanelDrag();
+}
+
+function onWindowBlur(): void {
+  pointerHeld = false;
+  endPanelDrag();
+}
+
+if (typeof document !== "undefined" && typeof window !== "undefined") {
+  document.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("pointerup", onPointerEnd);
+  window.addEventListener("pointercancel", onPointerEnd);
+  window.addEventListener("blur", onWindowBlur);
+  window.addEventListener("pagehide", onWindowBlur);
+}
+
+/**
+ * Called on every layout change while a separator is being dragged.
+ *
+ * Pass `fromLayoutChange` from a Group `onLayoutChange` callback: layout
+ * updates that happen without a held pointer (window resize, imperative
+ * resize, post-drag re-seeding) are ignored instead of leaving the global
+ * resize cursor on.
+ */
+export function beginPanelDrag(
+  axis: "x" | "y" = "x",
+  options?: { fromLayoutChange?: boolean },
+): void {
+  if (options?.fromLayoutChange && !pointerHeld) return;
   dragging = true;
   document.body.classList.add(
     axis === "y" ? "is-panel-resizing-row" : "is-panel-resizing",
