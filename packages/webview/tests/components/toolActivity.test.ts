@@ -207,6 +207,31 @@ describe("tool lines", () => {
     expect(toolHasDetail(edit)).toBe(false);
     expect(toolPresentation(edit).additions).toBe(0);
   });
+
+  it("labels a Poll with the dispatched script id and keeps its output as detail", () => {
+    const poll = tool(
+      "Poll",
+      { id: "repl-3" },
+      { result: "line one\nline two", shortResult: "repl-3 done" },
+    );
+    expect(toolLineLabel(poll)).toBe("查看脚本结果 repl-3");
+    expect(toolHasDetail(poll)).toBe(true);
+
+    const running = tool(
+      "Poll",
+      { id: "repl-3" },
+      {
+        result: "Script repl-3 is still running.",
+        shortResult: "repl-3 running",
+      },
+    );
+    expect(toolLineLabel(running)).toBe("查看脚本结果 repl-3");
+    expect(toolHasDetail(running)).toBe(true);
+
+    const unknown = tool("Poll", { id: "repl-9" }, { success: false, error: "no dispatched script" });
+    expect(toolLineLabel(unknown)).toBe("查看脚本结果 repl-9");
+    expect(toolHasDetail(unknown)).toBe(false);
+  });
 });
 
 describe("currentStatusLabel", () => {

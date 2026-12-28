@@ -16,6 +16,7 @@ import { ToolLine } from "./ToolActivityGroup";
 import { toolHasDetail, toolOpenTarget, toolPresentation } from "./toolActivity";
 import { WriteToolPreview } from "./WriteToolPreview";
 import { ReplToolPreview } from "./ReplToolPreview";
+import { PollToolPreview } from "./PollToolPreview";
 
 function UserImageThumb({
   imageUrl,
@@ -215,6 +216,13 @@ const renderToolDetail = (toolBlock: ToolBlock, index: number) => {
     return (
       <div key={index} className="tool-detail">
         <ReplToolPreview toolBlock={toolBlock} />
+      </div>
+    );
+  }
+  if (toolBlock.name === "Poll") {
+    return (
+      <div key={index} className="tool-detail">
+        <PollToolPreview toolBlock={toolBlock} />
       </div>
     );
   }

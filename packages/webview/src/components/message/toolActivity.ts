@@ -140,6 +140,13 @@ export function toolLineLabel(block: ToolBlock): string {
     const description = stringParam(params, "description").trim();
     return description || "脚本";
   }
+  if (name === "Poll") {
+    // compactParams carries the raw arguments while parameters are still
+    // streaming in; the normal shape is { id: "repl-N" }.
+    const id =
+      stringParam(params, "id").trim() || (block.compactParams || "").trim();
+    return id ? `查看脚本结果 ${id}` : "查看脚本结果";
+  }
   if (name === BASH_TOOL_NAME) {
     const description = stringParam(params, "description").trim();
     const command = stringParam(params, "command").trim();
@@ -209,9 +216,14 @@ export function toolPresentation(block: ToolBlock): {
 }
 
 export function toolHasDetail(block: ToolBlock): boolean {
-  if (block.error || block.success === false) return false;
   const params = parseParams(block);
   const name = block.name;
+  if (name === "Poll") {
+    // Poll keeps the script's output in `result` even when the script failed
+    // (the generic row would prefer shortResult, which is just "repl-N done").
+    return Boolean((block.result || "").trim());
+  }
+  if (block.error || block.success === false) return false;
   if (name === "Repl") {
     return Boolean(
       stringParam(params, "code") ||
