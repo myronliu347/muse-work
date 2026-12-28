@@ -11,6 +11,7 @@ import {
   markIssuesSeen,
   useIssueSeen,
 } from "../muse/issueSeen";
+import { clearIssueDiffTarget } from "../muse/issueDiffTarget";
 
 /** Muse Bot queue, issue rows, and which issue is selected for the detail dock. */
 export function useBotIssueBoard({
@@ -114,7 +115,10 @@ export function useBotIssueBoard({
       panel: Exclude<PanelSelection, { kind: "none" }>,
       opts?: { followTab?: boolean },
     ) => {
+      const previousIssueId =
+        workspace.panel.kind === "issue" ? workspace.panel.issueId : undefined;
       workspace.selectPanel(panel, opts);
+      clearIssueDiffTarget(previousIssueId, panel);
       setBotMenu(null);
       if (panel.kind === "issue") {
         clearIssueUnreadRef.current(panel.issueId);
