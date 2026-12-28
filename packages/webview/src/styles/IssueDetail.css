@@ -1273,6 +1273,15 @@
   margin: 0;
   padding-top: 0;
   padding-bottom: 0;
+  /* Line the issue action icons up with the dock header's fullscreen/panel
+     controls: same horizontal inset and same button box. */
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+
+.dock-detail-topbar .issue-icon-button {
+  width: 22px;
+  height: 22px;
 }
 
 .issue-detail-toolbar-actions .issue-follow {
