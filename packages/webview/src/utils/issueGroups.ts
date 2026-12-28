@@ -1,4 +1,12 @@
 import type { DesktopIssueGroup } from "../types";
+import { normalizeWorkdirPath } from "./workdirScope";
+
+export interface IssueWorkdirChoice {
+  id: string;
+  issueId: string;
+  title: string;
+  workdir: string;
+}
 
 export function findIssueGroupForSession(
   issueGroups: DesktopIssueGroup[] | undefined,
@@ -62,4 +70,48 @@ export function issueGroupWorkdir(
   activeSessionId?: string,
 ): string {
   return issueGroupSessionWorkdir(group, activeSessionId, fallbackWorkdir);
+}
+
+/**
+ * Every distinct workdir an issue's sessions live in (manual follow + workers,
+ * including parallel workers in separate worktrees). Used by the terminal's
+ * "前往目录" menu and the diff pane's directory selector. Duplicate workdirs
+ * collapse into one entry; an issue without session workdirs falls back to its
+ * own/host workdir.
+ */
+export function issueWorkdirChoices(
+  groups: readonly DesktopIssueGroup[],
+  fallbackWorkdir?: string,
+): IssueWorkdirChoice[] {
+  const out: IssueWorkdirChoice[] = [];
+  for (const group of groups) {
+    const seen = new Set<string>();
+    const entries: Array<{ workdir: string; sessionId?: string }> = [];
+    for (const session of group.sessions ?? []) {
+      const workdir = session.workdir?.trim();
+      if (!workdir) continue;
+      const key = normalizeWorkdirPath(workdir);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push({ workdir, sessionId: session.sessionId });
+    }
+    if (entries.length === 0) {
+      const fallback = (group.workdir ?? fallbackWorkdir)?.trim();
+      if (fallback) entries.push({ workdir: fallback });
+    }
+    entries.forEach((entry, index) => {
+      out.push({
+        // Preserve the issue id for single-dir issues (existing testids/keys);
+        // parallel workers need a per-session key.
+        id:
+          entries.length === 1
+            ? group.issueId
+            : `${group.issueId}:${entry.sessionId ?? `dir-${index}`}`,
+        issueId: group.issueId,
+        title: group.title,
+        workdir: entry.workdir,
+      });
+    });
+  }
+  return out;
 }

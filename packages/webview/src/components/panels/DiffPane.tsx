@@ -24,6 +24,7 @@ import { PathTree } from "./PathTree";
 import { FileIcon } from "./FileIcon";
 import { getOverlayHost } from "../../utils/bodyPortal";
 import { localizeDiffHost } from "../../utils/diffSeparatorLabel";
+import { normalizeWorkdirPath } from "../../utils/workdirScope";
 import "../../styles/DiffViewer.css";
 import "../../styles/DiffPane.css";
 import { PANEL_MOTION_MS, useExitHold } from "../../hooks/useExitHold";
@@ -254,6 +255,8 @@ const PATCH_DIFF_OPTIONS = {
 
 export interface DiffIssueChoice {
   id: string;
+  /** Issue this directory belongs to; defaults to `id` for single-dir entries. */
+  issueId?: string;
   title: string;
   workdir: string;
 }
@@ -261,21 +264,37 @@ export interface DiffIssueChoice {
 function DiffIssueSelect({
   issues,
   issueId,
+  workdir,
   homeDir,
   onSelectIssue,
 }: {
   issues: DiffIssueChoice[];
   issueId?: string;
+  workdir?: string;
   homeDir?: string;
-  onSelectIssue?: (issueId: string) => void;
+  onSelectIssue?: (issueId: string, workdir?: string) => void;
 }) {
-  const current = issues.find((issue) => issue.id === issueId) ?? issues[0];
+  const matching = issues.filter(
+    (issue) => (issue.issueId ?? issue.id) === issueId,
+  );
+  const current =
+    matching.find(
+      (issue) =>
+        workdir !== undefined &&
+        normalizeWorkdirPath(issue.workdir) === normalizeWorkdirPath(workdir),
+    ) ??
+    matching[0] ??
+    issues[0];
   if (!current) return null;
   const workdirLabel = (workdir: string) => displayHomePath(workdir, homeDir);
   return (
     <Select.Root
       value={current.id}
-      onValueChange={(id) => onSelectIssue?.(id)}
+      onValueChange={(id) => {
+        const picked = issues.find((issue) => issue.id === id);
+        if (!picked) return;
+        onSelectIssue?.(picked.issueId ?? picked.id, picked.workdir);
+      }}
       size="1"
     >
       <Select.Trigger
@@ -365,7 +384,7 @@ export interface DiffPaneProps {
   /** 助手右侧变更：当前事项，以及可以切过去的其他事项。 */
   issues?: DiffIssueChoice[];
   issueId?: string;
-  onSelectIssue?: (issueId: string) => void;
+  onSelectIssue?: (issueId: string, workdir?: string) => void;
 }
 
 interface CommentTarget {
@@ -1530,6 +1549,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
           <DiffIssueSelect
             issues={issues}
             issueId={issueId}
+            workdir={workdir}
             homeDir={homeDir}
             onSelectIssue={onSelectIssue}
           />

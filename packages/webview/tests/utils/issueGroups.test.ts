@@ -6,6 +6,7 @@ import type {
 import {
   issueGroupSessionWorkdir,
   issueGroupWorkdir,
+  issueWorkdirChoices,
 } from "../../src/utils/issueGroups";
 
 function entry(
@@ -67,5 +68,42 @@ describe("issue workdir for docks after the multi-worker refactor", () => {
     const follow = entry("follow", "/repo", 10);
     expect(issueGroupSessionWorkdir(group([follow], "follow"), undefined, "/fallback")).toBe("/repo");
     expect(issueGroupSessionWorkdir(group([]), undefined, "/fallback")).toBe("/fallback");
+  });
+
+  it("lists every distinct worker workdir for the terminal 前往目录 menu", () => {
+    const g = group(
+      [
+        entry("follow", "/repo", 50),
+        entry("worker-a", "/trees/a", 10),
+        entry("worker-b", "/trees/b", 20),
+        entry("worker-a2", "/trees/b", 5),
+      ],
+      "follow",
+    );
+    const choices = issueWorkdirChoices([g], "/fallback");
+    expect(choices.map((choice) => choice.workdir)).toEqual([
+      "/repo",
+      "/trees/a",
+      "/trees/b",
+    ]);
+    expect(choices.map((choice) => choice.id)).toEqual([
+      "issue-1:follow",
+      "issue-1:worker-a",
+      "issue-1:worker-b",
+    ]);
+    expect(choices.every((choice) => choice.issueId === "issue-1")).toBe(true);
+    expect(choices.every((choice) => choice.title === "Issue")).toBe(true);
+  });
+
+  it("keeps the issue id for a single-dir issue and falls back without sessions", () => {
+    const single = group([entry("worker-a", "/trees/a", 10)]);
+    expect(issueWorkdirChoices([single])).toEqual([
+      { id: "issue-1", issueId: "issue-1", title: "Issue", workdir: "/trees/a" },
+    ]);
+    expect(
+      issueWorkdirChoices([{ ...single, sessions: [] }], "/fallback"),
+    ).toEqual([
+      { id: "issue-1", issueId: "issue-1", title: "Issue", workdir: "/fallback" },
+    ]);
   });
 });

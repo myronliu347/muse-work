@@ -552,4 +552,47 @@ describe("TerminalPane", () => {
       data: shellCdInput("/Users/lyy/repo/frontend"),
     });
   });
+
+  it("lists both parallel workers' directories and cds into the selected one", async () => {
+    const user = userEvent.setup();
+    const vscode = createMockVscode();
+    render(
+      <Theme>
+        <TerminalPane
+          vscode={vscode}
+          onClose={vi.fn()}
+          visible
+          workdir="/Users/lyy/repo"
+          homeDir="/Users/lyy"
+          issues={[
+            {
+              id: "issue-a:worker-1",
+              title: "修登录",
+              workdir: "/Users/lyy/trees/a",
+            },
+            {
+              id: "issue-a:worker-2",
+              title: "修登录",
+              workdir: "/Users/lyy/trees/b",
+            },
+          ]}
+        />
+      </Theme>,
+    );
+    await user.click(screen.getByTestId("terminal-issue-select"));
+    const first = await screen.findByTestId(
+      "terminal-issue-option-issue-a:worker-1",
+    );
+    const second = await screen.findByTestId(
+      "terminal-issue-option-issue-a:worker-2",
+    );
+    expect(first).toHaveTextContent("~/trees/a");
+    expect(second).toHaveTextContent("~/trees/b");
+    await user.click(second);
+    expect(vscode.postMessage).toHaveBeenCalledWith({
+      command: "desktopTerminalInput",
+      termId: workdirTermId("/Users/lyy/repo"),
+      data: shellCdInput("/Users/lyy/trees/b"),
+    });
+  });
 });

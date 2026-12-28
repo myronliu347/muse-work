@@ -7,7 +7,10 @@ import {
 } from "../panels/DiffPane";
 import { FilePane } from "../panels/FilePane";
 import type { FileSelectionChatTarget } from "../panels/FilePreview";
-import { TerminalPane } from "../panels/TerminalPane";
+import {
+  TerminalPane,
+  type TerminalIssueChoice,
+} from "../panels/TerminalPane";
 import { PANEL_TAB_ORDER } from "../../muse/panelTabs";
 import { botToolTermId, dockToolLabel, dockToolTitle } from "../../muse/dockTools";
 import type {
@@ -47,6 +50,8 @@ export interface DesktopPanelSlotsProps {
   isStreaming: boolean;
   sessionId?: string;
   workdir?: string;
+  /** Diff-only workdir override (a worker directory picked from 变更). */
+  diffWorkdir?: string;
   /** Directory the file tree/preview follows; derived from the open file. */
   fileWorkdir?: string;
   /** Branch this session's worktree was cut from. */
@@ -68,8 +73,10 @@ export interface DesktopPanelSlotsProps {
   recentFiles: WorkspaceDiffFile[];
   /** 助手变更面板：事项切换。会话页不传。 */
   issues?: DiffIssueChoice[];
+  /** 助手终端：每个 worker/跟进会话的目录各一项（可包含并行 worker 的不同 worktree）。 */
+  terminalIssues?: TerminalIssueChoice[];
   issueId?: string;
-  onSelectIssue?: (issueId: string) => void;
+  onSelectIssue?: (issueId: string, workdir?: string) => void;
   onOpenFile: (path: string, startLine?: number, endLine?: number) => void;
   onOpenFilePinned: (path: string) => void;
   /** Soft re-read without activating the file panel. */
@@ -141,6 +148,7 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
   isStreaming,
   sessionId,
   workdir,
+  diffWorkdir,
   fileWorkdir,
   baseBranch,
   homeDir,
@@ -156,6 +164,7 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
   diffView,
   recentFiles,
   issues,
+  terminalIssues,
   issueId,
   onSelectIssue,
   onOpenFile,
@@ -229,7 +238,7 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
           visible={checked.includes("diff")}
           isStreaming={isStreaming}
           sessionId={sessionId}
-          workdir={workdir}
+          workdir={diffWorkdir ?? workdir}
           baseBranch={baseBranch}
           homeDir={homeDir}
           diffView={diffView}
@@ -275,7 +284,7 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
         visible={checked.includes("terminal")}
         workdir={workdir}
         onOpenPreview={openPreviewHandler}
-        issues={issues}
+        issues={terminalIssues ?? issues}
         homeDir={homeDir}
         {...common}
       />

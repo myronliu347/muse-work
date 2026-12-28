@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type React from "react";
 import type { DockSurface } from "./useDockSurface";
 import type { BotIssueBoard } from "./useBotIssueBoard";
@@ -9,7 +9,10 @@ import type { DesktopPanelSlotsProps } from "../components/desktop/DesktopPanelS
 import type { MessageInputHandle } from "../components/chat/MessageInput";
 import { DOCK_DETAIL_TAB } from "../muse/panelTabs";
 import { patchDockTool } from "../muse/dockTools";
-import { issueGroupWorkdir } from "../utils/issueGroups";
+import {
+  issueGroupWorkdir,
+  issueWorkdirChoices,
+} from "../utils/issueGroups";
 import type { MuseApiClient } from "../muse/apiClient";
 import type { ConversationTab } from "../components/desktop/botWorkspace";
 import { getHostCapabilities } from "../muse/hostCapabilities";
@@ -187,6 +190,38 @@ export function useChatDock(input: {
     handleRevealInFinder,
     openPreviewHandler,
   } = { ...extras, ...surface, ...board };
+  const [diffWorkdirChoice, setDiffWorkdirChoice] = useState<{
+    issueId: string;
+    workdir: string;
+  } | null>(null);
+  // The diff panel's chosen worker directory belongs to the issue it was
+  // picked for; selecting another issue (from any entry point) drops it. A
+  // left conversation-tab switch also goes back to that session's default.
+  useEffect(() => {
+    setDiffWorkdirChoice((current) =>
+      current && current.issueId === dockIssueId ? current : null,
+    );
+  }, [dockIssueId]);
+  useEffect(() => {
+    setDiffWorkdirChoice(null);
+  }, [workspace.active]);
+  const issueDirChoices = useMemo(
+    () =>
+      assistantVisible
+        ? issueWorkdirChoices(host?.issueGroups ?? [], host?.workdir)
+        : undefined,
+    [assistantVisible, host?.issueGroups, host?.workdir],
+  );
+  const diffWorkdir =
+    diffWorkdirChoice &&
+    diffWorkdirChoice.issueId === dockIssueId &&
+    issueDirChoices?.some(
+      (choice) =>
+        choice.issueId === dockIssueId &&
+        choice.workdir === diffWorkdirChoice.workdir,
+    )
+      ? diffWorkdirChoice.workdir
+      : undefined;
   const detailSelection = (() => {
     const panel = workspace.panel;
     if (panel.kind === "issue") {
@@ -242,7 +277,7 @@ export function useChatDock(input: {
     !chromeChecked.includes(workspace.dock);
   const issueDiffView = useMemo<DiffViewState | null>(
     () => (dockIssueId ? { mode: "unstaged" } : null),
-    [dockIssueId],
+    [dockIssueId, diffWorkdir],
   );
   // 详情只属于 Muse Bot / Issue。会话页用自己目录里正在打开的那种面板，
   // 不因为这边停在详情就把那边也打开。
@@ -409,6 +444,7 @@ export function useChatDock(input: {
     isStreaming: state.isStreaming,
     sessionId: state.currentSession?.id,
     workdir: (assistantVisible || onSessionsSurface ? dockWorkdir : effectiveWorkdir) || undefined,
+    diffWorkdir: diffWorkdir ?? undefined,
     fileWorkdir: fileTreeWorkdir ?? undefined,
     baseBranch:
       dockIssueId || assistantVisible ? undefined : sessionBaseBranch,
@@ -429,22 +465,17 @@ export function useChatDock(input: {
           : issueDiffView
         : diffView,
     recentFiles: recentDiffFiles,
-    issues: assistantVisible
-      ? (host?.issueGroups ?? []).map((group) => ({
-          id: group.issueId,
-          title: group.title,
-          workdir: issueGroupWorkdir(group, host?.workdir),
-        }))
-      : undefined,
+    issues: issueDirChoices,
+    terminalIssues: issueDirChoices,
     issueId: assistantVisible ? dockIssueId ?? undefined : undefined,
     onSelectIssue: assistantVisible
-      ? (issueId: string) => {
+      ? (issueId: string, workdir?: string) => {
           const group = (host?.issueGroups ?? []).find(
             (item) => item.issueId === issueId,
           );
-          const nextWorkdir = group
-            ? issueGroupWorkdir(group, host?.workdir)
-            : undefined;
+          const nextWorkdir =
+            workdir ??
+            (group ? issueGroupWorkdir(group, host?.workdir) : undefined);
           if (nextWorkdir) {
             const store = usePanelGroupStore.getState();
             const existing = store.groups[ASSISTANT_PANEL_GROUP_KEY];
@@ -459,6 +490,16 @@ export function useChatDock(input: {
             });
           }
           selectBotPanel({ kind: "issue", issueId });
+          if (workdir) {
+            // A specific worker/worktree directory was chosen in 变更.
+            setDiffWorkdirChoice({ issueId, workdir });
+            const store = usePanelGroupStore.getState();
+            if (store.groups[ASSISTANT_PANEL_GROUP_KEY]?.diffView) {
+              store.patchGroup(ASSISTANT_PANEL_GROUP_KEY, { diffView: null });
+            }
+          } else {
+            setDiffWorkdirChoice(null);
+          }
         }
       : undefined,
     onOpenFile: (

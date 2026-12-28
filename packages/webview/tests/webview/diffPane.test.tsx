@@ -1521,6 +1521,55 @@ describe("DiffPane", () => {
     expect(option).toHaveTextContent("~/repo/backend");
     expect(option).not.toHaveTextContent("/Users/lyy/repo/backend");
     await user.click(option);
-    expect(onSelectIssue).toHaveBeenCalledWith("issue-b");
+    expect(onSelectIssue).toHaveBeenCalledWith(
+      "issue-b",
+      "/Users/lyy/repo/backend",
+    );
+  });
+
+  it("lists every parallel worker directory for one issue and reports the chosen dir", async () => {
+    const user = userEvent.setup();
+    const onSelectIssue = vi.fn();
+    render(
+      <Theme>
+        <DiffPane
+          vscode={createMockVscode()}
+          width={420}
+          onClose={vi.fn()}
+          visible
+          isStreaming={false}
+          workdir="/Users/lyy/trees/a"
+          issueId="issue-a"
+          homeDir="/Users/lyy"
+          onSelectIssue={onSelectIssue}
+          issues={[
+            {
+              id: "issue-a:worker-1",
+              issueId: "issue-a",
+              title: "修登录",
+              workdir: "/Users/lyy/trees/a",
+            },
+            {
+              id: "issue-a:worker-2",
+              issueId: "issue-a",
+              title: "修登录",
+              workdir: "/Users/lyy/trees/b",
+            },
+          ]}
+        />
+      </Theme>,
+    );
+    const trigger = screen.getByTestId("diff-issue-select");
+    expect(trigger).toHaveTextContent("修登录");
+    await user.click(trigger);
+    const option = await screen.findByTestId(
+      "diff-issue-option-issue-a:worker-2",
+    );
+    expect(option).toHaveTextContent("~/trees/b");
+    await user.click(option);
+    expect(onSelectIssue).toHaveBeenCalledWith(
+      "issue-a",
+      "/Users/lyy/trees/b",
+    );
   });
 });
