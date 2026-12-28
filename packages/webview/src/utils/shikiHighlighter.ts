@@ -93,6 +93,7 @@ export function langFromPath(filePath: string): BundledLanguage | null {
 }
 
 let highlighterPromise: Promise<Highlighter> | null = null;
+let highlighter: Highlighter | null = null;
 
 function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
@@ -100,10 +101,15 @@ function getHighlighter(): Promise<Highlighter> {
       themes: ["github-light", "github-dark"],
       langs: PRELOAD_LANGS,
       engine: createJavaScriptRegexEngine(),
-    }).catch((err) => {
-      highlighterPromise = null;
-      throw err;
-    });
+    })
+      .then((instance) => {
+        highlighter = instance;
+        return instance;
+      })
+      .catch((err) => {
+        highlighterPromise = null;
+        throw err;
+      });
   }
   return highlighterPromise;
 }
@@ -157,9 +163,29 @@ export async function highlightFence(
   dark: boolean,
 ): Promise<string | null> {
   if (!lang) return null;
+  try {
+    await getHighlighter();
+    return highlightFenceSync(code, lang, dark);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Synchronous fence highlight once the shared highlighter has loaded. Returns
+ * null when it is not ready yet (or the language is unknown / highlighting
+ * fails), so callers that must settle their own DOM before the browser paints
+ * can fall back to highlighting after load instead of flashing plain text on
+ * every streaming update.
+ */
+export function highlightFenceSync(
+  code: string,
+  lang: BundledLanguage | null,
+  dark: boolean,
+): string | null {
+  if (!lang || !highlighter) return null;
   const theme = getShikiTheme(dark);
   try {
-    const highlighter = await getHighlighter();
     const result = highlighter.codeToTokens(code.replace(/\n$/, ""), { lang, theme });
     return result.tokens.map((line) => lineHtml(line)).join("\n");
   } catch {

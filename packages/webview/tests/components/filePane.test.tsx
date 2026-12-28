@@ -34,6 +34,10 @@ vi.mock("../../src/utils/shikiHighlighter", () => ({
     code.includes("const")
       ? code.replace("const", '<span style="color:#ff7b72">const</span>')
       : null,
+  highlightFenceSync: (code: string) =>
+    code.includes("const")
+      ? code.replace("const", '<span style="color:#ff7b72">const</span>')
+      : null,
   langFromFence: (info: string | null) => (info ? "typescript" : null),
   getShikiTheme: (dark: boolean) => (dark ? "github-dark" : "github-light"),
   langFromPath: () => "typescript",

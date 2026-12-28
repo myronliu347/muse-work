@@ -1,14 +1,35 @@
-import React, { useEffect, useRef } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { useMuseTheme } from "../../ui/theme";
-import { highlightFence, langFromFence } from "../../utils/shikiHighlighter";
+import {
+  highlightFence,
+  highlightFenceSync,
+  langFromFence,
+} from "../../utils/shikiHighlighter";
 import {
   copyTextToClipboard,
   showCopyResultToast,
 } from "../../utils/clipboard";
 
+/** Highlighted inner HTML for a fenced block: theme + language + source. */
+const highlightedFences = new Map<string, string>();
+const HIGHLIGHT_CACHE_LIMIT = 200;
+
+function fenceCacheKey(source: string, lang: string, dark: boolean): string {
+  return `${dark ? "d" : "l"}\0${lang}\0${source}`;
+}
+
+function cacheHighlightedFence(key: string, inner: string): void {
+  if (highlightedFences.size >= HIGHLIGHT_CACHE_LIMIT) {
+    const oldest = highlightedFences.keys().next().value;
+    if (oldest !== undefined) highlightedFences.delete(oldest);
+  }
+  highlightedFences.set(key, inner);
+}
+
 /**
- * Sanitized markdown HTML. Fenced code is colored after paint so the first
- * frame stays the plain block, then tokens replace it.
+ * Sanitized markdown HTML. Fenced code is colored before paint once Shiki is
+ * loaded (and highlighted once it loads on the very first paint), with results
+ * cached so streaming re-renders do not flash plain text on every chunk.
  */
 export function MarkdownView({
   html,
@@ -24,20 +45,40 @@ export function MarkdownView({
   const ref = useRef<HTMLElement>(null);
   const { effective } = useMuseTheme();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
     let cancelled = false;
     const dark = effective !== "light";
     const codes = [...root.querySelectorAll("pre > code")];
-    void (async () => {
-      for (const code of codes) {
-        const token = code.className.match(/language-([\w#+.-]+)/)?.[1] ?? null;
-        const inner = await highlightFence(code.textContent ?? "", langFromFence(token), dark);
-        if (cancelled) return;
-        if (inner && code.isConnected) code.innerHTML = inner;
+    for (const code of codes) {
+      const token = code.className.match(/language-([\w#+.-]+)/)?.[1] ?? null;
+      const lang = langFromFence(token);
+      if (!lang) continue;
+      const source = code.textContent ?? "";
+      const key = fenceCacheKey(source, lang, dark);
+      const cached = highlightedFences.get(key);
+      if (cached !== undefined) {
+        code.innerHTML = cached;
+        continue;
       }
-    })();
+      // Highlight before paint whenever Shiki is already loaded: streaming
+      // re-renders replace this DOM on every chunk, and highlighting after
+      // paint made the block flash between plain and colored on each update.
+      const sync = highlightFenceSync(source, lang, dark);
+      if (sync !== null) {
+        cacheHighlightedFence(key, sync);
+        code.innerHTML = sync;
+        continue;
+      }
+      // First render before Shiki finishes loading: color once it resolves.
+      // Cache even if this node was replaced by a streaming update.
+      void highlightFence(source, lang, dark).then((inner) => {
+        if (inner === null) return;
+        cacheHighlightedFence(key, inner);
+        if (!cancelled && code.isConnected) code.innerHTML = inner;
+      });
+    }
     return () => {
       cancelled = true;
     };
@@ -45,7 +86,7 @@ export function MarkdownView({
 
   // Code blocks get a copy button. Mutating the sanitized HTML result is fine:
   // this component owns the DOM node and the effect re-runs when `html` changes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
     const cleanups: Array<() => void> = [];

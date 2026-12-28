@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import {
   highlightCode,
   highlightFence,
+  highlightFenceSync,
   langFromFence,
   langFromPath,
 } from "../../src/utils/shikiHighlighter";
@@ -35,5 +36,17 @@ describe("shikiHighlighter", () => {
     const lines = await highlightCode("fn main() {}", "/work/a.rs", true);
     expect(lines[0]).toBe("fn main() {}");
     expect(lines[0]).not.toContain("style=");
+  });
+
+  it("highlights a fenced block synchronously once the highlighter is loaded", async () => {
+    await highlightFence("const a = 1;", langFromFence("ts"), true);
+    const html = highlightFenceSync(
+      "const a = 1;",
+      langFromFence("ts"),
+      true,
+    );
+    expect(html).toContain('style="color:');
+    expect(html).toContain("const");
+    expect(highlightFenceSync("const a = 1;", null, true)).toBeNull();
   });
 });
