@@ -360,7 +360,11 @@ export function formatIssueSnapshotText(snapshot: IssueSnapshot): string {
   out.push("");
   out.push(`交付产物（${snapshot.deliverables.length}）：`);
   for (const item of snapshot.deliverables) {
-    out.push(`- ${item.path}（task ${item.taskId} · ${item.taskTitle}）`);
+    out.push(
+      item.source === "manual"
+        ? `- ${item.path}（人工跟进${item.note ? ` · ${item.note}` : ""}）`
+        : `- ${item.path}（task ${item.taskId} · ${item.taskTitle}）`,
+    );
   }
   if (snapshot.deliverables.length === 0) out.push("（无）");
   out.push("");

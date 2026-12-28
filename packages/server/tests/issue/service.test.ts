@@ -601,3 +601,70 @@ describe("issue worktree cleanup", () => {
     await expect.poll(() => cleaned).toEqual([done.id, canceled.id]);
   });
 });
+
+describe("manual Issue deliverables", () => {
+  it("lets the manual follower register and remove a real file", () => {
+    const current = env();
+    const issue = current.service.createIssue({ title: "方案" });
+    const follower = makeSession(current, { title: "人工跟进" });
+    current.service.followMode({
+      actor: "assistant",
+      issueId: issue.id,
+      mode: "manual",
+      sessionId: follower.id,
+    });
+    const file = path.join(current.workdir, "plan.md");
+    fs.writeFileSync(file, "方案正文", "utf8");
+
+    const added = current.service.addDeliverable({
+      actor: { sessionId: follower.id },
+      issueId: issue.id,
+      path: file,
+      note: "方案文档",
+    });
+    expect(added).toMatchObject({ path: file, source: "manual", note: "方案文档" });
+    expect(current.service.getIssueDetail(issue.id).deliverables).toContainEqual(added);
+    expect(
+      current.store
+        .listProgress(issue.id)
+        .nodes.some((node) => node.kind === "artifact-added" && node.detail === file),
+    ).toBe(true);
+
+    expectIssueError(
+      () =>
+        current.service.addDeliverable({
+          actor: { sessionId: follower.id },
+          issueId: issue.id,
+          path: file,
+        }),
+      "deliverable_exists",
+    );
+    expectIssueError(
+      () =>
+        current.service.addDeliverable({
+          actor: "assistant",
+          issueId: issue.id,
+          path: file,
+        }),
+      "not_follower",
+    );
+    expectIssueError(
+      () =>
+        current.service.addDeliverable({
+          actor: { sessionId: follower.id },
+          issueId: issue.id,
+          path: "/no/such/plan.md",
+        }),
+      "invalid_files",
+    );
+
+    expect(
+      current.service.removeDeliverable({
+        actor: { sessionId: follower.id },
+        issueId: issue.id,
+        path: file,
+      }),
+    ).toBe(true);
+    expect(current.service.getIssueDetail(issue.id).deliverables).toEqual([]);
+  });
+});

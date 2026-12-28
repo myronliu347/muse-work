@@ -182,6 +182,41 @@ issuesRoutes.get("/issues/:id/progress", (c) => {
   }
 });
 
+issuesRoutes.post("/issues/:id/deliverables", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    const deliverable = ctx.issueService.addDeliverable({
+      actor,
+      issueId: c.req.param("id"),
+      path: optionalString(body.path) ?? "",
+      ...(body.note !== undefined
+        ? { note: optionalString(body.note) ?? "" }
+        : {}),
+    });
+    return c.json({ deliverable }, 201);
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
+issuesRoutes.delete("/issues/:id/deliverables", async (c) => {
+  const ctx = c.get("ctx");
+  try {
+    const actor = actorOf(c);
+    const body = await readBody(c);
+    ctx.issueService.removeDeliverable({
+      actor,
+      issueId: c.req.param("id"),
+      path: optionalString(body.path) ?? "",
+    });
+    return c.json({ ok: true });
+  } catch (err) {
+    return failed(c, err);
+  }
+});
+
 issuesRoutes.get("/issues/:id/workers", (c) => {
   const ctx = c.get("ctx");
   try {

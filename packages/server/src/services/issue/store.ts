@@ -104,9 +104,13 @@ export interface AddProgressInput {
 
 export interface Deliverable {
   path: string;
-  taskId: string;
-  taskTitle: string;
+  /** Task provenance; absent for a manual-follow deliverable. */
+  taskId?: string;
+  taskTitle?: string;
   completedAt: number;
+  /** Set when the file was registered directly on the Issue (not via a Task). */
+  source?: "manual";
+  note?: string;
 }
 
 export interface IssueStore {
@@ -189,6 +193,8 @@ export interface IssueStore {
   countPendingQuestions(dispatchId: string): number;
 
   listDeliverables(issueId: string): Deliverable[];
+  addDeliverable(input: { issueId: string; path: string; note?: string }): Deliverable;
+  removeDeliverable(issueId: string, path: string): boolean;
 
   subscribe(listener: (event: IssueStoreEvent) => void): () => void;
   transaction<T>(fn: () => T): T;
@@ -321,7 +327,7 @@ function validateWorktree(value: unknown): IssueWorker["worktree"] | undefined {
   return { name, branch, repoRoot, ...(baseBranch ? { baseBranch } : {}) };
 }
 
-function normalizeFiles(files: unknown, requireExists: boolean): string[] | undefined {
+export function normalizeFiles(files: unknown, requireExists: boolean): string[] | undefined {
   if (files === undefined || files === null) return undefined;
   if (!Array.isArray(files)) throw invalid("files must be an array", "invalid_files");
   const seen = new Set<string>();
@@ -1455,7 +1461,54 @@ export function createIssueStore(options: CreateIssueStoreOptions = {}): IssueSt
         });
       }
     }
-    return out;
+    const manualRows = db
+      .prepare(
+        "SELECT * FROM issue_deliverables WHERE issue_id = ? ORDER BY created_at DESC, rowid DESC",
+      )
+      .all(issueId) as Row[];
+    for (const row of manualRows) {
+      const filePath = String(row.path);
+      if (seen.has(filePath)) continue;
+      seen.add(filePath);
+      const note = text(row.note);
+      out.push({
+        path: filePath,
+        completedAt: num(row.created_at),
+        source: "manual",
+        ...(note ? { note } : {}),
+      });
+    }
+    return out.sort((a, b) => b.completedAt - a.completedAt);
+  }
+
+  function addDeliverable(input: {
+    issueId: string;
+    path: string;
+    note?: string;
+  }): Deliverable {
+    const issue = getIssue(input.issueId);
+    if (!issue) throw notFound("issue");
+    const at = now();
+    const note = input.note?.trim();
+    db.prepare(
+      `INSERT INTO issue_deliverables (id, issue_id, path, note, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(newId(), input.issueId, input.path, note || null, at);
+    touchIssue(input.issueId, at);
+    return {
+      path: input.path,
+      completedAt: at,
+      source: "manual",
+      ...(note ? { note } : {}),
+    };
+  }
+
+  function removeDeliverable(issueId: string, filePath: string): boolean {
+    const result = db
+      .prepare("DELETE FROM issue_deliverables WHERE issue_id = ? AND path = ?")
+      .run(issueId, filePath);
+    if (Number(result.changes) > 0) touchIssue(issueId);
+    return Number(result.changes) > 0;
   }
 
   // ---------- subscriptions / lifecycle ----------
@@ -1526,6 +1579,8 @@ export function createIssueStore(options: CreateIssueStoreOptions = {}): IssueSt
     listQuestionsForIssue,
     countPendingQuestions,
     listDeliverables,
+    addDeliverable,
+    removeDeliverable,
     subscribe,
     transaction,
   };

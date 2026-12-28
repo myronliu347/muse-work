@@ -49,6 +49,12 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 - 只有用户明确确认完成（或事先授权自动关单）才 `done --conclusion "..."`；需要用户在选项里拍板才 `needs_you --question ... --option ...`；真正等外部条件用 `waiting` 并写清原因。
 - 用户明确说取消才 `canceled --cancel-reason "..."`。已 closed 的 Issue 不能直接改，先 `mw issue reopen`。Issue 关闭时 server 会删除它下属 worker 和人工跟进会话的 worktree；重开后这些旧 worker 不能复用，派发时要传 `--workdir`（需要隔离再加 `--worktree`）新建 worker。
 
+## 交付产物
+
+- worker 的 Task 完成时用 `mw work done ... --file <绝对路径>` 登记，自动进入 Issue 的交付产物。
+- 人工跟进/助手直接聊方案产出的文件不挂在 Task 上：用 `mw issue deliverable add <issueId> --file <绝对路径> [--note "说明"]` 直接登记到 Issue。文件必须真实存在；已登记会报 `deliverable_exists`。
+- 查看用 `mw issue deliverable list <issueId>`；误登记用 `mw issue deliverable remove <issueId> --file <绝对路径>`（只移除人工登记的产物）。移除后文件本身不会删除。
+
 ## 参考文档
 
 详细内容按需读取，路径相对本文件：

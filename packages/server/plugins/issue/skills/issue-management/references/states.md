@@ -27,7 +27,7 @@
 - `task delete` 只限未 dispatched、非 complete、没有其他 Task 依赖它的情况。
 - `dispatched` 时 spec / deps 冻结，title 可改。
 - 不要 `task status dispatched`（只能 `work start`）；不要用 `task status` 强停正在跑的 worker，用 `work stop` 或 `work done`。
-- `--file` 必须是存在文件的绝对路径，会进入 Issue 的交付产物（按路径去重）。
+- `--file` 必须是存在文件的绝对路径，会进入 Issue 的交付产物（按路径去重）。人工跟进直接产出的文件用 `mw issue deliverable add <issueId> --file P [--note T]` 登记（同样按路径去重）。
 - 同一 dispatch 重复报同一结果幂等；冲突或过期 dispatch 被拒绝。
 - 会话不存在或不可用时，`work start` / `work send` 会直接报错。
 - 无活跃 Dispatch 时 `work send` 返回 `dispatch_inactive`。

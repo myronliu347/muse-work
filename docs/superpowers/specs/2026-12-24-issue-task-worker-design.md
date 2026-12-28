@@ -346,6 +346,7 @@ Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 
 - 不为 token / 工具调用 / 打开详情写进展；只在有意义的状态、结果、阶段汇报点写。
 - `mw issue progress <issueId> [--limit 50] [--before <nodeId>]` 分页读（cursor）；`mw issue get` 带最近进展；Issue 列表可显示最新一条。旧的 Issue 级未读（本地 `seenAt`）可保留。不做额外去重/压缩（条数不多）。
 - Task 完成时的 `files` 是交付产物；Issue 详情聚合展示「交付产物」，每条带绝对路径、taskId、taskTitle、任务完成时间。
+- 人工跟进/助手直接产出的文件可以用 `mw issue deliverable add <issueId> --file <绝对路径> [--note ...]` 登记为 Issue 级交付产物（`source = manual`），不挂 Task；与 Task 的 files 按路径去重，也可以 remove。
 
 ## Worker 与人工跟进
 

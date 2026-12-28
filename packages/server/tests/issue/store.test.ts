@@ -306,3 +306,39 @@ describe("issue SQLite store", () => {
     expect(store.getDispatch(dispatch.id)?.lastActivityAt).toBe(5000);
   });
 });
+
+describe("manual Issue deliverables", () => {
+  it("stores, lists, dedupes with task files, and removes manual deliverables", () => {
+    const home = tempDir("muse-issue-manual-deliverable-");
+    const store = openStore(home);
+    const issue = store.createIssue({ title: "方案" });
+    const file = tempFile(home, "plan.md");
+    const added = store.addDeliverable({
+      issueId: issue.id,
+      path: file,
+      note: "方案文档",
+    });
+    expect(added).toEqual({
+      path: file,
+      completedAt: expect.any(Number),
+      source: "manual",
+      note: "方案文档",
+    });
+    expect(store.listDeliverables(issue.id)).toEqual([added]);
+    expect(store.removeDeliverable(issue.id, "/no/such/file")).toBe(false);
+    expect(store.removeDeliverable(issue.id, file)).toBe(true);
+    expect(store.listDeliverables(issue.id)).toEqual([]);
+
+    const task = store.createTask({ issueId: issue.id, title: "写方案" });
+    store.setTaskStatus(task.id, {
+      status: "complete",
+      result: "ok",
+      files: [file],
+    });
+    store.addDeliverable({ issueId: issue.id, path: file, note: "重复" });
+    const deliverables = store.listDeliverables(issue.id);
+    expect(deliverables).toHaveLength(1);
+    expect(deliverables[0]).toMatchObject({ path: file, taskId: task.id });
+    expect(deliverables[0].source).toBeUndefined();
+  });
+});

@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAppContext } from "../../src/services/appContext.js";
@@ -376,5 +378,61 @@ describe("mw CLI", () => {
       "--json",
     ]);
     expect(parse(updated.stdout).result.task.title).toBe("T2");
+  });
+
+  it("registers, lists, and removes a manual deliverable through mw", async () => {
+    const app = await startServer();
+    const created = await runCli(app.baseUrl, [
+      "issue",
+      "create",
+      "--title",
+      "做方案",
+      "--json",
+    ]);
+    expect(created.code, created.stderr).toBe(0);
+    const issue = parse(created.stdout).result.issue;
+    const file = path.join(app.home, "plan.md");
+    fs.writeFileSync(file, "方案正文", "utf8");
+
+    const added = await runCli(app.baseUrl, [
+      "issue",
+      "deliverable",
+      "add",
+      issue.id,
+      "--file",
+      file,
+      "--note",
+      "方案文档",
+      "--json",
+    ]);
+    expect(added.code, added.stderr).toBe(0);
+    expect(parse(added.stdout).result.deliverable).toMatchObject({
+      path: file,
+      source: "manual",
+      note: "方案文档",
+    });
+
+    const listed = await runCli(app.baseUrl, [
+      "issue",
+      "deliverable",
+      "list",
+      issue.id,
+      "--json",
+    ]);
+    expect(listed.code, listed.stderr).toBe(0);
+    expect(parse(listed.stdout).result.deliverables).toHaveLength(1);
+
+    const removed = await runCli(app.baseUrl, [
+      "issue",
+      "deliverable",
+      "remove",
+      issue.id,
+      "--file",
+      file,
+      "--json",
+    ]);
+    expect(removed.code, removed.stderr).toBe(0);
+    const after = await runCli(app.baseUrl, ["issue", "get", issue.id, "--json"]);
+    expect(parse(after.stdout).result.deliverables).toEqual([]);
   });
 });

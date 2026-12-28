@@ -97,7 +97,12 @@ export function IssueDeliverables({
                   </span>
                 </span>
                 <span className="issue-deliverable-from">
-                  <span>来自 {item.taskTitle || item.taskId}</span>
+                  <span>
+                    来自{" "}
+                    {item.source === "manual"
+                      ? `人工跟进${item.note ? ` · ${item.note}` : ""}`
+                      : item.taskTitle || item.taskId}
+                  </span>
                   <span>{formatIssueDateTime(item.completedAt)}</span>
                 </span>
               </button>

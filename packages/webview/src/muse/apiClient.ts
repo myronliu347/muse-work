@@ -423,9 +423,12 @@ export interface MuseDispatchQuestion {
 
 export interface MuseDeliverable {
   path: string;
-  taskId: string;
-  taskTitle: string;
+  /** Task provenance; absent for a manual-follow deliverable. */
+  taskId?: string;
+  taskTitle?: string;
   completedAt: number;
+  source?: "manual";
+  note?: string;
 }
 
 export interface MusePermissionInfo {

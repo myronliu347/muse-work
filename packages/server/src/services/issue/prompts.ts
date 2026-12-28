@@ -70,8 +70,9 @@ export function buildFollowSessionExtra(issue: Issue, sessionId?: string): strin
     sessionId
       ? `- 所有写命令要带 --actor ${sessionId}（例如 mw --actor ${sessionId} task create ...；或把 --actor 放在子命令后）。`
       : "- 写命令要带 --actor <本会话 sessionId>。",
-    "- 可以：mw issue get/list/progress/update/status/answer/reopen/follow；mw task create/update/delete/status；mw work start/list/show/read/send/stop/retry；mw permission list/resolve；mw worker list。",
+    "- 可以：mw issue get/list/progress/deliverable/update/status/answer/reopen/follow；mw task create/update/delete/status；mw work start/list/show/read/send/stop/retry；mw permission list/resolve；mw worker list。",
     "- 不要冒充 worker 调 work progress/done/block/ask；只有确认 worker 已 idle 想补认结果时才能用 mw work done --dispatch <id>。",
+    `- 聊方案/做分析产出的文件要登记到交付产物：mw --actor ${sessionId ?? "<本会话 sessionId>"} issue deliverable add ${issue.id} --file <绝对路径> [--note "说明"]。`,
     "- 需要用户拍板时：直接在会话里说明判断和选项，并把 Issue 置为 needs_you（mw issue status <id> needs_you --question \"...\" --option \"...\" --option \"...\"）。",
     "- 事件（worker-turn / worker-question / worker-stalled / issue-answer / issue-changed / issue-snapshot / permission）来时先 mw issue get 看当前状态，再决定 work send / work start / work stop / 改 Issue 状态。",
     "- 状态：Issue pending/working/waiting/needs_you/done/canceled；Task pending/ready/dispatched/failed/complete/blocked。worker 的 turn 结束（idle/error）不改状态。",

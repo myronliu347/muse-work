@@ -43,6 +43,17 @@ export function createIssueSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS tasks_issue_idx ON tasks(issue_id);
     CREATE INDEX IF NOT EXISTS tasks_status_idx ON tasks(status);
 
+    CREATE TABLE IF NOT EXISTS issue_deliverables (
+      id TEXT PRIMARY KEY,
+      issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+      path TEXT NOT NULL,
+      note TEXT,
+      created_at INTEGER NOT NULL,
+      UNIQUE(issue_id, path)
+    );
+    CREATE INDEX IF NOT EXISTS issue_deliverables_issue_idx
+      ON issue_deliverables(issue_id, created_at);
+
     CREATE TABLE IF NOT EXISTS issue_workers (
       session_id TEXT PRIMARY KEY,
       issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,

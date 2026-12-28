@@ -8,6 +8,7 @@ import {
   notFound,
 } from "./errors.js";
 import {
+  normalizeFiles,
   validateIssueStatusFields,
   type Deliverable,
   type IssueStore,
@@ -81,6 +82,18 @@ export interface IssueService {
   getSnapshot(issueId: string): IssueSnapshot;
   listProgress(issueId: string, opts?: { limit?: number; before?: string }): ProgressPage;
   listWorkers(issueId: string, opts?: { active?: boolean }): IssueWorkerView[];
+
+  addDeliverable(input: {
+    actor: IssueActorOrUser;
+    issueId: string;
+    path: string;
+    note?: string;
+  }): Deliverable;
+  removeDeliverable(input: {
+    actor: IssueActorOrUser;
+    issueId: string;
+    path: string;
+  }): boolean;
 
   createIssue(input: {
     actor?: IssueActorOrUser;
@@ -352,6 +365,52 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
       progress: store.listProgress(issueId, { limit: 20 }).nodes,
       deliverables: store.listDeliverables(issueId),
     };
+  }
+
+  // ---------- deliverables ----------
+
+  function addDeliverable(input: {
+    actor: IssueActorOrUser;
+    issueId: string;
+    path: string;
+    note?: string;
+  }): Deliverable {
+    const issue = assertFollower(input.issueId, input.actor);
+    assertNotClosed(issue);
+    const filePath = normalizeFiles([input.path], true)?.[0];
+    if (!filePath) throw invalid("file path required", "invalid_files");
+    if (store.listDeliverables(issue.id).some((item) => item.path === filePath)) {
+      throw invalidState("deliverable already exists", "deliverable_exists");
+    }
+    const note = input.note?.trim();
+    const deliverable = store.addDeliverable({
+      issueId: issue.id,
+      path: filePath,
+      ...(note ? { note } : {}),
+    });
+    store.addProgress({
+      issueId: issue.id,
+      kind: "artifact-added",
+      summary: `交付：${path.basename(filePath)}`,
+      detail: filePath,
+    });
+    changed();
+    return deliverable;
+  }
+
+  function removeDeliverable(input: {
+    actor: IssueActorOrUser;
+    issueId: string;
+    path: string;
+  }): boolean {
+    const issue = assertFollower(input.issueId, input.actor);
+    assertNotClosed(issue);
+    const filePath = input.path.trim();
+    if (!filePath) throw invalid("file path required", "invalid_files");
+    const removed = store.removeDeliverable(issue.id, filePath);
+    if (!removed) throw notFound("deliverable");
+    changed();
+    return removed;
   }
 
   // ---------- issue writes ----------
@@ -856,6 +915,8 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
       return store.listProgress(issueId, opts);
     },
     listWorkers,
+    addDeliverable,
+    removeDeliverable,
     createIssue,
     updateIssue,
     setStatus,

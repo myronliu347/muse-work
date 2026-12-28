@@ -189,6 +189,12 @@ function dispatchLine(dispatch) {
   return `${dispatch.id}  [${dispatch.status}]  task=${dispatch.taskId} worker=${dispatch.workerId}`;
 }
 
+function deliverableLine(item) {
+  const source =
+    item.source === "manual" ? "人工跟进" : item.taskTitle || item.taskId || "task";
+  return `${item.path}  (${source})${item.note ? `  ${item.note}` : ""}`;
+}
+
 function issueBrief(issue) {
   const lines = [issueLine(issue)];
   if (issue.waitReason) lines.push(`waitReason: ${issue.waitReason}`);
@@ -254,6 +260,9 @@ Issue:
   mw issue list [--all] [--status pending|working|waiting|needs_you|done|canceled]
   mw issue get <issueId>
   mw issue progress <issueId> [--limit 50] [--before <nodeId>]
+  mw issue deliverable list <issueId>
+  mw issue deliverable add <issueId> --file P [--note T]
+  mw issue deliverable remove <issueId> --file P
   mw issue update <issueId> [--title T] [--description D] [--type ...]
   mw issue status <issueId> <status> [--wait-reason R] [--question Q --option A --option B]
                                [--conclusion C] [--cancel-reason R]
@@ -388,6 +397,48 @@ async function handleIssue(action, rest, opts) {
       lines.push("next: mw task create <issueId> --title ... | mw work start <taskId> | mw work send <dispatchId>");
       return lines.join("\n");
     });
+  }
+  if (action === "deliverable") {
+    const sub = rest[0];
+    const id = rest[1];
+    if (!sub || !id) {
+      throw new CliError(
+        "missing_argument",
+        "issue deliverable requires <list|add|remove> <issueId>",
+      );
+    }
+    const issuePath = `/issues/${encodeURIComponent(id)}`;
+    if (sub === "list") {
+      const detail = await request("GET", issuePath);
+      const deliverables = detail.deliverables ?? [];
+      return emit(opts, { deliverables }, (value) =>
+        value.deliverables.length === 0
+          ? "(no deliverables)"
+          : value.deliverables.map(deliverableLine).join("\n"),
+      );
+    }
+    if (sub === "add") {
+      const file = requireOne(opts, "file");
+      const body = { path: file };
+      if (one(opts, "note") !== undefined) body.note = one(opts, "note");
+      const result = await request("POST", `${issuePath}/deliverables`, {
+        body,
+        actor: actorFor(opts),
+      });
+      return emit(opts, result, ({ deliverable }) => deliverableLine(deliverable));
+    }
+    if (sub === "remove") {
+      const file = requireOne(opts, "file");
+      const result = await request("DELETE", `${issuePath}/deliverables`, {
+        body: { path: file },
+        actor: actorFor(opts),
+      });
+      return emit(opts, result, () => `deliverable removed: ${file}`);
+    }
+    throw new CliError(
+      "unknown_command",
+      `unknown issue deliverable command: ${String(sub)}`,
+    );
   }
   if (action === "progress") {
     const id = rest[0];
