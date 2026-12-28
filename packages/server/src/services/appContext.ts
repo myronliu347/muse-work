@@ -28,6 +28,7 @@ import { resolveHome } from "../utils/paths.js";
 import {
   createSessionRunner,
   type CreateAgent,
+  type CreateSessionRunnerOptions,
   type SessionAgent,
   type SessionRunner,
 } from "./sessionRunner/index.js";
@@ -54,7 +55,7 @@ import {
 } from "./automationStore.js";
 import { createAutomationRuntime } from "./automationRuntime.js";
 import { buildAssistantSystemPrompt } from "./assistant/prompt.js";
-import { ASSISTANT_TOOLS } from "./assistant/session.js";
+import { createHostSessionPolicyResolver } from "./sessionPolicy.js";
 import {
   createAssistantMessageLog,
   type AssistantChatEvent,
@@ -132,6 +133,7 @@ export interface CreateSessionServicesOptions {
   loadSubagentMessages?: CreateAppContextOptions["loadSubagentMessages"];
   getAssistantTools?: () => import("@muse-work/agent").ToolPlugin[];
   issueSessionRole?: (sessionId: string) => "follow" | "worker" | null;
+  resolveSessionPolicy?: CreateSessionRunnerOptions["resolveSessionPolicy"];
 }
 
 export function createSessionServices(
@@ -148,6 +150,7 @@ export function createSessionServices(
     loadSubagentMessages: options.loadSubagentMessages,
     getAssistantTools: options.getAssistantTools,
     issueSessionRole: options.issueSessionRole,
+    resolveSessionPolicy: options.resolveSessionPolicy,
   });
   hub.setSnapshotProvider(() => runner.snapshotEvents());
   return { store, hub, runner };
@@ -200,6 +203,10 @@ export function createAppContext(
   reconcileActiveProvider(registry, home);
   const issues = createIssueStore({ home });
   const automations = createAutomationStore({ home });
+  const apps = options?.apps ?? [];
+  const assistantSystemPrompt = buildAssistantSystemPrompt(
+    apps.map((app) => app.prompt ?? "").filter(Boolean),
+  );
   let assistantTools: ReturnType<typeof createAssistantTools> | undefined;
   const sessions = createSessionServices({
     home,
@@ -213,6 +220,11 @@ export function createAppContext(
         : issues.getIssueByFollowSession(sessionId)
           ? "follow"
           : null,
+    resolveSessionPolicy: createHostSessionPolicyResolver({
+      home,
+      issues,
+      assistantSystemPrompt,
+    }),
   });
   // Rotated assistant segments lose their session link; adopt them once so the
   // dream allowlist (session records only) still sees the assistant's old days.
@@ -222,7 +234,6 @@ export function createAppContext(
     const line = assistantLog.appendEvent(event);
     sessions.hub.broadcastAll({ type: "assistant:chat", line });
   };
-  const apps = options?.apps ?? [];
   const assistantQueue = createAssistantQueue({
     home,
     queueLabels: collectQueueLabels(apps),
@@ -248,10 +259,6 @@ export function createAppContext(
     sessions: sessions.store,
     runner: sessions.runner,
     queue: assistantQueue,
-    systemPrompt: buildAssistantSystemPrompt(
-      apps.map((app) => app.prompt ?? "").filter(Boolean),
-    ),
-    toolNames: [...ASSISTANT_TOOLS, ...extraTools.map((entry) => entry.name)],
     onActivity: (working) => {
       publishAssistantStatus(working);
     },

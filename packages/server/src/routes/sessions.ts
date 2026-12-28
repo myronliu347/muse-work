@@ -9,11 +9,7 @@ import {
   runnerErrorMessage,
   runnerErrorStatus,
 } from "../utils/runnerError.js";
-import {
-  buildSystemPrompt,
-  resolveAgentForScenario,
-  resolvePermission,
-} from "../services/agentConfig.js";
+import { resolveAgentForScenario } from "../services/agentConfig.js";
 import type { SessionMessageSource } from "../services/sessionRunner/ctx.js";
 
 export const sessionsRoutes = new Hono<HonoEnv>();
@@ -28,12 +24,6 @@ sessionsRoutes.get("/sessions", (c) => {
     ...ctx.issueStore.listFollowSessionIds(),
   ]);
   if (c.req.query("grouped") === "1") {
-    const toClientSession = <T extends { systemPrompt?: string }>(
-      session: T,
-    ): Omit<T, "systemPrompt"> => {
-      const { systemPrompt: _systemPrompt, ...rest } = session;
-      return rest;
-    };
     const toGroup = (issue: ReturnType<typeof ctx.issueStore.getIssue> & object) => {
       const tasks = ctx.issueStore.listTasks(issue.id);
       const taskCounts: Record<string, number> = {
@@ -54,8 +44,7 @@ sessionsRoutes.get("/sessions", (c) => {
           .listWorkers(issue.id)
           .map((worker) => ctx.store.get(worker.id)),
       ]
-        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
-        .map(toClientSession);
+        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
       const latestProgress = ctx.issueStore.latestProgress(issue.id);
       const descriptionPreview = (issue.description ?? "").slice(0, 400).trim();
       return {
@@ -107,8 +96,8 @@ sessionsRoutes.get("/sessions", (c) => {
     });
     return c.json({
       ...grouped,
-      pinned: grouped.pinned.map(toClientSession),
-      recent: grouped.recent.map(toClientSession),
+      pinned: grouped.pinned,
+      recent: grouped.recent,
       issueGroups,
       closedIssueGroups,
       closedIssueCounts,
@@ -140,7 +129,6 @@ sessionsRoutes.post("/sessions", async (c) => {
         worktreeBranch?: string;
         baseBranch?: string;
         worktreeRepoRoot?: string;
-        systemPrompt?: string;
       }
     | undefined;
   try {
@@ -153,7 +141,6 @@ sessionsRoutes.post("/sessions", async (c) => {
       ? body.workdir.trim()
       : createDefaultProjectWorkdir(ctx.home);
   const agent = resolveAgentForScenario("session", ctx.home);
-  const permission = resolvePermission(agent.permission);
   // model：会话显式传 model 才用，且标记显式（后续切换 agent 时保留）；否则回落 agent.model
   const modelExplicit = typeof body?.model === "string" && body.model.length > 0;
   const model = modelExplicit
@@ -162,12 +149,6 @@ sessionsRoutes.post("/sessions", async (c) => {
   if (!model) {
     return c.json({ error: "no active model selected" }, 400);
   }
-  // 显式 systemPrompt 完全接管（标记显式，切换 agent 时保留）；否则人格合成（人格段 + agent.systemPrompt）
-  const systemPromptExplicit =
-    typeof body?.systemPrompt === "string" && body.systemPrompt.length > 0;
-  const systemPrompt = systemPromptExplicit
-    ? (body!.systemPrompt as string)
-    : buildSystemPrompt(agent);
   const session = ctx.store.create({
     workdir,
     model,
@@ -187,17 +168,8 @@ sessionsRoutes.post("/sessions", async (c) => {
         ? body.worktreeRepoRoot
         : undefined,
     agentName: agent.key,
-    systemPrompt,
     fastModel: agent.fastModel,
-    tools: agent.tools,
-    disallowedTools:
-      permission.disallowedTools.length > 0
-        ? permission.disallowedTools
-        : undefined,
-    allowedTools:
-      permission.allowedTools.length > 0 ? permission.allowedTools : undefined,
     modelExplicit,
-    systemPromptExplicit,
   });
   getLogger().info("session created", {
     sessionId: session.id,
@@ -249,13 +221,8 @@ session.patch("/", async (c) => {
     lastActiveAt?: number;
     permissionMode?: "acceptEdits" | "bypassPermissions";
     agentName?: string;
-    systemPrompt?: string;
     fastModel?: string;
-    tools?: string[];
-    disallowedTools?: string[];
-    allowedTools?: string[];
     modelExplicit?: boolean;
-    systemPromptExplicit?: boolean;
   } = {};
   if (typeof body.title === "string") {
     patch.title = body.title;

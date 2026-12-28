@@ -2,11 +2,7 @@ import fs from "node:fs";
 import { DEFAULT_ACTIVE_MODEL_ID } from "@muse-work/provider";
 import type { SessionRunner } from "../sessionRunner/index.js";
 import type { SessionStore } from "../sessionStore.js";
-import {
-  buildSystemPrompt,
-  resolveAgentForScenario,
-  resolvePermission as resolvePermissionRules,
-} from "../agentConfig.js";
+import { resolveAgentForScenario } from "../agentConfig.js";
 import { getLogger } from "../../utils/logger.js";
 import { IssueError, conflict, invalid, invalidState, notFound } from "./errors.js";
 import {
@@ -18,7 +14,7 @@ import {
   type PermissionInfo,
   type WorkerTurnOutcome,
 } from "./events.js";
-import { buildWorkerPreamble, buildWorkerSystemExtra } from "./prompts.js";
+import { buildWorkerPreamble } from "./prompts.js";
 import type { IssueService } from "./service.js";
 import type { IssueStore } from "./store.js";
 import {
@@ -223,7 +219,6 @@ export function createIssueDispatcher(
       throw invalid(`workdir not found: ${sourceWorkdir}`, "workdir_not_found");
     }
     const agent = resolveAgentForScenario("issue-exec", home);
-    const permission = resolvePermissionRules(agent.permission);
     const model = agent.model ?? DEFAULT_ACTIVE_MODEL_ID;
     if (!model) throw invalid("no active model selected", "no_model");
     const spec = parseIssueWorktreeSpec(worktreeInput);
@@ -247,12 +242,7 @@ export function createIssueDispatcher(
         permissionMode: "bypassPermissions",
         title: `工作会话 · ${issue.title}`,
         agentName: agent.key,
-        systemPrompt: buildSystemPrompt(agent, buildWorkerSystemExtra()),
         fastModel: agent.fastModel,
-        tools: agent.tools,
-        disallowedTools:
-          permission.disallowedTools.length > 0 ? permission.disallowedTools : undefined,
-        allowedTools: permission.allowedTools.length > 0 ? permission.allowedTools : undefined,
         ...(worktree
           ? {
               worktreeName: worktree.name,

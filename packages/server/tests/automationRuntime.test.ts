@@ -438,6 +438,7 @@ describe("automationRuntime", () => {
     const hub = createWsHub({ pingIntervalMs: 0 });
     const sessions = createSessionStore({ home });
     const sent: Array<{ sessionId: string; text: string }> = [];
+    const policies = new Map<string, { disallowedTools?: string[] }>();
     const runtime = createAutomationRuntime({
       store,
       hub,
@@ -447,13 +448,16 @@ describe("automationRuntime", () => {
           sent.push({ sessionId, text });
           return { accepted: true as const };
         },
+        setSessionPolicy: (sessionId, policy) => {
+          policies.set(sessionId, policy);
+        },
       } as SessionRunner,
       home,
       now,
       issueStore,
     });
     runtimes.push(runtime);
-    return { home, store, runtime, sessions, sent, issueStore, hub };
+    return { home, store, runtime, sessions, sent, issueStore, hub, policies };
   }
 
   it("broadcasts automation:changed when sessionId is patched", async () => {
@@ -502,7 +506,7 @@ describe("automationRuntime", () => {
 
   it("creates a hidden session and prefixes the prompt by trigger", async () => {
     const now = () => new Date(2026, 8, 16, 9, 0, 0);
-    const { home, store, runtime, sessions, sent, issueStore } =
+    const { home, store, runtime, sessions, sent, issueStore, policies } =
       setupRealStart(now);
     const workdir = fs.mkdtempSync(path.join(home, "proj-"));
     const automation = store.create({
@@ -520,7 +524,13 @@ describe("automationRuntime", () => {
     const session = sessions.get(store.getRun(manual!.id)!.sessionId!);
     expect(session?.origin).toBe("automation");
     expect(session?.permissionMode).toBe("bypassPermissions");
-    expect(session?.disallowedTools).toEqual(["Workflow", "AskUserQuestion"]);
+    expect(policies.get(session!.id)?.disallowedTools).toEqual([
+      "Workflow",
+      "AskUserQuestion",
+    ]);
+    expect(
+      (session as unknown as Record<string, unknown>).disallowedTools,
+    ).toBeUndefined();
     expect(session?.title).toBe("自动化 · 巡检");
     expect(sent[0]?.text).toContain("触发：手动");
     expect(sent[0]?.text).toContain("查 changelog");

@@ -39,7 +39,9 @@ import type {
   RunnerContext,
   SessionAgent,
   SessionImage,
+  SessionRuntimePolicy,
 } from "./ctx.js";
+import type { Session } from "../sessionStore.js";
 
 /**
  * Agent-runtime layer: agent creation/restore, SDK callback wiring, disk
@@ -94,6 +96,20 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
   >();
   const SKILLS_LIST_CACHE_MS = 30_000;
   const SKILLS_LIST_CACHE_MAX = 64;
+
+  /**
+   * Prompt/tool policy for this session, resolved at agent creation time.
+   * Registered (ephemeral) policies win over host-derived ones.
+   */
+  function sessionPolicy(
+    session: Session | undefined,
+  ): SessionRuntimePolicy | undefined {
+    if (!session) return undefined;
+    return (
+      ctx.sessionPolicies.get(session.id) ??
+      options.resolveSessionPolicy?.(session)
+    );
+  }
 
   function pruneSkillsListCache(now: number): void {
     for (const [key, entry] of skillsListCache) {
@@ -198,13 +214,14 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
   function agentIdentity(sessionId: string): string {
     const s = store.get(sessionId);
     if (!s) return "none";
+    const policy = sessionPolicy(s);
     return JSON.stringify({
       agentName: s.agentName ?? "",
-      systemPrompt: s.systemPrompt ?? "",
+      systemPrompt: policy?.systemPrompt ?? "",
       fastModel: s.fastModel ?? "",
-      tools: s.tools ?? [],
-      disallowedTools: s.disallowedTools ?? [],
-      allowedTools: s.allowedTools ?? [],
+      tools: policy?.tools ?? [],
+      disallowedTools: policy?.disallowedTools ?? [],
+      allowedTools: policy?.allowedTools ?? [],
       // 分析会话后来换上 worktree 时，下一轮按新目录拉起。正在跑的这一轮对不上也不会中途拆掉。
       workdir: s.workdir,
     });
@@ -503,6 +520,7 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
 
     const session = store.get(sessionId);
     const pluginDirs = enabledPluginDirs(session);
+    const policy = sessionPolicy(session);
     const agent = await createAgent({
       apiKey: gateway.apiKey,
       baseURL: gateway.baseURL,
@@ -515,9 +533,11 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
       fastModel: session?.fastModel ?? gateway.fastModel ?? gateway.model,
       workdir,
       stream: true,
-      // 会话可携带自定义 system prompt；
-      // 缺省时 SDK 用 MUSE_BASE_SYSTEM_PROMPT。
-      systemPrompt: session?.systemPrompt,
+      // Prompt/tool policy is runtime-only (never stored on the session);
+      // undefined systemPrompt falls back to the SDK's default Muse prompt.
+      ...(policy?.systemPrompt !== undefined
+        ? { systemPrompt: policy.systemPrompt }
+        : {}),
       permissionMode: session?.permissionMode ?? "acceptEdits",
       ...(session?.autoMemoryEnabled === false
         ? { autoMemoryEnabled: false }
@@ -527,13 +547,14 @@ export function createAgentLayer(ctx: RunnerContext): AgentLayer {
         ? { enableRepl: loadScenarioRepl(home)[sessionScenarioKey(session, home)] }
         : {}),
       restoreSessionId,
-      // agent 的 tools（允许列表）与 permission（拒绝/豁免）展开后存在会话里，透传 SDK
-      ...(session?.tools && session.tools.length > 0 ? { tools: session.tools } : {}),
-      ...(session?.disallowedTools && session.disallowedTools.length > 0
-        ? { disallowedTools: session.disallowedTools }
+      ...(policy?.tools && policy.tools.length > 0
+        ? { tools: policy.tools }
         : {}),
-      ...(session?.allowedTools && session.allowedTools.length > 0
-        ? { allowedTools: session.allowedTools }
+      ...(policy?.disallowedTools && policy.disallowedTools.length > 0
+        ? { disallowedTools: policy.disallowedTools }
+        : {}),
+      ...(policy?.allowedTools && policy.allowedTools.length > 0
+        ? { allowedTools: policy.allowedTools }
         : {}),
       customTools: sessionCustomTools(session),
       ...(pluginDirs.length > 0

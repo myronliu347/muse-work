@@ -3,6 +3,7 @@ import { createCoreEnv, makeSession, tempDir, type CoreEnv } from "./helpers.js"
 import { createIssueFollow } from "../../src/services/issue/follow.js";
 import { isIssueError } from "../../src/services/issue/errors.js";
 import { saveScenarioModelsFile } from "../../src/services/agentConfig.js";
+import { createHostSessionPolicyResolver } from "../../src/services/sessionPolicy.js";
 
 const envs: CoreEnv[] = [];
 
@@ -87,9 +88,15 @@ describe("manual follow sessions", () => {
     const session = follow.createFollowSession(issue, { workdir });
     expect(session.workdir).toBe(workdir);
     expect(session.title).toContain("做一件事");
-    expect(session.systemPrompt).toContain(issue.id);
-    expect(session.systemPrompt).toContain(session.id);
-    expect(session.systemPrompt).toContain("--actor");
+    expect((session as unknown as Record<string, unknown>).systemPrompt).toBeUndefined();
+    const policy = createHostSessionPolicyResolver({
+      home: current.home,
+      issues: current.store,
+      assistantSystemPrompt: "assistant",
+    })(session);
+    expect(policy?.systemPrompt).toContain(issue.id);
+    expect(policy?.systemPrompt).toContain(session.id);
+    expect(policy?.systemPrompt).toContain("--actor");
     expect(current.store.getIssue(issue.id)?.followSessionId).toBe(session.id);
 
     expectIssueError(() => follow.createFollowSession(issue, { workdir: "/no/such/dir" }), "workdir_not_found");

@@ -614,7 +614,7 @@ describe("sessionRunner control plane", () => {
     expect(loadCalls).toEqual([{ id: "wave-123", workdir: dir }]);
   });
 
-  it("createAgentWithRestore 透传会话 agent 字段：fastModel/tools/disallowedTools/allowedTools", async () => {
+  it("createAgentWithRestore 从运行时策略取 prompt/tools，fastModel 仍来自会话", async () => {
     const { store, hub, registry, home: dir } = setup();
     let captured: Record<string, unknown> | undefined;
     const runner = createSessionRunner({
@@ -622,6 +622,12 @@ describe("sessionRunner control plane", () => {
       hub,
       registry,
       home: dir,
+      resolveSessionPolicy: () => ({
+        systemPrompt: "runtime prompt",
+        tools: ["Bash", "Read"],
+        disallowedTools: ["Bash(npm run build)"],
+        allowedTools: ["Read"],
+      }),
       createAgent: async (opts) => {
         captured = opts as unknown as Record<string, unknown>;
         return stubAgent();
@@ -631,18 +637,16 @@ describe("sessionRunner control plane", () => {
       workdir: dir,
       model: "m1",
       fastModel: "fast-m",
-      tools: ["Bash", "Read"],
-      disallowedTools: ["Bash(npm run build)"],
-      allowedTools: ["Read"],
     });
     await runner.sendMessage(session.id, "hi");
     await expect.poll(() => captured?.fastModel).toBe("fast-m");
+    expect(captured?.systemPrompt).toBe("runtime prompt");
     expect(captured?.tools).toEqual(["Bash", "Read"]);
     expect(captured?.disallowedTools).toEqual(["Bash(npm run build)"]);
     expect(captured?.allowedTools).toEqual(["Read"]);
   });
 
-  it("createAgentWithRestore 未给 fastModel/tools/权限 时回落默认（不传这些字段）", async () => {
+  it("createAgentWithRestore 未给 fastModel/运行时策略 时回落默认（不传这些字段）", async () => {
     const { store, hub, registry, home: dir } = setup();
     let captured: Record<string, unknown> | undefined;
     const runner = createSessionRunner({
@@ -659,9 +663,39 @@ describe("sessionRunner control plane", () => {
     await runner.sendMessage(session.id, "hi");
     // gateway 无 fastModel → 回落 model
     await expect.poll(() => captured?.fastModel).toBe("m1");
+    expect(captured?.systemPrompt).toBeUndefined();
     expect(captured?.tools).toBeUndefined();
     expect(captured?.disallowedTools).toBeUndefined();
     expect(captured?.allowedTools).toBeUndefined();
+  });
+
+  it("runtime policy 变化会重建 agent，且注册的策略优先于 host resolver", async () => {
+    const { store, hub, registry, home: dir } = setup();
+    const captured: Array<Record<string, unknown>> = [];
+    const runner = createSessionRunner({
+      store,
+      hub,
+      registry,
+      home: dir,
+      resolveSessionPolicy: () => ({ systemPrompt: "derived" }),
+      createAgent: async (opts) => {
+        captured.push(opts as unknown as Record<string, unknown>);
+        return stubAgent();
+      },
+    });
+    const session = store.create({ workdir: dir, model: "m1" });
+    await runner.sendMessage(session.id, "hi");
+    await expect.poll(() => captured.length).toBe(1);
+    expect(captured[0]?.systemPrompt).toBe("derived");
+
+    runner.setSessionPolicy(session.id, {
+      systemPrompt: "registered",
+      disallowedTools: ["Agent"],
+    });
+    await runner.sendMessage(session.id, "hi again");
+    await expect.poll(() => captured.length).toBe(2);
+    expect(captured[1]?.systemPrompt).toBe("registered");
+    expect(captured[1]?.disallowedTools).toEqual(["Agent"]);
   });
 
 });

@@ -743,13 +743,11 @@ describe("memoryDreamEngine", () => {
     const created: Array<{
       id: string;
       title?: string;
-      systemPrompt?: string;
       model?: string;
     }> = [];
     const sessions = {
       create(input: {
         title?: string;
-        systemPrompt?: string;
         workdir: string;
         model?: string;
       }) {
@@ -1625,10 +1623,11 @@ describe("memoryDreamEngine index ownership", () => {
     );
     files(mem);
 
-    const created: Array<{ id: string; title?: string; systemPrompt?: string }> = [];
+    const created: Array<{ id: string; title?: string }> = [];
+    const policies = new Map<string, { systemPrompt?: string }>();
     let repairs = 0;
     const sessions = {
-      create(input: { title?: string; systemPrompt?: string }) {
+      create(input: { title?: string }) {
         const session = { id: `s-${created.length + 1}`, ...input };
         created.push(session);
         return session;
@@ -1640,14 +1639,18 @@ describe("memoryDreamEngine index ownership", () => {
     const dirOf = (systemPrompt: string | undefined) =>
       /记忆目录[^：]*：(\/[^。\s]+)/.exec(systemPrompt ?? "")?.[1];
     const runner = {
+      setSessionPolicy(sessionId: string, policy: { systemPrompt?: string }) {
+        policies.set(sessionId, policy);
+      },
       async sendMessage(sessionId: string) {
         const session = created.find((item) => item.id === sessionId);
+        const systemPrompt = policies.get(sessionId)?.systemPrompt;
         if (session?.title?.includes("修复")) {
           repairs += 1;
-          const dir = dirOf(session.systemPrompt);
+          const dir = dirOf(systemPrompt);
           if (dir && handlers.onRepair) handlers.onRepair(dir);
         } else if (session?.title?.includes("汇总")) {
-          const dir = dirOf(session.systemPrompt);
+          const dir = dirOf(systemPrompt);
           if (dir && handlers.onOrganizer) handlers.onOrganizer(dir);
         }
         queueMicrotask(() => engine.handleTurnSettled(sessionId, { ok: true }));

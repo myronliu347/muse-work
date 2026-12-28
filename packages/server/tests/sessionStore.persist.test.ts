@@ -192,4 +192,59 @@ describe("sessionStore persistence", () => {
     const reloaded = createSessionStore({ home });
     expect(reloaded.get(s.id)?.museSessionIds).toEqual(["t1", "t2"]);
   });
+
+  it("strips legacy prompt/tool snapshots on load and rewrites sessions.json", () => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-sess-"));
+    const configPath = getSessionsConfigPath(home);
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify(
+        {
+          version: 1,
+          sessions: [
+            {
+              id: "legacy-1",
+              title: "legacy",
+              workdir: "/tmp/proj",
+              permissionMode: "acceptEdits",
+              model: "deepseek-v4-flash",
+              pinned: false,
+              createdAt: 1,
+              lastActiveAt: 1,
+              status: "idle",
+              origin: "assistant",
+              systemPrompt: "old prompt",
+              systemPromptExplicit: true,
+              tools: ["Bash", "Read"],
+              disallowedTools: ["Agent"],
+              allowedTools: ["Read"],
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+
+    const store = createSessionStore({ home });
+    const session = store.get("legacy-1") as unknown as Record<string, unknown>;
+    expect(session.title).toBe("legacy");
+    expect(session.systemPrompt).toBeUndefined();
+    expect(session.systemPromptExplicit).toBeUndefined();
+    expect(session.tools).toBeUndefined();
+    expect(session.disallowedTools).toBeUndefined();
+    expect(session.allowedTools).toBeUndefined();
+
+    const rewritten = JSON.parse(
+      fs.readFileSync(configPath, "utf8"),
+    ) as { sessions: Array<Record<string, unknown>> };
+    const saved = rewritten.sessions[0]!;
+    expect(saved.title).toBe("legacy");
+    expect(saved.systemPrompt).toBeUndefined();
+    expect(saved.systemPromptExplicit).toBeUndefined();
+    expect(saved.tools).toBeUndefined();
+    expect(saved.disallowedTools).toBeUndefined();
+    expect(saved.allowedTools).toBeUndefined();
+  });
 });

@@ -1,21 +1,34 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  AGENT_TOOL_NAME,
+  ASK_USER_QUESTION_TOOL_NAME,
+  LSP_TOOL_NAME,
+  TASK_CREATE_TOOL_NAME,
+  TASK_GET_TOOL_NAME,
+  TASK_LIST_TOOL_NAME,
+  TASK_STOP_TOOL_NAME,
+  TASK_UPDATE_TOOL_NAME,
+  WORKFLOW_TOOL_NAME,
+} from "@muse-work/agent/constants";
 import { resolveScenarioModel } from "../agentConfig.js";
 import type { Session, SessionStore } from "../sessionStore.js";
-import { ASSISTANT_SYSTEM_PROMPT } from "./prompt.js";
 
-/** 协调工具，加上查改文件、抓网页、Tavily 搜索，以及 Skill 和 Bash。 */
-export const ASSISTANT_TOOLS = [
-  "SendMessage",
-  "Skill",
-  "Bash",
-  "Read",
-  "Glob",
-  "Grep",
-  "Edit",
-  "Write",
-  "WebFetch",
-  "WebSearch",
+/**
+ * Tools the assistant must not have. Everything else the runtime registers is
+ * available — including Repl/Poll, so Code Mode applies to the assistant too.
+ * This is a runtime-only policy: it is never written to sessions.json.
+ */
+export const ASSISTANT_DISALLOWED_TOOLS = [
+  AGENT_TOOL_NAME,
+  WORKFLOW_TOOL_NAME,
+  ASK_USER_QUESTION_TOOL_NAME,
+  LSP_TOOL_NAME,
+  TASK_CREATE_TOOL_NAME,
+  TASK_GET_TOOL_NAME,
+  TASK_UPDATE_TOOL_NAME,
+  TASK_LIST_TOOL_NAME,
+  TASK_STOP_TOOL_NAME,
 ] as const;
 
 export const ASSISTANT_TITLE = "小盏";
@@ -38,30 +51,22 @@ export function resolveAssistantWorkdir(home: string): string {
 
 export function ensureAssistantSession(
   store: SessionStore,
-  args: { home: string; systemPrompt?: string; toolNames?: readonly string[] },
+  args: { home: string },
 ): Session {
   const model = resolveScenarioModel("assistant", args.home);
-  const systemPrompt = args.systemPrompt ?? ASSISTANT_SYSTEM_PROMPT;
-  const toolNames = args.toolNames ?? ASSISTANT_TOOLS;
   const workdir = resolveAssistantWorkdir(args.home);
   fs.mkdirSync(workdir, { recursive: true });
   const existing = store.list().find((session) => session.origin === "assistant");
   if (existing) {
     const workdirOk = existing.workdir === workdir;
-    const promptOk = existing.systemPrompt === systemPrompt;
-    const toolsOk = JSON.stringify(existing.tools ?? []) === JSON.stringify(toolNames);
-    const denyOk = !existing.disallowedTools?.length;
     const titleOk = existing.title === ASSISTANT_TITLE;
     const modelOk = existing.model === model;
-    if (promptOk && toolsOk && denyOk && titleOk && modelOk && workdirOk) {
+    if (titleOk && modelOk && workdirOk) {
       return existing;
     }
     return (
       store.update(existing.id, {
         ...(workdirOk ? {} : { workdir }),
-        ...(promptOk ? {} : { systemPrompt }),
-        ...(toolsOk ? {} : { tools: [...toolNames] }),
-        ...(denyOk ? {} : { disallowedTools: undefined }),
         ...(titleOk ? {} : { title: ASSISTANT_TITLE }),
         ...(modelOk ? {} : { model }),
       }) ?? existing
@@ -73,7 +78,5 @@ export function ensureAssistantSession(
     permissionMode: "bypassPermissions",
     title: ASSISTANT_TITLE,
     model,
-    systemPrompt,
-    tools: [...toolNames],
   });
 }

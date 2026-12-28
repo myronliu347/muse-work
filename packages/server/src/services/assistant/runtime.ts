@@ -11,7 +11,6 @@ import {
 import { normalizeAssistantImages } from "./messages.js";
 import type { createAssistantQueue } from "./queue.js";
 import { ensureAssistantSession } from "./session.js";
-import { buildAssistantSystemPrompt } from "./prompt.js";
 
 type Queue = ReturnType<typeof createAssistantQueue>;
 
@@ -45,8 +44,6 @@ export function createAssistantRuntime(options: {
   onQueue?: (items: AssistantQueueView[]) => void;
   onTurnStart?: (context: AssistantTurnContext) => void;
   onTurnEnd?: (turnId: string) => void;
-  systemPrompt?: string;
-  toolNames?: readonly string[];
   /** 这一轮是否已经用 SendMessage 回过人。缺省时不做「没回复」重投。 */
   wasReplied?: (turnId: string) => boolean;
 }): {
@@ -100,11 +97,7 @@ export function createAssistantRuntime(options: {
   }
 
   function syncAssistant(): void {
-    const session = ensureAssistantSession(sessions, {
-      home: options.home,
-      systemPrompt: options.systemPrompt ?? buildAssistantSystemPrompt(),
-      toolNames: options.toolNames,
-    });
+    const session = ensureAssistantSession(sessions, { home: options.home });
     assistantId = session.id;
   }
 

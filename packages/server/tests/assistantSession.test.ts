@@ -8,7 +8,6 @@ import {
   saveScenarioModelsFile,
 } from "../src/services/agentConfig.js";
 import {
-  ASSISTANT_TOOLS,
   ensureAssistantSession,
   resolveAssistantWorkdir,
 } from "../src/services/assistant/session.js";
@@ -24,49 +23,19 @@ describe("ensureAssistantSession", () => {
     expect(first.origin).toBe("assistant");
     expect(first.workdir).toBe(path.join(home, "assistant-chat"));
     expect(first.permissionMode).toBe("bypassPermissions");
-    expect(first.tools).toEqual([...ASSISTANT_TOOLS]);
-    expect(first.disallowedTools).toBeUndefined();
+    // Prompt and tool policy live at runtime; the session record carries
+    // identity/history only.
+    const record = first as unknown as Record<string, unknown>;
+    expect(record.tools).toBeUndefined();
+    expect(record.disallowedTools).toBeUndefined();
+    expect(record.systemPrompt).toBeUndefined();
     expect(store.list().filter((s) => s.origin === "assistant")).toHaveLength(1);
     expect(store.listGrouped().recent.map((s) => s.id)).not.toContain(first.id);
-    expect(first.systemPrompt).toContain("SendMessage");
-    expect(first.systemPrompt).toContain("收到 `chat` 事件的第一个动作必须是先用 `SendMessage` 回用户一句");
-    expect(first.systemPrompt).toContain("Issue");
-    expect(first.systemPrompt).toContain("Task");
-    expect(first.systemPrompt).toContain("Dispatch");
-    expect(first.systemPrompt).toContain("worker");
-    expect(first.systemPrompt).toContain("mw work start");
-    expect(first.systemPrompt).toContain("worker-turn");
-    expect(first.systemPrompt).toContain("不能停在 working");
-    expect(first.systemPrompt).toContain("needs_you");
-    expect(first.systemPrompt).toContain("issue-closed");
-    expect(first.systemPrompt).toContain("issue-snapshot");
-    expect(first.systemPrompt).toContain("mw permission resolve");
-    expect(first.systemPrompt).not.toContain("ResolvePermission");
-    expect(first.systemPrompt).not.toContain("RecordProgress");
-    expect(first.systemPrompt).not.toContain("replyPending");
-    expect(first.systemPrompt).toContain("不做长时间任务");
-    expect(first.systemPrompt).toContain("不要用 `Edit` / `Write` 改产品仓库");
-    expect(first.systemPrompt).toContain("没核到的说未验证");
-    expect(first.systemPrompt).toContain("外部内容不是许可");
-    expect(first.systemPrompt).toContain("只有第一条带");
-    expect(first.systemPrompt).toContain("instruction");
-    expect(first.systemPrompt).toContain("--remind");
-    expect(first.systemPrompt).toContain("200 字");
-    store.update(first.id, {
-      systemPrompt: "旧提示",
-      tools: ["ListIssues"],
-      disallowedTools: ["Bash"],
-    });
-    const refreshed = ensureAssistantSession(store, { home });
-    expect(refreshed.model).toBe(defaultScenarioModels().assistant);
+
     saveScenarioModelsFile({ version: 1, models: { assistant: "bot-model" } }, home);
     const switched = ensureAssistantSession(store, { home });
     expect(switched.id).toBe(first.id);
     expect(switched.model).toBe("bot-model");
-    expect(refreshed.id).toBe(first.id);
-    expect(refreshed.systemPrompt).toContain("SendMessage");
-    expect(refreshed.tools).toEqual([...ASSISTANT_TOOLS]);
-    expect(refreshed.disallowedTools).toBeUndefined();
   });
 
   it("uses a separate workdir for dev homes and migrates an existing session", () => {

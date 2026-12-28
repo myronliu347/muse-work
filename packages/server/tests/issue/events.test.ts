@@ -14,7 +14,7 @@ import {
   formatAssistantEvent,
   viewAssistantEvent,
 } from "../../src/services/assistant/events.js";
-import { ASSISTANT_TOOLS } from "../../src/services/assistant/session.js";
+import { ASSISTANT_DISALLOWED_TOOLS } from "../../src/services/assistant/session.js";
 
 const envs: CoreEnv[] = [];
 
@@ -405,7 +405,7 @@ describe("issue event routing", () => {
     }).type).toBe("permission");
   });
 
-  it("formats plain text for manual followers and keeps the new assistant tool list", () => {
+  it("formats plain text for manual followers and keeps the assistant tool policy", () => {
     const current = env();
     const { issue } = issueWithTask(current);
     const text = formatIssueEvent({
@@ -417,23 +417,10 @@ describe("issue event routing", () => {
     expect(text).toContain("type: issue-snapshot");
     expect(text).toContain("snapshot body");
 
-    expect(ASSISTANT_TOOLS).toContain("SendMessage");
-    for (const removed of [
-      "ResolvePermission",
-      "ReadSessionMessages",
-      "ListMuseMessages",
-      "ListIssues",
-      "GetIssue",
-      "CreateIssue",
-      "UpdateIssue",
-      "OpenIssue",
-      "MessageIssue",
-      "AskIssue",
-      "AbortMessageIssue",
-      "CloseIssue",
-      "RecordProgress",
-    ]) {
-      expect(ASSISTANT_TOOLS).not.toContain(removed);
-    }
+    // The assistant uses a blacklist now: its own custom tools (SendMessage)
+    // and Repl/Poll (so Code Mode works) must not be denied.
+    expect(ASSISTANT_DISALLOWED_TOOLS).not.toContain("SendMessage");
+    expect(ASSISTANT_DISALLOWED_TOOLS).not.toContain("Repl");
+    expect(ASSISTANT_DISALLOWED_TOOLS).not.toContain("Poll");
   });
 });

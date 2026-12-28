@@ -7,7 +7,7 @@ import {
   loadProvidersConfig,
   type ProviderRegistry,
 } from "@muse-work/provider";
-import type { SessionStore } from "../sessionStore.js";
+import type { Session, SessionStore } from "../sessionStore.js";
 import type { WsBroadcastEvent, WsEvent, WsHub } from "../wsHub.js";
 import { AGENT_MAX_LIVE } from "../../constants/agent.js";
 import {
@@ -98,6 +98,18 @@ export interface SessionAgent {
 }
 
 export type CreateAgent = (options: AgentOptions) => Promise<SessionAgent>;
+
+/**
+ * Runtime-only prompt/tool policy for one session. Never written to
+ * sessions.json: the session record keeps identity and history only, and the
+ * host resolves this when an SDK agent is (re)created.
+ */
+export interface SessionRuntimePolicy {
+  systemPrompt?: string;
+  tools?: string[];
+  disallowedTools?: string[];
+  allowedTools?: string[];
+}
 
 export function defaultCreateAgent(options: AgentOptions): Promise<SessionAgent> {
   const modelDisplay = resolveModelDisplay(options.model);
@@ -220,6 +232,8 @@ export interface SessionRunner {
   reloadMemoryRules(sessionId: string): Promise<boolean>;
   /** 释放会话的 live agent（不动会话记录/消息）；agent 变更后调用，下次 ensureAgent 重建。 */
   disposeAgent(sessionId: string): Promise<{ ok: true }>;
+  /** Attach a runtime-only prompt/tool policy to a session (not persisted). */
+  setSessionPolicy(sessionId: string, policy: SessionRuntimePolicy): void;
   getMessages(sessionId: string): Promise<unknown[]>;
   /** Chronological UI window. `before` pages older disk messages; nothing is kept on the agent. */
   getMessagePage(
@@ -340,6 +354,11 @@ export interface CreateSessionRunnerOptions {
    * worker sessions get just the task-worker skill.
    */
   issueSessionRole?: (sessionId: string) => "follow" | "worker" | null;
+  /**
+   * Host-resolved runtime policy for a session (assistant prompt + blacklist,
+   * Issue worker/follow prompts). Never persisted.
+   */
+  resolveSessionPolicy?: (session: Session) => SessionRuntimePolicy | undefined;
 }
 
 /**
@@ -432,6 +451,8 @@ export interface RunnerContext {
   agentLastUsed: Map<string, number>;
   /** Gateway identity used when the session agent was created (model switch → recreate). */
   agentIdentities: Map<string, string>;
+  /** Policies registered by in-process ephemeral runs (automation, memory dream). */
+  sessionPolicies: Map<string, SessionRuntimePolicy>;
   pending: Map<string, PendingPermission>;
   /** Session IDs that were disposed; late createAgent completions must not revive them. */
   disposed: Set<string>;
@@ -513,6 +534,7 @@ export function createRunnerContext(
     agents: new Map<string, SessionAgent>(),
     agentLastUsed: new Map<string, number>(),
     agentIdentities: new Map<string, string>(),
+    sessionPolicies: new Map<string, SessionRuntimePolicy>(),
     pending: new Map<string, PendingPermission>(),
     disposed: new Set<string>(),
     turnEnded: new Map<string, boolean>(),

@@ -47,16 +47,8 @@ export interface Session {
   agentName?: string;
   /** 会话级 fastModel（仅 agents.json 显式给或会话显式指定才覆盖默认）。 */
   fastModel?: string;
-  /** agent 允许工具列表（展开后存会话；SDK AgentOptions.tools）。 */
-  tools?: string[];
-  /** agent 拒绝工具规则（展开后存会话；SDK AgentOptions.disallowedTools）。 */
-  disallowedTools?: string[];
-  /** agent 豁免工具规则（展开后存会话；SDK AgentOptions.allowedTools）。 */
-  allowedTools?: string[];
   /** 会话 model 是否由用户显式指定（POST body.model / PATCH model）。true 时切换 agent 保留该 model。 */
   modelExplicit?: boolean;
-  /** 会话 systemPrompt 是否由用户显式指定（POST body.systemPrompt，完全接管）。true 时切换 agent 保留。 */
-  systemPromptExplicit?: boolean;
   /**
    * 会话级 auto-memory 开关。离线维护会话（记忆整理）设 false，避免把
    * 生产记忆索引注入 system prompt、也避免这一轮再写记忆。
@@ -88,14 +80,9 @@ export interface SessionStore {
     baseBranch?: string;
     worktreeRepoRoot?: string;
     title?: string;
-    systemPrompt?: string;
     agentName?: string;
     fastModel?: string;
-    tools?: string[];
-    disallowedTools?: string[];
-    allowedTools?: string[];
     modelExplicit?: boolean;
-    systemPromptExplicit?: boolean;
     autoMemoryEnabled?: boolean;
     origin?: "user" | "automation" | "assistant";
   }): Session;
@@ -188,10 +175,34 @@ export function createSessionStore(
 
   let recoveredRunning = false;
   let migratedLegacyId = false;
+  let strippedLegacyRuntimeFields = false;
   for (const record of file.sessions) {
     const wasRunning = record.status === "running";
     if (wasRunning) recoveredRunning = true;
-    const { waveSessionId: legacyId, ...rest } = record;
+    const {
+      waveSessionId: legacyId,
+      systemPrompt: _legacySystemPrompt,
+      systemPromptExplicit: _legacySystemPromptExplicit,
+      tools: _legacyTools,
+      disallowedTools: _legacyDisallowedTools,
+      allowedTools: _legacyAllowedTools,
+      ...rest
+    } = record as typeof record & {
+      systemPrompt?: string;
+      systemPromptExplicit?: boolean;
+      tools?: string[];
+      disallowedTools?: string[];
+      allowedTools?: string[];
+    };
+    if (
+      _legacySystemPrompt !== undefined ||
+      _legacySystemPromptExplicit !== undefined ||
+      _legacyTools !== undefined ||
+      _legacyDisallowedTools !== undefined ||
+      _legacyAllowedTools !== undefined
+    ) {
+      strippedLegacyRuntimeFields = true;
+    }
     const museSessionId = rest.museSessionId ?? legacyId;
     if (legacyId && !rest.museSessionId) migratedLegacyId = true;
     sessions.set(rest.id, {
@@ -202,7 +213,7 @@ export function createSessionStore(
       ...(wasRunning ? { interrupted: true } : {}),
     });
   }
-  if (recoveredRunning || migratedLegacyId) {
+  if (recoveredRunning || migratedLegacyId || strippedLegacyRuntimeFields) {
     persist();
   }
 
@@ -220,14 +231,9 @@ export function createSessionStore(
       baseBranch,
       worktreeRepoRoot,
       title,
-      systemPrompt,
       agentName,
       fastModel,
-      tools,
-      disallowedTools,
-      allowedTools,
       modelExplicit,
-      systemPromptExplicit,
       origin,
     }): Session {
       const now = Date.now();
@@ -247,14 +253,9 @@ export function createSessionStore(
         ...(worktreeBranch ? { worktreeBranch } : {}),
         ...(baseBranch ? { baseBranch } : {}),
         ...(worktreeRepoRoot ? { worktreeRepoRoot } : {}),
-        ...(systemPrompt ? { systemPrompt } : {}),
         ...(agentName ? { agentName } : {}),
         ...(fastModel ? { fastModel } : {}),
-        ...(tools && tools.length > 0 ? { tools } : {}),
-        ...(disallowedTools && disallowedTools.length > 0 ? { disallowedTools } : {}),
-        ...(allowedTools && allowedTools.length > 0 ? { allowedTools } : {}),
         ...(modelExplicit ? { modelExplicit } : {}),
-        ...(systemPromptExplicit ? { systemPromptExplicit } : {}),
       };
       sessions.set(session.id, session);
       persist();

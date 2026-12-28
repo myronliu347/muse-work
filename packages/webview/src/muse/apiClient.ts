@@ -128,8 +128,6 @@ export interface MuseSession {
   worktreeRepoRoot?: string;
   /** 内置角色 key（default/plan/execute），会话创建时写入；不可再通过 API 切换。 */
   agentName?: string;
-  /** 自定义 system prompt（会话级覆盖）。 */
-  systemPrompt?: string;
   /** Runtime-only unread-done flag; may be absent from list payloads. */
   unreadDone?: boolean;
   /** True when the previous process died mid-turn. */

@@ -285,14 +285,15 @@ export function createMemoryDreamEngine(options: {
       workdir: input.workdir,
       permissionMode: "bypassPermissions",
       title: input.title,
-      systemPrompt: input.systemPrompt,
-      systemPromptExplicit: true,
       // The dream must not see or write the live memory: its own copy is the
       // only store it works on.
       autoMemoryEnabled: false,
+      model: input.model || options.model || DEFAULT_ACTIVE_MODEL_ID,
+    });
+    runner.setSessionPolicy?.(session.id, {
+      systemPrompt: input.systemPrompt,
       tools: [...(input.tools ?? MEMORY_TOOLS)],
       disallowedTools: [...(input.disallowedTools ?? DENIED_TOOLS)],
-      model: input.model || options.model || DEFAULT_ACTIVE_MODEL_ID,
     });
     activeSessions.add(session.id);
     try {

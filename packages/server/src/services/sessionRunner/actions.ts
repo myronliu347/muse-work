@@ -94,6 +94,7 @@ export function createActions(ctx: RunnerContext): SessionRunner {
     agents,
     agentLastUsed,
     agentIdentities,
+    sessionPolicies,
     pending,
     disposed,
     turnEnded,
@@ -435,6 +436,7 @@ const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
       agents.delete(sessionId);
       agentLastUsed.delete(sessionId);
       agentIdentities.delete(sessionId);
+      sessionPolicies.delete(sessionId);
       if (existing) {
         await existing.dispose();
       }
@@ -462,6 +464,13 @@ const TRANSCRIPT_BYTES_MAX = 50 * 1024 * 1024;
         await existing.dispose();
       }
       return { ok: true as const };
+    },
+
+    setSessionPolicy(sessionId, policy) {
+      sessionPolicies.set(sessionId, policy);
+      // The policy is part of the agent identity; drop the cached fingerprint
+      // so the next ensureAgent rebuilds with the new prompt/tool set.
+      agentIdentities.delete(sessionId);
     },
 
     async getMessages(sessionId) {

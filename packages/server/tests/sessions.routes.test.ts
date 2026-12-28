@@ -543,7 +543,7 @@ describe("sessions scenario defaults", () => {
     }
   });
 
-  it("POST /sessions 使用 session 场景默认 model 与内置 systemPrompt", async () => {
+  it("POST /sessions 使用 session 场景默认 model，且不把 prompt/tools 写进会话", async () => {
     const app = await listenTestApp();
     server = app.server;
     home = app.home;
@@ -555,11 +555,12 @@ describe("sessions scenario defaults", () => {
     }).then((r) => r.json());
     expect(created.agentName).toBe("default");
     expect(created.model).toBe("deepseek-flash");
-    expect(created.systemPrompt).toContain("You are Muse, an AI coding assistant");
-    expect(created.systemPrompt).not.toContain("你的性格");
+    expect(created.systemPrompt).toBeUndefined();
+    expect(created.tools).toBeUndefined();
+    expect(created.disallowedTools).toBeUndefined();
   });
 
-  it("POST /sessions 传 systemPrompt → 完全接管", async () => {
+  it("POST /sessions 不再接受 systemPrompt 覆盖", async () => {
     const app = await listenTestApp();
     server = app.server;
     home = app.home;
@@ -569,7 +570,7 @@ describe("sessions scenario defaults", () => {
       headers: { "content-type": "application/json", "x-muse-actor": "assistant" },
       body: JSON.stringify({ workdir: "/tmp/a", systemPrompt: "完全接管" }),
     }).then((r) => r.json());
-    expect(created.systemPrompt).toBe("完全接管");
+    expect(created.systemPrompt).toBeUndefined();
   });
 
   it("scenario-models.json 覆盖普通会话默认 model", async () => {

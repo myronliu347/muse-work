@@ -1,13 +1,8 @@
 import fs from "node:fs";
 import { DEFAULT_ACTIVE_MODEL_ID } from "@muse-work/provider";
 import type { Session, SessionStore } from "../sessionStore.js";
-import {
-  buildSystemPrompt,
-  resolveAgentForScenario,
-  resolvePermission,
-} from "../agentConfig.js";
+import { resolveAgentForScenario } from "../agentConfig.js";
 import { conflict, invalid } from "./errors.js";
-import { buildFollowSessionExtra } from "./prompts.js";
 import type { Issue, IssueWorker } from "./types.js";
 import type { IssueStore } from "./store.js";
 
@@ -61,10 +56,9 @@ function normalizeWorktree(value: unknown): FollowWorktree | undefined {
 
 function sessionAgent(home: string) {
   const agent = resolveAgentForScenario("issue-plan", home);
-  const permission = resolvePermission(agent.permission);
   const model = agent.model ?? DEFAULT_ACTIVE_MODEL_ID;
   if (!model) throw invalid("no active model selected", "no_model");
-  return { agent, permission, model };
+  return { agent, model };
 }
 
 export function createIssueFollow(options: CreateIssueFollowOptions): IssueFollowManager {
@@ -110,19 +104,14 @@ export function createIssueFollow(options: CreateIssueFollowOptions): IssueFollo
       throw invalid(`workdir not found: ${workdir}`, "workdir_not_found");
     }
     const worktree = normalizeWorktree(input.worktree);
-    const { agent, permission, model } = sessionAgent(home);
+    const { agent, model } = sessionAgent(home);
     const created = sessions.create({
       workdir,
       model,
       permissionMode: "bypassPermissions",
       title: issue.title,
       agentName: agent.key,
-      systemPrompt: buildSystemPrompt(agent, buildFollowSessionExtra(issue)),
       fastModel: agent.fastModel,
-      tools: agent.tools,
-      disallowedTools:
-        permission.disallowedTools.length > 0 ? permission.disallowedTools : undefined,
-      allowedTools: permission.allowedTools.length > 0 ? permission.allowedTools : undefined,
       ...(worktree
         ? {
             worktreeName: worktree.name,
@@ -132,13 +121,8 @@ export function createIssueFollow(options: CreateIssueFollowOptions): IssueFollo
           }
         : {}),
     });
-    // The follow prompt tells the session which --actor value to use.
-    const updated =
-      sessions.update(created.id, {
-        systemPrompt: buildSystemPrompt(agent, buildFollowSessionExtra(issue, created.id)),
-      }) ?? created;
-    store.updateIssue(issue.id, { followSessionId: updated.id });
-    return updated;
+    store.updateIssue(issue.id, { followSessionId: created.id });
+    return created;
   }
 
   function ensureFollowSession(issue: Issue, input: FollowSessionInput): Session {
