@@ -175,7 +175,13 @@ describe("IssueFollowModeSwitch", () => {
         onOpenManualSession={onOpenManualSession}
       />,
     );
-    expect(screen.getByTestId("issue-open-manual-session")).toBeInTheDocument();
+    const openSession = screen.getByTestId("issue-open-manual-session");
+    const followMenu = screen.getByTestId("issue-follow-menu");
+    expect(openSession).toBeInTheDocument();
+    expect(
+      openSession.compareDocumentPosition(followMenu) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await user.click(screen.getByTestId("issue-open-manual-session"));
     expect(onOpenManualSession).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: "f1", kind: "manual" }),
