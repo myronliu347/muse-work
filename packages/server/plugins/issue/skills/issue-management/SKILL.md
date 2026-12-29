@@ -30,7 +30,7 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 1. **建事**：`mw issue create --title "..." --description "..." [--type ...]`。
 2. **拆任务**：`mw task create <issueId> --title "..." --spec "目标、范围/边界、产物、验收标准、相关文件" [--deps id1,id2]`。spec 写判断后的任务，不转发用户原话。
 
-多行 `description` / `spec`：先用 Write 写到临时文件，再传 `--description-file <文件>` / `--spec-file <文件>`（或 `--description "$(cat <文件>)"`）。**不要**用 `JSON.stringify(text)` 拼进 shell 双引号参数：其中的 `\n` 会作为字面量写入内容，界面会显示成 `\n` 而不是换行。
+多行 `description` / `spec`：先用 Write 写到临时文件，再传 `--description-file <文件>` / `--spec-file <文件>`（或 `--description "$(cat <文件>)"`）。inline 参数里因 shell 转义留下的字面量 `\n` / `\r` / `\t` 也会按换行 / 制表符解回；需要展示字面量反斜杠时请用文件传入。
 3. **派发**：`mw work start <taskId> [--worker <sessionId>] [--workdir <path>] [--worktree '<json>']`。有空闲 worker 可复用；没有就传 workdir，由 server 新建工作会话。要隔离修改，同时传 `--worktree '{}'`（可带 name/branch/baseBranch），server 会创建 worktree 并把会话工作目录设到那里。
 4. **等待事件**：这一轮结束，等 `worker-turn` / `worker-question` / `worker-stalled` 回来再决定。
 

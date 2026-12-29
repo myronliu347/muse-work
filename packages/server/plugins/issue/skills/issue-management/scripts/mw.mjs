@@ -49,6 +49,25 @@ const BOOLEAN_FLAGS = new Set([
   "remind",
 ]);
 
+/** Prose options that assistants may pass through `JSON.stringify` in a shell. */
+const TEXT_OPTIONS = new Set([
+  "title",
+  "description",
+  "spec",
+  "result",
+  "reason",
+  "conclusion",
+  "question",
+  "option",
+  "wait-reason",
+  "cancel-reason",
+  "text",
+  "message",
+  "note",
+  "prompt",
+  "hint",
+]);
+
 class CliError extends Error {
   constructor(code, message, status) {
     super(message);
@@ -85,6 +104,7 @@ function parse(argv) {
     if (value === undefined) {
       throw new CliError("missing_value", `--${name} requires a value`);
     }
+    if (TEXT_OPTIONS.has(name)) value = decodeInlineEscapes(value);
     if (Object.prototype.hasOwnProperty.call(opts, name)) {
       const previous = opts[name];
       opts[name] = Array.isArray(previous)
@@ -122,6 +142,21 @@ function requireOne(opts, name) {
  * the inline value. Using a file avoids shell quoting eating real newlines
  * (JSON.stringify in a shell double-quoted arg leaves literal \n).
  */
+function decodeInlineEscapes(value) {
+  if (
+    typeof value !== "string" ||
+    value.includes("\n") ||
+    !/\\[nrt]/.test(value)
+  ) {
+    return value;
+  }
+  return value
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\n")
+    .replace(/\\t/g, "\t");
+}
+
 function textOption(opts, name) {
   const file = one(opts, `${name}-file`);
   if (file !== undefined) {

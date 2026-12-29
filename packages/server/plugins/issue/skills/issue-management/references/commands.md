@@ -32,7 +32,7 @@ mw task delete <taskId>
 mw task status <taskId> pending|ready|complete|failed|blocked [--result R] [--file P]... [--reason R]
 
 # 多行 description / spec：建议写到临时文件再传 --description-file / --spec-file。
-# 不要用 JSON.stringify(text) 拼进 shell 双引号参数：\n 会以字面量写入内容。
+# inline 参数中的字面量 \n / \r / \t 会解成换行 / 制表符；需要字面量反斜杠请用文件。
 
 # 协作 / 派发
 mw work start <taskId> [--worker S] [--workdir P [--worktree JSON]] [--retry-of D]

@@ -129,6 +129,48 @@ describe("mw CLI", () => {
     );
   });
 
+  it("decodes literal newline escapes in inline description and spec", async () => {
+    const app = await startServer();
+    const created = await runCli(app.baseUrl, [
+      "issue",
+      "create",
+      "--title",
+      "inline 多行描述",
+      "--description",
+      "第一行\\n\\n- 第二行",
+      "--json",
+    ]);
+    expect(created.code, created.stderr).toBe(0);
+    const issue = parse(created.stdout).result.issue;
+    expect(issue.description).toBe("第一行\n\n- 第二行");
+
+    const taskResult = await runCli(app.baseUrl, [
+      "task",
+      "create",
+      issue.id,
+      "--title",
+      "改代码",
+      "--spec",
+      "## 目标\\n- 验收\\t通过",
+      "--json",
+    ]);
+    expect(taskResult.code, taskResult.stderr).toBe(0);
+    const task = parse(taskResult.stdout).result.task;
+    expect(task.spec).toBe("## 目标\n- 验收\t通过");
+
+    const completed = await runCli(app.baseUrl, [
+      "task",
+      "status",
+      task.id,
+      "complete",
+      "--result",
+      "完成\\n\\n- 已验证",
+      "--json",
+    ]);
+    expect(completed.code, completed.stderr).toBe(0);
+    expect(parse(completed.stdout).result.task.result).toBe("完成\n\n- 已验证");
+  });
+
   it("creates an issue and task, dispatches, sends, and reports done via HTTP", async () => {
     const app = await startServer();
     const created = await runCli(app.baseUrl, [
