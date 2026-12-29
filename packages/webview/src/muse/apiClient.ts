@@ -447,6 +447,7 @@ export interface MuseIssueDetail {
   workers: MuseIssueWorkerView[];
   dispatches: MuseDispatch[];
   progress: MuseIssueProgressNode[];
+  progressHasMore: boolean;
   deliverables: MuseDeliverable[];
   questions: MuseDispatchQuestion[];
   permissions: MusePermissionInfo[];
@@ -658,6 +659,8 @@ function normalizeProgressList(value: unknown): MuseIssueProgressNode[] {
   return Array.isArray(value) ? value.map(normalizeProgressNode) : [];
 }
 
+const ISSUE_PROGRESS_PAGE_SIZE = 30;
+
 function normalizeIssueDetail(value: unknown): MuseIssueDetail {
   // The detail endpoint returns `{issue, tasks, workers, dispatches, progress,
   // deliverables, questions, permissions}`. Accept either a flat payload or
@@ -673,12 +676,18 @@ function normalizeIssueDetail(value: unknown): MuseIssueDetail {
   const progress = normalizeProgressList(
     pick("progress", pick("nodes", normalizeProgressList(raw.updates))),
   );
+  const progressHasMore: unknown =
+    raw.progressHasMore ?? nested.progressHasMore;
   return {
     issue: issue as unknown as MuseIssue,
     tasks: (pick("tasks", []) ?? []) as MuseIssueTask[],
     workers: (pick("workers", []) ?? []) as MuseIssueWorkerView[],
     dispatches: (pick("dispatches", []) ?? []) as MuseDispatch[],
     progress,
+    progressHasMore:
+      typeof progressHasMore === "boolean"
+        ? progressHasMore
+        : progress.length >= ISSUE_PROGRESS_PAGE_SIZE,
     deliverables: (pick("deliverables", []) ?? []) as MuseDeliverable[],
     questions: (pick("questions", []) ?? []) as MuseDispatchQuestion[],
     permissions: (pick("permissions", []) ?? []) as MusePermissionInfo[],

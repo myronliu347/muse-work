@@ -90,6 +90,35 @@ describe("issue service", () => {
     ).toThrow(/title required/);
   });
 
+  it("returns the latest 30 progress nodes and an accurate hasMore flag", () => {
+    const current = env();
+    const issue = current.service.createIssue({ title: "t" });
+    // createIssue already writes one progress node.
+    for (let index = 0; index < 34; index += 1) {
+      current.store.addProgress({
+        issueId: issue.id,
+        kind: "issue-status",
+        summary: `p${index}`,
+      });
+    }
+    const detail = current.service.getIssueDetail(issue.id);
+    expect(detail.progress).toHaveLength(30);
+    expect(detail.progress[0]?.summary).toBe("p33");
+    expect(detail.progressHasMore).toBe(true);
+
+    const exact = current.service.createIssue({ title: "exact" });
+    for (let index = 0; index < 29; index += 1) {
+      current.store.addProgress({
+        issueId: exact.id,
+        kind: "issue-status",
+        summary: `q${index}`,
+      });
+    }
+    const exactDetail = current.service.getIssueDetail(exact.id);
+    expect(exactDetail.progress).toHaveLength(30);
+    expect(exactDetail.progressHasMore).toBe(false);
+  });
+
   it("enforces the current follower on coordinator writes", () => {
     const current = env();
     const issue = current.service.createIssue({ title: "t" });

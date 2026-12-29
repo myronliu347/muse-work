@@ -80,6 +80,7 @@ function detail(patch: Partial<MuseIssueDetail> = {}): MuseIssueDetail {
     workers: [],
     dispatches: [],
     progress: [],
+    progressHasMore: false,
     deliverables: [],
     questions: [],
     permissions: [],
@@ -466,7 +467,7 @@ describe("IssueDetail", () => {
         createdAt: 1_700_000_000_000 - (30 - index) * 1000,
       }),
     );
-    const made = makeApi(detail({ progress: nodes }));
+    const made = makeApi(detail({ progress: nodes, progressHasMore: true }));
     (made.spies.listIssueProgress as ReturnType<typeof vi.fn>).mockResolvedValue({
       nodes: [
         progress({
@@ -491,5 +492,20 @@ describe("IssueDetail", () => {
       });
     });
     expect(await screen.findByText("更早的进展")).toBeInTheDocument();
+  });
+
+  it("hides older-progress loading when the detail page reports no more", async () => {
+    const user = userEvent.setup();
+    const nodes = Array.from({ length: 30 }, (_, index) =>
+      progress({
+        id: `p${30 - index}`,
+        kind: "issue-status",
+        summary: `进展 ${30 - index}`,
+        createdAt: 1_700_000_000_000 - (30 - index) * 1000,
+      }),
+    );
+    await renderDetail(detail({ progress: nodes, progressHasMore: false }));
+    await user.click(await screen.findByTestId("issue-progress-toggle"));
+    expect(screen.queryByTestId("issue-progress-more")).toBeNull();
   });
 });

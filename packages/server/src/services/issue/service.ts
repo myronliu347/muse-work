@@ -58,6 +58,7 @@ export interface IssueDetail {
   workers: IssueWorkerView[];
   dispatches: TaskDispatch[];
   progress: IssueProgressNode[];
+  progressHasMore: boolean;
   deliverables: Deliverable[];
   questions: DispatchQuestion[];
 }
@@ -331,12 +332,14 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
 
   function getIssueDetail(issueId: string): IssueDetail {
     const issue = requireIssue(issueId);
+    const progress = store.listProgress(issueId, { limit: 30 });
     return {
       issue,
       tasks: store.listTasks(issueId),
       workers: store.listWorkers(issueId).map(workerView),
       dispatches: store.listDispatches({ issueId }),
-      progress: store.listProgress(issueId, { limit: 100 }).nodes,
+      progress: progress.nodes,
+      progressHasMore: progress.hasMore,
       deliverables: store.listDeliverables(issueId),
       questions: store.listQuestionsForIssue(issueId),
     };

@@ -134,7 +134,7 @@ export function IssueDetail({
         if (cancelled) return;
         setDetail(next);
         setOlderProgress([]);
-        setHasMoreProgress(next.progress.length >= PROGRESS_PAGE_SIZE);
+        setHasMoreProgress(next.progressHasMore);
         setError(null);
       })
       .catch((err: unknown) => {
