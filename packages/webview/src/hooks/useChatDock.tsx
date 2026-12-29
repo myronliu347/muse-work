@@ -259,12 +259,6 @@ export function useChatDock(input: {
           (group) => group.issueId === detailPanel.issueId,
         ))
       : undefined;
-  const detailTitle =
-    detailSelection.kind === "issue"
-      ? detailSelection.issue.title
-      : detailSelection.kind === "queue"
-        ? detailSelection.title
-        : undefined;
   // Shared dock payload: the 4 panel slots + dock chrome (rendered by
   // ChatContainer when a bound session is showing).
   // The highlighted kind and the visible pane follow the chrome tab.
@@ -308,7 +302,6 @@ export function useChatDock(input: {
           workspace.selectDock(DOCK_DETAIL_TAB);
         }
       : undefined,
-    detailTitle: showIssueDetail ? detailTitle : undefined,
     detailActive,
     detail: showIssueDetail ? (
       <DockDetail

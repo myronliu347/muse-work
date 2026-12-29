@@ -55,7 +55,6 @@ describe("DesktopPanelDock", () => {
           checked={["file"]}
           active="file"
           detailActive
-          detailTitle="分析 sandbox 项"
           onSelectDetail={() => {}}
           tabOrder={["kind:file", "detail"]}
           onTabOrderChange={onTabOrderChange}
@@ -69,6 +68,10 @@ describe("DesktopPanelDock", () => {
     expect(detail).toHaveTextContent("主页");
     expect(detail.querySelector(".codicon-home")).toBeTruthy();
     expect(detail).toHaveAttribute("draggable", "false");
+    expect(detail).not.toHaveAttribute("aria-describedby");
+    expect(detail).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(detail);
+    expect(document.querySelector(".tooltip-box.visible")).toBeNull();
     expect(detail.compareDocumentPosition(screen.getByTestId("desktop-panel-tab-file"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
@@ -273,7 +276,6 @@ describe("DesktopPanelDock", () => {
           active="diff"
           onSelect={onSelect}
           onSelectDetail={onSelectDetail}
-          detailTitle="分析 sandbox 项"
           toolTabs={[{ id: "wave", kind: "preview", label: "wave-agent 项目", title: "wave-agent 项目" }]}
           activeToolId="wave"
           onSelectTool={onSelectTool}
@@ -304,7 +306,6 @@ describe("DesktopPanelDock", () => {
           onSelect={onSelect}
           onSelectDetail={onSelectDetail}
           detailActive
-          detailTitle="分析 sandbox 项"
           toolTabs={[{ id: "wave", kind: "preview", label: "wave-agent 项目", title: "wave-agent 项目" }]}
           activeToolId="wave"
           onSelectTool={onSelectTool}

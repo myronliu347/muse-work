@@ -90,8 +90,6 @@ export interface DesktopPanelDockProps {
   /** 详情 is the first tab and is not a DesktopPanelKind. */
   detailActive?: boolean;
   onSelectDetail?: () => void;
-  /** Selected issue or queue title. The tab shows this, truncated; the tooltip keeps the full text. */
-  detailTitle?: string;
   /** 当前事项正在跑或等确认时，详情图标换成对应状态。 */
   detailPresence?: IssuePresence | null;
   detail?: React.ReactNode;
@@ -130,7 +128,6 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
   onRevealFile,
   detailActive = false,
   onSelectDetail,
-  detailTitle,
   detailPresence,
   detail,
   previewLabel,
@@ -477,7 +474,6 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
   );
   const canAdd = pickerItems.length > 0;
   const detailLabel = "主页";
-  const detailTooltip = detailTitle?.trim() || detailLabel;
 
   const addButton = (
     <button
@@ -551,38 +547,30 @@ export const DesktopPanelDock: React.FC<DesktopPanelDockProps> = ({
                   onContextMenu={(event) => openTabMenu(event, key)}
                   {...bindTab(key, false)}
                 >
-                  <Tooltip
-                    text={detailTooltip}
-                    position="bottom"
-                    wrap={false}
-                    className="desktop-panel-tab-tip"
-                    disabled={!detailTitle?.trim()}
+                  <button
+                    type="button"
+                    className="desktop-panel-tab-label"
+                    onClick={(event) => {
+                      onSelectDetail();
+                      revealTab(event.currentTarget);
+                    }}
                   >
-                    <button
-                      type="button"
-                      className="desktop-panel-tab-label"
-                      onClick={(event) => {
-                        onSelectDetail();
-                        revealTab(event.currentTarget);
-                      }}
-                    >
-                      {detailPresence === "running" || detailPresence === "waiting" ? (
-                        <span className="desktop-panel-tab-icon" data-testid="desktop-panel-tab-detail-status">
-                          <IssuePresenceMark presence={detailPresence} />
-                        </span>
-                      ) : (
-                        <i
-                          className="codicon codicon-home desktop-panel-tab-icon"
-                          aria-hidden
-                        />
-                      )}
-                      <OverflowText
-                        className="desktop-panel-tab-text"
-                        text={detailLabel}
-                        scrollOnHover={false}
+                    {detailPresence === "running" || detailPresence === "waiting" ? (
+                      <span className="desktop-panel-tab-icon" data-testid="desktop-panel-tab-detail-status">
+                        <IssuePresenceMark presence={detailPresence} />
+                      </span>
+                    ) : (
+                      <i
+                        className="codicon codicon-home desktop-panel-tab-icon"
+                        aria-hidden
                       />
-                    </button>
-                  </Tooltip>
+                    )}
+                    <OverflowText
+                      className="desktop-panel-tab-text"
+                      text={detailLabel}
+                      scrollOnHover={false}
+                    />
+                  </button>
                 </div>
               );
             }

@@ -104,7 +104,6 @@ export interface DesktopPanelSlotsProps {
   /** 详情 stays mounted beside the kind panes and is the visible layer when set. */
   detailActive?: boolean;
   onSelectDetail?: () => void;
-  detailTitle?: string;
   detailPresence?: IssuePresence | null;
   detail?: React.ReactNode;
   /** Page title shown on the 浏览器 kind tab. */
@@ -190,7 +189,6 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
   openPreviewHandler,
   detailActive = false,
   onSelectDetail,
-  detailTitle,
   detailPresence,
   detail,
   previewLabel,
@@ -314,7 +312,6 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
       onRevealFile={onRevealInFinder}
       detailActive={detailActive}
       onSelectDetail={onSelectDetail}
-      detailTitle={detailTitle}
       detailPresence={detailPresence}
       detail={detail}
       previewLabel={previewLabel}
