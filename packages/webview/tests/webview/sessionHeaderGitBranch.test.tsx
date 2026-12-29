@@ -204,7 +204,7 @@ describe("session header git branch", () => {
     );
   });
 
-  it("posts desktopListGitBranches on the poll interval without clearing first", () => {
+  it("refreshes git branches on focus instead of a constant poll", () => {
     vi.useFakeTimers();
     try {
       const { vscode } = renderDesktop("/work/a");
@@ -228,7 +228,17 @@ describe("session header git branch", () => {
       vscode.postMessage.mockClear();
 
       act(() => {
-        vi.advanceTimersByTime(3000);
+        vi.advanceTimersByTime(10000);
+      });
+
+      expect(vscode.postMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "desktopListGitBranches",
+        }),
+      );
+
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
       });
 
       expect(vscode.postMessage).toHaveBeenCalledWith(
@@ -240,5 +250,27 @@ describe("session header git branch", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("refreshes git branches when the branch picker opens", () => {
+    const { vscode } = renderDesktop("/work/a");
+    act(() => {
+      sendCommand("desktopGitBranches", {
+        workdir: "/work/a",
+        result: { branches: ["main", "dev"], current: "main" },
+      });
+    });
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-selector"));
+    fireEvent.click(screen.getByTestId("desktop-worktree-mode-worktree"));
+    vscode.postMessage.mockClear();
+
+    fireEvent.click(screen.getByTestId("desktop-branch-selector"));
+
+    expect(vscode.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "desktopListGitBranches",
+        workdir: "/work/a",
+      }),
+    );
   });
 });

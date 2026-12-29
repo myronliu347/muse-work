@@ -9,6 +9,8 @@ export interface DesktopWorktreeControlsProps {
   worktreeChecked: boolean;
   onBranchChange: (branch: string) => void;
   onWorktreeChange: (checked: boolean) => void;
+  /** Refresh the branch list when the picker is opened. */
+  onRefresh?: () => void;
 }
 
 /**
@@ -26,6 +28,7 @@ export const DesktopWorktreeControls: React.FC<
   worktreeChecked,
   onBranchChange,
   onWorktreeChange,
+  onRefresh,
 }) => {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
@@ -94,6 +97,7 @@ export const DesktopWorktreeControls: React.FC<
           className="desktop-workdir-trigger desktop-worktree-mode-selector"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => {
+            if (!modeMenuOpen) onRefresh?.();
             setModeMenuOpen((o) => !o);
             setBranchMenuOpen(false);
           }}
@@ -179,7 +183,12 @@ export const DesktopWorktreeControls: React.FC<
               ref={branchButtonRef}
               className="desktop-workdir-trigger desktop-branch-trigger"
               onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => setBranchMenuOpen((o) => !o)}
+              onClick={() =>
+                setBranchMenuOpen((open) => {
+                  if (!open) onRefresh?.();
+                  return !open;
+                })
+              }
               title={`基准分支：${branch}`}
               data-testid="desktop-branch-selector"
               aria-haspopup="listbox"

@@ -33,6 +33,7 @@ export function useIssueComposer(input: {
   gitBranches: ChatComposerProps["gitBranches"];
   worktreeBranch: string;
   worktreeChecked: boolean;
+  onRefreshBranches?: () => void;
   patchPane: ChatAppCore["patchPane"];
   resolvedModelId?: string;
   handleSessionModelChange: (modelId: string) => void;
@@ -66,6 +67,7 @@ export function useIssueComposer(input: {
     gitBranches,
     worktreeBranch,
     worktreeChecked,
+    onRefreshBranches,
     patchPane,
     resolvedModelId,
     handleSessionModelChange,
@@ -108,6 +110,7 @@ export function useIssueComposer(input: {
       gitBranches={gitBranches}
       worktreeBranch={worktreeBranch}
       worktreeChecked={worktreeChecked}
+      onRefreshBranches={onRefreshBranches}
       patchPane={patchPane}
       modelId={resolvedModelId}
       onModelChange={handleSessionModelChange}

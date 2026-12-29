@@ -95,8 +95,6 @@ export function useChatAppCore({
   // host.workdir change would null out the branches and flash the selector
   // twice. A genuine user workdir switch changes recents[0] (and thus
   // effectiveWorkdir), which is the only re-query signal we want.
-  const GIT_BRANCH_POLL_MS = 3000;
-
   const requestPaneGitBranches = useCallback(
     (opts?: { clear?: boolean }) => {
       if (!getHostCapabilities().gitPanel) {
@@ -122,24 +120,27 @@ export function useChatAppCore({
     requestPaneGitBranches({ clear: true });
   }, [requestPaneGitBranches]);
 
-  // poll + resume on visibility (silent refresh — do not clear)
+  // Silent refresh when the user returns to this window (do not clear): a
+  // branch switched from a terminal or another window is picked up without a
+  // constant timer. Opening the branch picker refreshes too; the app's own
+  // branch/worktree actions refresh explicitly.
   useEffect(() => {
     if (!effectiveWorkdir) return;
 
-    const poll = () => {
+    const refresh = () => {
       if (document.visibilityState === "hidden") return;
       requestPaneGitBranches();
     };
 
-    const id = window.setInterval(poll, GIT_BRANCH_POLL_MS);
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        requestPaneGitBranches();
+        refresh();
       }
     };
+    window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.clearInterval(id);
+      window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [effectiveWorkdir, requestPaneGitBranches]);

@@ -812,6 +812,7 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
     gitBranches,
     worktreeBranch,
     worktreeChecked,
+    onRefreshBranches: core.requestPaneGitBranches,
     patchPane,
     resolvedModelId,
     handleSessionModelChange,

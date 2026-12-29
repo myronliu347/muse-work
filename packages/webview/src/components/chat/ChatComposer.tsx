@@ -52,6 +52,8 @@ export interface ChatComposerProps {
   gitBranches: PaneGitBranches | null;
   worktreeBranch: string;
   worktreeChecked: boolean;
+  /** Refresh the branch list when the branch picker opens. */
+  onRefreshBranches?: () => void;
   patchPane: ChatAppCore["patchPane"];
   modelId?: string;
   onModelChange: (modelId: string) => void;
@@ -100,6 +102,7 @@ export const ChatComposer = forwardRef<
     gitBranches,
     worktreeBranch,
     worktreeChecked,
+    onRefreshBranches,
     patchPane,
     modelId,
     onModelChange,
@@ -174,6 +177,7 @@ export const ChatComposer = forwardRef<
             onWorktreeChange={(checked) =>
               patchPane({ worktreeChecked: checked })
             }
+            onRefresh={onRefreshBranches}
           />
         ) : undefined
       }
