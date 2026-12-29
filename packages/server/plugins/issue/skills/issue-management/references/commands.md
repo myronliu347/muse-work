@@ -4,14 +4,14 @@
 
 ```bash
 # Issue
-mw issue create --title T [--description D] [--type bug|feature|research|analysis|review|work]
+mw issue create --title T [--description D | --description-file F] [--type bug|feature|research|analysis|review|work]
 mw issue list [--all] [--status <status>]
 mw issue get <issueId>
 mw issue progress <issueId> [--limit 50] [--before <nodeId>]
 mw issue deliverable list <issueId>
 mw issue deliverable add <issueId> --file <绝对路径> [--note "说明"]
 mw issue deliverable remove <issueId> --file <绝对路径>
-mw issue update <issueId> [--title T] [--description D] [--type ...]
+mw issue update <issueId> [--title T] [--description D | --description-file F] [--type ...]
 mw issue status <issueId> waiting --wait-reason "等待什么"
 mw issue status <issueId> needs_you --question "..." --option "选项A" --option "选项B"
 mw issue status <issueId> done --conclusion "..."
@@ -24,12 +24,15 @@ mw issue follow <issueId> manual --session <sessionId>
 mw issue follow <issueId> manual --workdir <path> [--worktree '<json>']
 
 # Task
-mw task create <issueId> --title T [--spec S] [--deps id1,id2]
+mw task create <issueId> --title T [--spec S | --spec-file F] [--deps id1,id2]
 mw task list <issueId>
 mw task get <taskId>
-mw task update <taskId> [--title T] [--spec S] [--deps id1,id2]
+mw task update <taskId> [--title T] [--spec S | --spec-file F] [--deps id1,id2]
 mw task delete <taskId>
 mw task status <taskId> pending|ready|complete|failed|blocked [--result R] [--file P]... [--reason R]
+
+# 多行 description / spec：建议写到临时文件再传 --description-file / --spec-file。
+# 不要用 JSON.stringify(text) 拼进 shell 双引号参数：\n 会以字面量写入内容。
 
 # 协作 / 派发
 mw work start <taskId> [--worker S] [--workdir P [--worktree JSON]] [--retry-of D]

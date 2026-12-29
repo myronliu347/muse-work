@@ -79,6 +79,56 @@ afterEach(async () => {
 });
 
 describe("mw CLI", () => {
+  it("accepts multiline description and spec from files", async () => {
+    const app = await startServer();
+    const descriptionPath = path.join(app.home, "description.md");
+    fs.writeFileSync(descriptionPath, "第一行\n\n- 第二行\n", "utf8");
+    const created = await runCli(app.baseUrl, [
+      "issue",
+      "create",
+      "--title",
+      "多行描述",
+      "--description-file",
+      descriptionPath,
+      "--json",
+    ]);
+    expect(created.code, created.stderr).toBe(0);
+    const issue = parse(created.stdout).result.issue;
+    expect(issue.description).toBe("第一行\n\n- 第二行\n");
+
+    const updatedDescription = path.join(app.home, "description-updated.md");
+    fs.writeFileSync(updatedDescription, "更新后的\n描述", "utf8");
+    const updated = await runCli(app.baseUrl, [
+      "issue",
+      "update",
+      issue.id,
+      "--description-file",
+      updatedDescription,
+      "--json",
+    ]);
+    expect(updated.code, updated.stderr).toBe(0);
+    expect(parse(updated.stdout).result.issue.description).toBe(
+      "更新后的\n描述",
+    );
+
+    const specPath = path.join(app.home, "spec.md");
+    fs.writeFileSync(specPath, "## 目标\n\n验收：\n- a\n", "utf8");
+    const taskResult = await runCli(app.baseUrl, [
+      "task",
+      "create",
+      issue.id,
+      "--title",
+      "改代码",
+      "--spec-file",
+      specPath,
+      "--json",
+    ]);
+    expect(taskResult.code, taskResult.stderr).toBe(0);
+    expect(parse(taskResult.stdout).result.task.spec).toBe(
+      "## 目标\n\n验收：\n- a\n",
+    );
+  });
+
   it("creates an issue and task, dispatches, sends, and reports done via HTTP", async () => {
     const app = await startServer();
     const created = await runCli(app.baseUrl, [

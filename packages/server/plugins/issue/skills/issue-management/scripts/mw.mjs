@@ -117,6 +117,26 @@ function requireOne(opts, name) {
   return value;
 }
 
+/**
+ * Long text (issue description / task spec): accept `--<name>-file <path>` or
+ * the inline value. Using a file avoids shell quoting eating real newlines
+ * (JSON.stringify in a shell double-quoted arg leaves literal \n).
+ */
+function textOption(opts, name) {
+  const file = one(opts, `${name}-file`);
+  if (file !== undefined) {
+    try {
+      return fs.readFileSync(file, "utf8");
+    } catch (err) {
+      throw new CliError(
+        "file_unreadable",
+        `--${name}-file: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+  return one(opts, name);
+}
+
 function jsonFlag(value, name) {
   let parsed;
   try {
@@ -256,14 +276,14 @@ function usage() {
 全局：--json | --full | --actor assistant|<sessionId>
 
 Issue:
-  mw issue create --title T [--description D] [--type bug|feature|research|analysis|review|work]
+  mw issue create --title T [--description D | --description-file F] [--type bug|feature|research|analysis|review|work]
   mw issue list [--all] [--status pending|working|waiting|needs_you|done|canceled]
   mw issue get <issueId>
   mw issue progress <issueId> [--limit 50] [--before <nodeId>]
   mw issue deliverable list <issueId>
   mw issue deliverable add <issueId> --file P [--note T]
   mw issue deliverable remove <issueId> --file P
-  mw issue update <issueId> [--title T] [--description D] [--type ...]
+  mw issue update <issueId> [--title T] [--description D | --description-file F] [--type ...]
   mw issue status <issueId> <status> [--wait-reason R] [--question Q --option A --option B]
                                [--conclusion C] [--cancel-reason R]
   mw issue answer <issueId> --text T
@@ -271,12 +291,15 @@ Issue:
   mw issue follow <issueId> assistant | manual [--session S | --workdir P [--worktree JSON]]
 
 Task:
-  mw task create <issueId> --title T [--spec S] [--deps id1,id2]
+  mw task create <issueId> --title T [--spec S | --spec-file F] [--deps id1,id2]
   mw task list <issueId>
   mw task get <taskId>
-  mw task update <taskId> [--title T] [--spec S] [--deps id1,id2]
+  mw task update <taskId> [--title T] [--spec S | --spec-file F] [--deps id1,id2]
   mw task delete <taskId>
   mw task status <taskId> <pending|ready|complete|failed|blocked> [--result R] [--file P]... [--reason R]
+
+多行文本（description / spec）请使用 --description-file / --spec-file，例如先写文件再传路径。
+不要用 JSON.stringify(text) 拼进 shell 双引号参数——其中的 \n 会以字面量写入内容。
 
 Work / Dispatch:
   mw work start <taskId> [--worker S] [--workdir P [--worktree JSON]] [--retry-of D]
@@ -355,7 +378,8 @@ async function handleIssue(action, rest, opts) {
   if (action === "create") {
     const title = requireOne(opts, "title");
     const body = { title };
-    if (one(opts, "description") !== undefined) body.description = one(opts, "description");
+    const description = textOption(opts, "description");
+    if (description !== undefined) body.description = description;
     if (one(opts, "type") !== undefined) body.type = one(opts, "type");
     const result = await request("POST", "/issues", { body, actor: actorFor(opts) });
     return emit(opts, result, ({ issue }) =>
@@ -464,9 +488,11 @@ async function handleIssue(action, rest, opts) {
     const id = rest[0];
     if (!id) throw new CliError("missing_argument", "issue update requires <issueId>");
     const body = {};
-    for (const key of ["title", "description", "type"]) {
+    for (const key of ["title", "type"]) {
       if (one(opts, key) !== undefined) body[key] = one(opts, key);
     }
+    const description = textOption(opts, "description");
+    if (description !== undefined) body.description = description;
     const result = await request("PATCH", `/issues/${encodeURIComponent(id)}`, {
       body,
       actor: actorFor(opts),
@@ -541,7 +567,8 @@ async function handleTask(action, rest, opts) {
     const issueId = rest[0];
     if (!issueId) throw new CliError("missing_argument", "task create requires <issueId>");
     const body = { title: requireOne(opts, "title") };
-    if (one(opts, "spec") !== undefined) body.spec = one(opts, "spec");
+    const spec = textOption(opts, "spec");
+    if (spec !== undefined) body.spec = spec;
     if (one(opts, "deps") !== undefined) body.deps = commaList(one(opts, "deps"));
     const result = await request("POST", `/issues/${encodeURIComponent(issueId)}/tasks`, {
       body,
@@ -582,9 +609,9 @@ async function handleTask(action, rest, opts) {
     const taskId = rest[0];
     if (!taskId) throw new CliError("missing_argument", "task update requires <taskId>");
     const body = {};
-    for (const key of ["title", "spec"]) {
-      if (one(opts, key) !== undefined) body[key] = one(opts, key);
-    }
+    if (one(opts, "title") !== undefined) body.title = one(opts, "title");
+    const spec = textOption(opts, "spec");
+    if (spec !== undefined) body.spec = spec;
     if (one(opts, "deps") !== undefined) body.deps = commaList(one(opts, "deps"));
     const result = await request("PATCH", `/tasks/${encodeURIComponent(taskId)}`, {
       body,
