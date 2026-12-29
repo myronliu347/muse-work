@@ -3,6 +3,7 @@ import {
   compileSchedule,
   decodeCron,
   cronMatchesLocal,
+  latestCronOccurrence,
 } from "../src/services/scheduleCompile.js";
 
 function localMondayAt(hour: number, minute: number): Date {
@@ -72,5 +73,41 @@ describe("scheduleCompile", () => {
       type: "once",
       at: 1_700_000_000_000,
     });
+  });
+
+  it("latestCronOccurrence returns today's occurrence once due", () => {
+    const now = new Date(2026, 8, 16, 10, 30, 15);
+    expect(latestCronOccurrence("0 9 * * *", now)).toEqual(
+      new Date(2026, 8, 16, 9, 0, 0, 0),
+    );
+  });
+
+  it("latestCronOccurrence falls back to the previous day before today's time", () => {
+    const now = new Date(2026, 8, 16, 8, 59, 0);
+    expect(latestCronOccurrence("0 9 * * *", now)).toEqual(
+      new Date(2026, 8, 15, 9, 0, 0, 0),
+    );
+  });
+
+  it("latestCronOccurrence resolves intervals and weekday rules", () => {
+    const now = new Date(2026, 8, 16, 10, 7, 0); // Wednesday
+    expect(latestCronOccurrence("*/15 * * * *", now)).toEqual(
+      new Date(2026, 8, 16, 10, 0, 0, 0),
+    );
+    expect(latestCronOccurrence("0 9 * * 1-5", now)).toEqual(
+      new Date(2026, 8, 16, 9, 0, 0, 0),
+    );
+  });
+
+  it("latestCronOccurrence matches day-of-month OR day-of-week", () => {
+    const now = new Date(2026, 8, 16, 12, 0, 0); // Wednesday the 16th
+    expect(latestCronOccurrence("0 9 1 * 3", now)).toEqual(
+      new Date(2026, 8, 16, 9, 0, 0, 0),
+    );
+  });
+
+  it("latestCronOccurrence returns null for invalid or impossible rules", () => {
+    expect(latestCronOccurrence("0 0 31 2 *", new Date(2026, 8, 16, 10))).toBeNull();
+    expect(latestCronOccurrence("not a cron", new Date(2026, 8, 16, 10))).toBeNull();
   });
 });

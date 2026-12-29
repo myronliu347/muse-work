@@ -250,3 +250,83 @@ export function cronMatchesLocal(expr: string, at: Date): boolean {
   }
   return domMatch || dowMatch;
 }
+
+/** Enough to cover the largest gap between two valid dates, including Feb 29
+ * across a non-leap century. Impossible rules return null after this bound. */
+const MAX_CRON_LOOKBACK_DAYS = 366 * 9;
+
+/**
+ * Latest local minute matching a five-field cron at or before `at`'s minute.
+ * Uses the same field matching and day-of-month/day-of-week OR semantics as
+ * cronMatchesLocal. Local times skipped by DST are not candidates.
+ */
+export function latestCronOccurrence(expr: string, at: Date): Date | null {
+  if (expr.includes("L") || expr.includes("#")) {
+    return null;
+  }
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) {
+    return null;
+  }
+  const [minF, hourF, domF, monF, dowF] = parts;
+  const minuteSet = parseFieldPart(minF, 0, 59);
+  const hourSet = parseFieldPart(hourF, 0, 23);
+  const monthSet = parseFieldPart(monF, 1, 12);
+  const domSet = parseFieldPart(domF, 1, 31);
+  const dowSet = parseFieldPart(dowF, 0, 7, (v) => (v === 7 ? 0 : v));
+  if (!minuteSet || !hourSet || !monthSet || !domSet || !dowSet) {
+    return null;
+  }
+  const domIsStar = domF === "*";
+  const dowIsStar = dowF === "*";
+  const minutes = [...minuteSet].sort((a, b) => b - a);
+  const hours = [...hourSet].sort((a, b) => b - a);
+  const matchesDay = (date: Date): boolean => {
+    const domMatch = domIsStar || domSet.has(date.getDate());
+    const dowMatch = dowIsStar || dowSet.has(date.getDay());
+    if (domIsStar) return dowMatch;
+    if (dowIsStar) return domMatch;
+    return domMatch || dowMatch;
+  };
+
+  const cursor = new Date(at.getFullYear(), at.getMonth(), at.getDate());
+  for (let days = 0; days < MAX_CRON_LOOKBACK_DAYS; days += 1) {
+    const isToday = days === 0;
+    if (monthSet.has(cursor.getMonth() + 1) && matchesDay(cursor)) {
+      const hourLimit = isToday ? at.getHours() : 23;
+      for (const hour of hours) {
+        if (hour > hourLimit) continue;
+        const minuteLimit =
+          isToday && hour === at.getHours() ? at.getMinutes() : 59;
+        for (const minute of minutes) {
+          if (minute > minuteLimit) continue;
+          const candidate = new Date(
+            cursor.getFullYear(),
+            cursor.getMonth(),
+            cursor.getDate(),
+            hour,
+            minute,
+            0,
+            0,
+          );
+          // JS normalizes nonexistent local times (DST spring-forward); skip
+          // them instead of reporting the normalized hour as a match.
+          if (
+            candidate.getFullYear() !== cursor.getFullYear() ||
+            candidate.getMonth() !== cursor.getMonth() ||
+            candidate.getDate() !== cursor.getDate() ||
+            candidate.getHours() !== hour ||
+            candidate.getMinutes() !== minute
+          ) {
+            continue;
+          }
+          if (candidate.getTime() <= at.getTime()) {
+            return candidate;
+          }
+        }
+      }
+    }
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return null;
+}

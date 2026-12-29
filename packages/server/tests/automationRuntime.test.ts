@@ -33,7 +33,7 @@ describe("automationRuntime", () => {
   ) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "muse-auto-rt-"));
     homes.push(home);
-    const store = createAutomationStore({ home });
+    const store = createAutomationStore({ home, now: () => now().getTime() });
     const issueStore = createIssueStore({ home });
     const hub = createWsHub({ pingIntervalMs: 0 });
     const sessions = createSessionStore({ home });
@@ -206,7 +206,7 @@ describe("automationRuntime", () => {
     expect(store.listRuns(automation.id)).toHaveLength(1);
   });
 
-  it("does not backfill a past once on first tick", () => {
+  it("does not backfill a once that predates the rule", () => {
     const at = new Date(2026, 8, 16, 8, 0, 0).getTime();
     const current = new Date(2026, 8, 16, 9, 0, 0);
     const { store, runtime } = setup(() => current);
@@ -220,6 +220,216 @@ describe("automationRuntime", () => {
     runtime.tick();
     expect(store.listRuns(automation.id)).toHaveLength(0);
     expect(store.get(automation.id)?.triggers[0]).toEqual({ type: "once", at });
+  });
+
+  it("first tick catches up only the latest missed cron occurrence", () => {
+    let current = new Date(2026, 8, 16, 8, 0, 0);
+    const { store, runtime } = setup(() => current);
+    const automation = store.create({
+      name: "巡检",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [{ type: "cron", expr: "0 9 * * *" }],
+    });
+    current = new Date(2026, 8, 19, 10, 0, 0);
+    runtime.tick();
+    const runs = store.listRuns(automation.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.trigger).toMatchObject({
+      type: "cron",
+      expr: "0 9 * * *",
+      firedAt: new Date(2026, 8, 19, 9, 0, 0).getTime(),
+    });
+    expect(runs[0]?.status).toBe("running");
+
+    current = new Date(2026, 8, 19, 10, 1, 0);
+    runtime.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(1);
+  });
+
+  it("does not catch up a cron occurrence that predates the rule", () => {
+    const current = new Date(2026, 8, 16, 10, 0, 0);
+    const { store, runtime } = setup(() => current);
+    const automation = store.create({
+      name: "巡检",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [{ type: "cron", expr: "0 9 * * *" }],
+    });
+    runtime.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(0);
+  });
+
+  it("does not re-fire a caught-up cron occurrence after restart", () => {
+    let current = new Date(2026, 8, 16, 8, 0, 0);
+    const { home, store, runtime } = setup(() => current);
+    const automation = store.create({
+      name: "巡检",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [{ type: "cron", expr: "0 9 * * *" }],
+    });
+    current = new Date(2026, 8, 18, 10, 0, 0);
+    runtime.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(1);
+
+    const restarted = createAutomationRuntime({
+      store,
+      hub: createWsHub({ pingIntervalMs: 0 }),
+      sessions: createSessionStore({ home }),
+      runner: {} as SessionRunner,
+      home,
+      now: () => current,
+      startSession: async () => "sess-2",
+    });
+    runtimes.push(restarted);
+    restarted.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(1);
+  });
+
+  it("does not backfill occurrences missed while the rule was disabled", () => {
+    let current = new Date(2026, 8, 16, 8, 0, 0);
+    const { home, store } = setup(() => current);
+    const automation = store.create({
+      name: "巡检",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [{ type: "cron", expr: "0 9 * * *" }],
+    });
+    store.setEnabled(automation.id, false);
+    current = new Date(2026, 8, 17, 10, 0, 0);
+    const whileDisabled = createAutomationRuntime({
+      store,
+      hub: createWsHub({ pingIntervalMs: 0 }),
+      sessions: createSessionStore({ home }),
+      runner: {} as SessionRunner,
+      home,
+      now: () => current,
+      startSession: async () => "sess-disabled",
+    });
+    runtimes.push(whileDisabled);
+    whileDisabled.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(0);
+
+    store.setEnabled(automation.id, true);
+    current = new Date(2026, 8, 17, 10, 5, 0);
+    const afterReenable = createAutomationRuntime({
+      store,
+      hub: createWsHub({ pingIntervalMs: 0 }),
+      sessions: createSessionStore({ home }),
+      runner: {} as SessionRunner,
+      home,
+      now: () => current,
+      startSession: async () => "sess-reenabled",
+    });
+    runtimes.push(afterReenable);
+    afterReenable.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(0);
+
+    current = new Date(2026, 8, 18, 10, 0, 0);
+    const nextDay = createAutomationRuntime({
+      store,
+      hub: createWsHub({ pingIntervalMs: 0 }),
+      sessions: createSessionStore({ home }),
+      runner: {} as SessionRunner,
+      home,
+      now: () => current,
+      startSession: async () => "sess-next-day",
+    });
+    runtimes.push(nextDay);
+    nextDay.tick();
+    const runs = store.listRuns(automation.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.trigger).toMatchObject({
+      type: "cron",
+      expr: "0 9 * * *",
+      firedAt: new Date(2026, 8, 18, 9, 0, 0).getTime(),
+    });
+  });
+
+  it("catches up an overdue once trigger once and marks it fired", () => {
+    let current = new Date(2026, 8, 16, 8, 0, 0);
+    const { store, runtime } = setup(() => current);
+    const at = new Date(2026, 8, 16, 9, 30, 0).getTime();
+    const automation = store.create({
+      name: "一次",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [{ type: "once", at }],
+    });
+    current = new Date(2026, 8, 16, 10, 0, 0);
+    runtime.tick();
+    const runs = store.listRuns(automation.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.trigger.type).toBe("once");
+    expect(store.get(automation.id)?.triggers[0]).toMatchObject({
+      type: "once",
+      at,
+      firedAt: current.getTime(),
+    });
+
+    current = new Date(2026, 8, 16, 11, 0, 0);
+    runtime.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(1);
+  });
+
+  it("does not catch up an occurrence that already has a run", () => {
+    let current = new Date(2026, 8, 16, 8, 0, 0);
+    const { store, runtime } = setup(() => current);
+    const automation = store.create({
+      name: "巡检",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [{ type: "cron", expr: "0 9 * * *" }],
+    });
+    const occurrence = new Date(2026, 8, 17, 9, 0, 0).getTime();
+    store.addRun({
+      id: "prior",
+      automationId: automation.id,
+      status: "skipped",
+      skipReason: "rule_running",
+      trigger: { type: "cron", expr: "0 9 * * *", firedAt: occurrence },
+      startedAt: occurrence,
+      endedAt: occurrence,
+    });
+    current = new Date(2026, 8, 17, 10, 0, 0);
+    runtime.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(1);
+    expect(store.listRuns(automation.id)[0]?.id).toBe("prior");
+  });
+
+  it("enqueues at most one catch-up per rule and picks the latest missed trigger", () => {
+    let current = new Date(2026, 8, 16, 7, 0, 0);
+    const { store, runtime } = setup(() => current);
+    const automation = store.create({
+      name: "巡检",
+      prompt: "x",
+      workdir: "/tmp/p",
+      enabled: true,
+      triggers: [
+        { type: "cron", expr: "0 8 * * *" },
+        { type: "cron", expr: "0 9 * * *" },
+      ],
+    });
+    current = new Date(2026, 8, 18, 10, 0, 0);
+    runtime.tick();
+    const runs = store.listRuns(automation.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.trigger).toMatchObject({
+      type: "cron",
+      expr: "0 9 * * *",
+      firedAt: new Date(2026, 8, 18, 9, 0, 0).getTime(),
+    });
+
+    current = new Date(2026, 8, 18, 10, 1, 0);
+    runtime.tick();
+    expect(store.listRuns(automation.id)).toHaveLength(1);
   });
 
   it("start ticks immediately then arms the interval", () => {

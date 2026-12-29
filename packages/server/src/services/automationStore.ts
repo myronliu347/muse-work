@@ -152,8 +152,12 @@ function hydrateAutomation(record: Automation): Automation {
   };
 }
 
-export function createAutomationStore(options?: { home?: string }) {
+export function createAutomationStore(options?: {
+  home?: string;
+  now?: () => number;
+}) {
   const home = options?.home ?? process.env.MUSE_HOME ?? os.homedir();
+  const now = options?.now ?? Date.now;
   const automationsPath = getAutomationsPath(home);
   const runsPath = getAutomationRunsPath(home);
 
@@ -215,7 +219,7 @@ export function createAutomationStore(options?: { home?: string }) {
 
   return {
     create(input: Partial<Automation> & { triggers?: AutomationTrigger[] }): Automation {
-      const now = Date.now();
+      const at = now();
       const automation: Automation = {
         id: crypto.randomUUID(),
         name: input.name ?? "",
@@ -229,8 +233,8 @@ export function createAutomationStore(options?: { home?: string }) {
         model: input.model,
         permission: input.permission ?? "workspace",
         triggers: (input.triggers ?? []).map((trigger) => ({ ...trigger })),
-        createdAt: now,
-        updatedAt: now,
+        createdAt: at,
+        updatedAt: at,
       };
       automations.set(automation.id, automation);
       persistAutomations();
@@ -271,7 +275,7 @@ export function createAutomationStore(options?: { home?: string }) {
       if (patch.triggers !== undefined) {
         automation.triggers = patch.triggers.map((trigger) => ({ ...trigger }));
       }
-      automation.updatedAt = Date.now();
+      automation.updatedAt = now();
       persistAutomations();
       return cloneAutomation(automation);
     },
@@ -283,7 +287,7 @@ export function createAutomationStore(options?: { home?: string }) {
       }
       if (automation.enabled !== enabled) {
         automation.enabled = enabled;
-        automation.updatedAt = Date.now();
+        automation.updatedAt = now();
         persistAutomations();
       }
       return cloneAutomation(automation);
@@ -349,13 +353,13 @@ export function createAutomationStore(options?: { home?: string }) {
     },
 
     failStaleRunning(error: string): void {
-      const now = Date.now();
+      const endedAt = now();
       let changed = false;
       for (const run of runs.values()) {
         if (run.status !== "running") continue;
         run.status = "failed";
         run.error = error;
-        run.endedAt = now;
+        run.endedAt = endedAt;
         changed = true;
       }
       if (changed) {

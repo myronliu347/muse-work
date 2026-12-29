@@ -10,7 +10,10 @@ import {
   type AutomationTrigger,
 } from "./automationStore.js";
 import type { Issue, IssueStore, IssueStoreEvent } from "./issue/index.js";
-import { cronMatchesLocal } from "./scheduleCompile.js";
+import {
+  cronMatchesLocal,
+  latestCronOccurrence,
+} from "./scheduleCompile.js";
 
 function isInterruptedResult(result: { ok: boolean; error?: string }): boolean {
   if (result.ok) return false;
@@ -157,6 +160,7 @@ export function createAutomationRuntime(options: {
   store.failStaleRunning("进程退出");
 
   let lastTickMinute: string | undefined;
+  let catchUpPending = true;
   let timer: ReturnType<typeof setInterval> | undefined;
   let unsubscribeIssues: (() => void) | undefined;
 
@@ -356,22 +360,31 @@ export function createAutomationRuntime(options: {
     }
     lastTickMinute = minute;
     const ts = at.getTime();
+    const catchUp = catchUpPending;
+    catchUpPending = false;
 
     for (const automation of store.list()) {
       if (!automation.enabled) continue;
+      const runs = store.listRuns(automation.id);
+      const armedMinute = formatTickMinute(new Date(automation.updatedAt));
+      const missed: {
+        current?: {
+          occurrenceAt: number;
+          trigger: AutomationRun["trigger"];
+          onceIndex?: number;
+        };
+      } = {};
 
       let triggersChanged = false;
-      const nextTriggers = automation.triggers.map((trigger) => {
+      const nextTriggers = automation.triggers.map((trigger, index) => {
         if (trigger.type === "cron") {
           if (cronMatchesLocal(trigger.expr, at)) {
-            const alreadyFiredThisMinute = store
-              .listRuns(automation.id)
-              .some(
-                (run) =>
-                  run.trigger.type === "cron" &&
-                  run.trigger.expr === trigger.expr &&
-                  formatTickMinute(new Date(run.trigger.firedAt)) === minute,
-              );
+            const alreadyFiredThisMinute = runs.some(
+              (run) =>
+                run.trigger.type === "cron" &&
+                run.trigger.expr === trigger.expr &&
+                formatTickMinute(new Date(run.trigger.firedAt)) === minute,
+            );
             if (!alreadyFiredThisMinute) {
               enqueue(automation.id, {
                 type: "cron",
@@ -379,20 +392,74 @@ export function createAutomationRuntime(options: {
                 expr: trigger.expr,
               });
             }
+            return trigger;
+          }
+          if (catchUp) {
+            const occurrence = latestCronOccurrence(trigger.expr, at);
+            if (occurrence) {
+              const occurrenceMinute = formatTickMinute(occurrence);
+              const alreadyFired = runs.some(
+                (run) =>
+                  run.trigger.type === "cron" &&
+                  run.trigger.expr === trigger.expr &&
+                  formatTickMinute(new Date(run.trigger.firedAt)) ===
+                    occurrenceMinute,
+              );
+              if (
+                occurrenceMinute < minute &&
+                occurrenceMinute >= armedMinute &&
+                !alreadyFired &&
+                (missed.current === undefined ||
+                  occurrence.getTime() > missed.current.occurrenceAt)
+              ) {
+                missed.current = {
+                  occurrenceAt: occurrence.getTime(),
+                  trigger: {
+                    type: "cron",
+                    firedAt: occurrence.getTime(),
+                    expr: trigger.expr,
+                  },
+                };
+              }
+            }
           }
           return trigger;
         }
-        if (
-          trigger.type === "once" &&
-          trigger.firedAt === undefined &&
-          formatTickMinute(new Date(trigger.at)) === minute
-        ) {
-          enqueue(automation.id, { type: "once", firedAt: ts });
-          triggersChanged = true;
-          return { ...trigger, firedAt: ts };
+        if (trigger.type === "once") {
+          if (trigger.firedAt !== undefined) return trigger;
+          const atMinute = formatTickMinute(new Date(trigger.at));
+          if (atMinute === minute) {
+            enqueue(automation.id, { type: "once", firedAt: ts });
+            triggersChanged = true;
+            return { ...trigger, firedAt: ts };
+          }
+          if (
+            catchUp &&
+            atMinute < minute &&
+            atMinute >= armedMinute &&
+            (missed.current === undefined ||
+              trigger.at > missed.current.occurrenceAt)
+          ) {
+            missed.current = {
+              occurrenceAt: trigger.at,
+              trigger: { type: "once", firedAt: ts },
+              onceIndex: index,
+            };
+          }
         }
         return trigger;
       });
+
+      if (missed.current) {
+        enqueue(automation.id, missed.current.trigger);
+        if (missed.current.onceIndex !== undefined) {
+          const fired = nextTriggers[missed.current.onceIndex];
+          if (fired?.type === "once") {
+            nextTriggers[missed.current.onceIndex] = { ...fired, firedAt: ts };
+            triggersChanged = true;
+          }
+        }
+      }
 
       if (triggersChanged) {
         store.update(automation.id, { triggers: nextTriggers });
