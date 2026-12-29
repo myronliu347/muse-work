@@ -31,6 +31,27 @@ function newestDispatch(
 
 const TASK_PREVIEW = 3;
 
+/** Display order: in-progress → blocked/failed → pending/ready → complete. */
+const TASK_STATUS_RANK: Record<MuseIssueTask["status"], number> = {
+  dispatched: 0,
+  blocked: 1,
+  failed: 1,
+  pending: 2,
+  ready: 2,
+  complete: 3,
+};
+
+export function sortIssueTasks(tasks: readonly MuseIssueTask[]): MuseIssueTask[] {
+  return tasks
+    .map((task, position) => ({ task, position }))
+    .sort((a, b) => {
+      const rank =
+        TASK_STATUS_RANK[a.task.status] - TASK_STATUS_RANK[b.task.status];
+      return rank !== 0 ? rank : a.position - b.position;
+    })
+    .map(({ task }) => task);
+}
+
 export function IssueTaskList({
   tasks,
   dispatches,
@@ -41,10 +62,18 @@ export function IssueTaskList({
 }: IssueTaskListProps) {
   const [expanded, setExpanded] = useState(false);
   const taskLabels: Record<string, string> = {};
-  const indexedTasks = tasks.map((task, index) => {
+  const originalIndexById = new Map<string, number>();
+  tasks.forEach((task, index) => {
     taskLabels[task.id] = `#${index + 1}`;
-    return { task, index };
+    originalIndexById.set(task.id, index);
   });
+  // Sort the display order but keep each Task's creation-order label stable so
+  // dependency labels and progress-timeline task names keep pointing at the
+  // same Task as its status changes.
+  const indexedTasks = sortIssueTasks(tasks).map((task) => ({
+    task,
+    index: originalIndexById.get(task.id) ?? 0,
+  }));
   const done = tasks.filter((task) => task.status === "complete").length;
   const visibleTasks = expanded ? indexedTasks : indexedTasks.slice(0, TASK_PREVIEW);
 

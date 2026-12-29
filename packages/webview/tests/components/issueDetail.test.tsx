@@ -362,6 +362,45 @@ describe("IssueDetail", () => {
     );
   });
 
+  it("orders tasks by status while keeping creation-order labels stable", async () => {
+    const user = userEvent.setup();
+    await renderDetail(
+      detail({
+        tasks: [
+          task({ id: "t1", title: "已完成", status: "complete" }),
+          task({ id: "t2", title: "待执行", status: "pending" }),
+          task({ id: "t3", title: "执行中", status: "dispatched" }),
+          task({ id: "t4", title: "阻塞", status: "blocked" }),
+          task({ id: "t5", title: "失败", status: "failed" }),
+          task({ id: "t6", title: "可派发", status: "ready" }),
+        ],
+      }),
+    );
+    const list = screen.getByTestId("issue-task-list");
+    const cardIds = () =>
+      Array.from(list.querySelectorAll(".issue-task-card")).map((card) =>
+        card.getAttribute("data-testid"),
+      );
+
+    expect(cardIds()).toEqual([
+      "issue-task-t3",
+      "issue-task-t4",
+      "issue-task-t5",
+    ]);
+    await user.click(screen.getByTestId("issue-task-toggle"));
+    expect(cardIds()).toEqual([
+      "issue-task-t3",
+      "issue-task-t4",
+      "issue-task-t5",
+      "issue-task-t2",
+      "issue-task-t6",
+      "issue-task-t1",
+    ]);
+    expect(screen.getByTestId("issue-task-t3")).toHaveTextContent("#3");
+    expect(screen.getByTestId("issue-task-t6")).toHaveTextContent("#6");
+    expect(screen.getByTestId("issue-task-t1")).toHaveTextContent("#1");
+  });
+
   it("deduplicates deliverables and reports a missing file on click", async () => {
     const user = userEvent.setup();
     const shared: MuseDeliverable = {
