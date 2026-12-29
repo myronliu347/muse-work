@@ -175,14 +175,14 @@ describe("IssueFollowModeSwitch", () => {
         onOpenManualSession={onOpenManualSession}
       />,
     );
-    const openSession = screen.getByTestId("issue-open-manual-session");
     const followMenu = screen.getByTestId("issue-follow-menu");
+    const openSession = screen.getByTestId("issue-open-manual-session");
     expect(openSession).toBeInTheDocument();
-    expect(
-      openSession.compareDocumentPosition(followMenu) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await user.click(screen.getByTestId("issue-open-manual-session"));
+    // Positions stay: follow-mode menu first, open-session second. The mode
+    // switch uses swap arrows; opening the bound session uses the external link.
+    expect(followMenu.querySelector("i")).toHaveClass("codicon-arrow-swap");
+    expect(openSession.querySelector("i")).toHaveClass("codicon-link-external");
+    await user.click(openSession);
     expect(onOpenManualSession).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: "f1", kind: "manual" }),
     );

@@ -163,32 +163,6 @@ export function IssueFollowModeSwitch({
 
   return (
     <div className="issue-follow" data-testid="issue-follow-switch">
-      {!disabled && manual && issue.followSessionId ? (
-        <Tooltip text="打开人工跟进会话" position="bottom" wrap={false}>
-          <button
-            type="button"
-            className="issue-icon-button"
-            data-testid="issue-open-manual-session"
-            aria-label="打开人工跟进会话"
-            onClick={() => openManual(issue.followSessionId!)}
-          >
-            <i className="codicon codicon-link-external" aria-hidden="true" />
-          </button>
-        </Tooltip>
-      ) : null}
-      {manual && !issue.followSessionId && !disabled ? (
-        <Tooltip text="选择人工跟进会话" position="bottom" wrap={false}>
-          <button
-            type="button"
-            className="issue-icon-button"
-            data-testid="issue-bind-manual-session"
-            aria-label="选择人工跟进会话"
-            onClick={() => setPhase("bind")}
-          >
-            <i className="codicon codicon-comment-add" aria-hidden="true" />
-          </button>
-        </Tooltip>
-      ) : null}
       {!disabled ? (
         <>
       <Tooltip
@@ -207,7 +181,7 @@ export function IssueFollowModeSwitch({
           disabled={busy || disabled}
           onClick={() => setMenuOpen((value) => !value)}
         >
-          <i className="codicon codicon-comment-discussion" aria-hidden="true" />
+          <i className="codicon codicon-arrow-swap" aria-hidden="true" />
         </button>
       </Tooltip>
       {menuOpen ? (
@@ -263,7 +237,34 @@ export function IssueFollowModeSwitch({
           </div>
         </>
       ) : null}
+
         </>
+      ) : null}
+      {!disabled && manual && issue.followSessionId ? (
+        <Tooltip text="打开人工跟进会话" position="bottom" wrap={false}>
+          <button
+            type="button"
+            className="issue-icon-button"
+            data-testid="issue-open-manual-session"
+            aria-label="打开人工跟进会话"
+            onClick={() => openManual(issue.followSessionId!)}
+          >
+            <i className="codicon codicon-link-external" aria-hidden="true" />
+          </button>
+        </Tooltip>
+      ) : null}
+      {manual && !issue.followSessionId && !disabled ? (
+        <Tooltip text="选择人工跟进会话" position="bottom" wrap={false}>
+          <button
+            type="button"
+            className="issue-icon-button"
+            data-testid="issue-bind-manual-session"
+            aria-label="选择人工跟进会话"
+            onClick={() => setPhase("bind")}
+          >
+            <i className="codicon codicon-comment-add" aria-hidden="true" />
+          </button>
+        </Tooltip>
       ) : null}
       {error && !phase ? (
         <div className="issue-error" role="alert">
