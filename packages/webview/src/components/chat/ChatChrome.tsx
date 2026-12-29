@@ -29,6 +29,8 @@ export interface ChatChromeProps extends ChatBodyProps {
   effectiveWorkdir?: string;
   checkedPanels: DesktopPanelKind[];
   onToggleDock: () => void;
+  /** The right dock covers the conversation column. */
+  panelFullscreen?: boolean;
   vscode: VsCodeApi;
 }
 
@@ -55,6 +57,7 @@ export const ChatChrome = forwardRef<
     effectiveWorkdir,
     checkedPanels,
     onToggleDock,
+    panelFullscreen = false,
     vscode,
     patchPane,
     postToHost,
@@ -81,7 +84,7 @@ export const ChatChrome = forwardRef<
           onToggleDock,
         }
       : undefined;
-  const sessionInfo = (
+  const sessionInfo = panelFullscreen ? null : (
     <SessionInfoPanel
       key={currentSession?.id ?? "none"}
       workdir={effectiveWorkdir ?? bodyProps.workdir}

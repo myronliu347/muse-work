@@ -214,7 +214,7 @@ export function AssistantFrame({
     });
 
   const workerReadOnly = conversationTab?.kind === "worker";
-  const conversationInfo = conversationTab ? (
+  const conversationInfo = conversationTab && !dockFullscreen ? (
     <SessionInfoPanel
       key={state.currentSession?.id ?? conversationTab.sessionId}
       workdir={dockWorkdir ?? state.workdir}

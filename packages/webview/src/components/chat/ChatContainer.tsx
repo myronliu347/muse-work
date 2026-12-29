@@ -128,6 +128,7 @@ export const ChatContainer: FC<ChatContainerProps> = ({
             postToHost={postToHost}
             initialized={initialized}
             effectiveWorkdir={effectiveWorkdir}
+            panelFullscreen={dock.fullscreen}
             vscode={vscode}
           />
         )}

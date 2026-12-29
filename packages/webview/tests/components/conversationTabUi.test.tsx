@@ -2,6 +2,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ChatApp } from "../../src/components/ChatApp";
 import { BotWorkspaceProvider } from "../../src/components/desktop/BotTabs";
 import type { BotWorkspaceContextValue } from "../../src/components/desktop/BotTabs";
@@ -161,5 +162,28 @@ describe("conversation tabs", () => {
     );
     expect(screen.queryByTestId("message-input")).toBeNull();
     expect(screen.getByTestId("session-info-panel")).toBeInTheDocument();
+  });
+
+  it("hides the session info panel while the right dock is fullscreen", async () => {
+    resetWebviewStores();
+    stubFetch();
+    const user = userEvent.setup();
+    renderTab({
+      sessionId: "manual-1",
+      kind: "manual",
+      issueId: ISSUE_ID,
+      title: "人工跟进会话",
+      workdir: "/repo",
+    });
+    expect(await screen.findByTestId("session-info-panel")).toBeInTheDocument();
+
+    await user.click(await screen.findByTestId("panel-toggle-btn"));
+    await user.click(await screen.findByTestId("desktop-panel-fullscreen-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("session-info-panel")).toBeNull();
+    });
+
+    await user.click(screen.getByRole("button", { name: "退出全屏" }));
+    expect(await screen.findByTestId("session-info-panel")).toBeInTheDocument();
   });
 });

@@ -2950,6 +2950,10 @@ body.is-panel-resizing-row * {
   display: none;
 }
 
+.desktop-layout:has(.desktop-panel-dock--fullscreen) .session-info-panel {
+  display: none;
+}
+
 .desktop-layout:has(.desktop-panel-dock--fullscreen) .desktop-shell-chrome {
   display: none;
 }
