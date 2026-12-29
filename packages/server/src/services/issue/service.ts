@@ -38,6 +38,7 @@ import {
 } from "./types.js";
 import type { AssistantChatEvent } from "../assistant/messages.js";
 import { getLogger } from "../../utils/logger.js";
+import { addArtifactProgress } from "./artifactProgress.js";
 
 export interface SessionSummary {
   id: string;
@@ -832,18 +833,6 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     changed();
   }
 
-  function addArtifactProgress(task: IssueTask): void {
-    for (const filePath of task.files ?? []) {
-      store.addProgress({
-        issueId: task.issueId,
-        kind: "artifact-added",
-        summary: `交付：${path.basename(filePath)}`,
-        detail: filePath,
-        taskId: task.id,
-      });
-    }
-  }
-
   function setTaskStatus(input: {
     actor: IssueActorOrUser;
     taskId: string;
@@ -894,7 +883,13 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
         taskId: task.id,
         ...(dispatch ? { dispatchId: dispatch.id } : {}),
       });
-      if (updated.status === "complete") addArtifactProgress(updated);
+      if (updated.status === "complete") {
+        addArtifactProgress(store, {
+          issueId: updated.issueId,
+          taskId: updated.id,
+          files: updated.files ?? [],
+        });
+      }
     });
     if (wasDispatched && dispatch) abortWorkers([dispatch.workerId]);
     changed();

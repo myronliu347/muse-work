@@ -408,6 +408,39 @@ describe("issue service", () => {
     expect(detail.deliverables.map((item) => item.path)).toContain(file);
   });
 
+  it("records one artifact progress for all files delivered by a task completion", () => {
+    const current = env();
+    const issue = current.service.createIssue({ title: "t" });
+    const task = current.service.createTask({
+      actor: "assistant",
+      issueId: issue.id,
+      title: "交付",
+    });
+    const dir = tempDir("muse-files-");
+    const first = path.join(dir, "one.md");
+    const second = path.join(dir, "two.md");
+    fs.writeFileSync(first, "1", "utf8");
+    fs.writeFileSync(second, "2", "utf8");
+
+    const completed = current.service.setTaskStatus({
+      actor: "assistant",
+      taskId: task.id,
+      status: "complete",
+      result: "ok",
+      files: [first, second],
+    });
+    expect(completed.files).toEqual([first, second]);
+    const artifacts = current.store
+      .listProgress(issue.id)
+      .nodes.filter((node) => node.kind === "artifact-added");
+    expect(artifacts).toHaveLength(1);
+    expect(artifacts[0]).toMatchObject({
+      taskId: task.id,
+      summary: "交付 2 个文件：one.md、two.md",
+      detail: `${first}\n${second}`,
+    });
+  });
+
   it("freezes spec/deps while dispatched but allows title edits", () => {
     const current = env();
     const { task } = dispatchedScenario(current);

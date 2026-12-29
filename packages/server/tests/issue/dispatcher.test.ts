@@ -276,6 +276,34 @@ describe("issue dispatcher", () => {
     expect(current.store.getTask(task.id)?.status).toBe("complete");
   });
 
+  it("records one artifact progress for a multi-file work done", async () => {
+    const current = env();
+    const { issue, task, dispatch } = await startTask(current);
+    const dir = tempDir("muse-results-");
+    const first = path.join(dir, "a.md");
+    const second = path.join(dir, "b.md");
+    fs.writeFileSync(first, "a", "utf8");
+    fs.writeFileSync(second, "b", "utf8");
+
+    const done = await current.dispatcher.workDone({
+      dispatchId: dispatch.id,
+      outcome: "succeeded",
+      result: "ok",
+      files: [first, second],
+    });
+    expect(done.task.files).toEqual([first, second]);
+    const artifacts = current.store
+      .listProgress(issue.id)
+      .nodes.filter((node) => node.kind === "artifact-added");
+    expect(artifacts).toHaveLength(1);
+    expect(artifacts[0]).toMatchObject({
+      taskId: task.id,
+      dispatchId: dispatch.id,
+      summary: "交付 2 个文件：a.md、b.md",
+      detail: `${first}\n${second}`,
+    });
+  });
+
   it("worker done failed / block settle dispatch and task", async () => {
     const current = env();
     const first = await startTask(current, "一");

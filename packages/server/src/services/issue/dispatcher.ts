@@ -23,6 +23,7 @@ import {
   type IssueWorktreeSpec,
 } from "./worktree.js";
 import { removeWorktree } from "../gitWorktree.js";
+import { addArtifactProgress } from "./artifactProgress.js";
 import type {
   DispatchMessage,
   DispatchQuestion,
@@ -648,19 +649,6 @@ export function createIssueDispatcher(
     }
   }
 
-  function addArtifacts(issue: Issue, task: IssueTask, dispatch: TaskDispatch, files: string[]): void {
-    for (const filePath of files) {
-      store.addProgress({
-        issueId: issue.id,
-        kind: "artifact-added",
-        summary: `交付：${filePath.split("/").pop() || filePath}`,
-        detail: filePath,
-        taskId: task.id,
-        dispatchId: dispatch.id,
-      });
-    }
-  }
-
   async function workDone(
     input: WorkDoneInput,
   ): Promise<{ task: IssueTask; dispatch: TaskDispatch }> {
@@ -733,7 +721,12 @@ export function createIssueDispatcher(
           taskId: task.id,
           dispatchId: dispatch.id,
         });
-        addArtifacts(issue, updatedTask, dispatch, updatedTask.files ?? []);
+        addArtifactProgress(store, {
+          issueId: issue.id,
+          taskId: updatedTask.id,
+          dispatchId: dispatch.id,
+          files: updatedTask.files ?? [],
+        });
       });
       clearPermissionStateForDispatch(dispatch.id);
       notifier.workerTurn({
