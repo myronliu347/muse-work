@@ -434,6 +434,28 @@ describe("IssueDetail", () => {
     expect(onOpenArtifact).not.toHaveBeenCalled();
   });
 
+  it("collapses deliverables to a preview and expands them on demand", async () => {
+    const user = userEvent.setup();
+    await renderDetail(
+      detail({
+        deliverables: Array.from({ length: 5 }, (_, index) => ({
+          path: `/repo/login/file-${index + 1}.md`,
+          taskId: "t1",
+          taskTitle: "Task 1",
+          completedAt: 1_700_000_000_000,
+        })),
+      }),
+    );
+    const section = await screen.findByTestId("issue-deliverables");
+    const count = () => section.querySelectorAll(".issue-deliverable").length;
+
+    expect(count()).toBe(3);
+    await user.click(screen.getByTestId("issue-deliverables-toggle"));
+    expect(count()).toBe(5);
+    await user.click(screen.getByTestId("issue-deliverables-toggle"));
+    expect(count()).toBe(3);
+  });
+
   it("pages older progress with the before cursor", async () => {
     const user = userEvent.setup();
     const nodes = Array.from({ length: 30 }, (_, index) =>

@@ -19,6 +19,8 @@ function fileName(path: string): string {
   return path.replace(/\\/g, "/").split("/").pop() || path;
 }
 
+const DELIVERABLE_PREVIEW = 3;
+
 /** Complete Task files, deduped by path, with a 文件已失效 hint on click. */
 export function IssueDeliverables({
   deliverables,
@@ -26,6 +28,7 @@ export function IssueDeliverables({
   api,
   onOpenArtifact,
 }: IssueDeliverablesProps) {
+  const [expanded, setExpanded] = useState(false);
   const [missing, setMissing] = useState<Record<string, true>>({});
   const [checking, setChecking] = useState<string | null>(null);
   const unique = useMemo(() => {
@@ -39,6 +42,7 @@ export function IssueDeliverables({
   const paths = useMemo(() => unique.map((item) => item.path), [unique]);
 
   if (unique.length === 0) return null;
+  const visible = expanded ? unique : unique.slice(0, DELIVERABLE_PREVIEW);
 
   const open = async (item: MuseDeliverable) => {
     if (api) {
@@ -75,7 +79,7 @@ export function IssueDeliverables({
         <span className="issue-section-count">{unique.length}</span>
       </div>
       <div className="issue-deliverable-list">
-        {unique.map((item) => {
+        {visible.map((item) => {
           const name = fileName(item.path);
           return (
             <div key={item.path} className="issue-deliverable-wrap">
@@ -118,6 +122,17 @@ export function IssueDeliverables({
           );
         })}
       </div>
+      {unique.length > DELIVERABLE_PREVIEW ? (
+        <button
+          type="button"
+          className="issue-section-toggle"
+          data-testid="issue-deliverables-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "收起" : `展开全部（${unique.length} 个文件）`}
+        </button>
+      ) : null}
     </section>
   );
 }
