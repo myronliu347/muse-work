@@ -41,10 +41,26 @@
 }
 
 .session-info-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--font-size-1);
   font-weight: 500;
   line-height: 1.4;
   color: var(--text-secondary);
+}
+
+.session-info-worktree-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .session-info-workdir-row {
@@ -76,6 +92,62 @@
   color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.session-info-worktree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.session-info-worktree-branch,
+.session-info-worktree-source {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-size-1);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-info-worktree-branch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.session-info-worktree-branch > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-info-worktree-branch .codicon {
+  flex-shrink: 0;
+  font-size: var(--font-size-2);
+  color: var(--text-tertiary);
+}
+
+.session-info-worktree-source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-tertiary);
+}
+
+.session-info-worktree-source-label {
+  flex: none;
+}
+
+.session-info-worktree-source-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
 }
 
 .session-info-card > .session-bg-tasks,

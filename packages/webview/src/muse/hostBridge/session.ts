@@ -143,6 +143,7 @@ export function createSessionModule(ctx: BridgeCtx): SessionModule {
         worktreeName: session.worktreeName,
         worktreeBranch: session.worktreeBranch,
         baseBranch: session.baseBranch,
+        worktreeRepoRoot: session.worktreeRepoRoot,
         agentName: session.agentName,
       },
     });

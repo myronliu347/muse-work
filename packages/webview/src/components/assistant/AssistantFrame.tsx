@@ -6,7 +6,10 @@ import type { BotWorkspaceContextValue } from "../desktop/BotTabs";
 import { DesktopPanelSlots, type DesktopPanelSlotsProps } from "../desktop/DesktopPanelSlots";
 import type { ConversationTab } from "../desktop/botWorkspace";
 import { ChatBody } from "../chat/ChatBody";
-import { SessionInfoPanel } from "../chat/SessionInfoPanel";
+import {
+  SessionInfoPanel,
+  sessionWorktreeInfo,
+} from "../chat/SessionInfoPanel";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { type IssuePresence } from "../session/SessionStatusGlyph";
 import { PANEL_MIN_WIDTH } from "../../muse/layout";
@@ -218,6 +221,7 @@ export function AssistantFrame({
     <SessionInfoPanel
       key={state.currentSession?.id ?? conversationTab.sessionId}
       workdir={dockWorkdir ?? state.workdir}
+      worktree={sessionWorktreeInfo(state.currentSession)}
       tasks={state.tasks}
       isTaskListCollapsed={state.isTaskListCollapsed}
       onToggleTaskList={() => dispatch({ type: "TOGGLE_TASK_LIST_COLLAPSE" })}

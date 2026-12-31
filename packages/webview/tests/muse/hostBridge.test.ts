@@ -1590,6 +1590,16 @@ describe("createHostBridge desktop workdir bootstrap", () => {
       "via worktree path",
       undefined,
     );
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        command: "updateCurrentSession",
+        session: expect.objectContaining({
+          worktreeName: "gentle-pike-147",
+          worktreeBranch: "worktree-gentle-pike-147",
+          worktreeRepoRoot: "/tmp",
+        }),
+      }),
+    );
   });
 
   it("ensureSession creates for new workdir instead of foreign activeSessionId", async () => {

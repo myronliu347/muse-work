@@ -60,6 +60,28 @@ describe("SessionInfoPanel", () => {
     );
   });
 
+  it("shows worktree branch and source workdir in the environment card", () => {
+    render(
+      <SessionInfoPanel
+        {...props}
+        worktree={{
+          name: "gentle-river-662",
+          branch: "worktree-gentle-river-662",
+          baseBranch: "main",
+          repoRoot: "/Users/me/Documents/projects/codes/sandbox",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("session-info-worktree-badge")).toHaveTextContent(
+      "worktree",
+    );
+    const block = screen.getByTestId("session-info-worktree");
+    expect(block).toHaveTextContent("worktree-gentle-river-662");
+    expect(block).toHaveTextContent(
+      "来自 /Users/me/Documents/projects/codes/sandbox",
+    );
+  });
+
   it("keeps the wide card open when clicking outside", () => {
     render(
       <>

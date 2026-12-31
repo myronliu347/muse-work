@@ -2,7 +2,10 @@ import React, { forwardRef, type Dispatch } from "react";
 import { ChatHeader } from "./ChatHeader";
 import { PanelToggleControl } from "../panels/PanelToggleControl";
 import { ChatBody, type ChatBodyProps } from "./ChatBody";
-import { SessionInfoPanel } from "./SessionInfoPanel";
+import {
+  SessionInfoPanel,
+  sessionWorktreeInfo,
+} from "./SessionInfoPanel";
 import type {
   ChatAction,
   DesktopPanelKind,
@@ -88,6 +91,7 @@ export const ChatChrome = forwardRef<
     <SessionInfoPanel
       key={currentSession?.id ?? "none"}
       workdir={effectiveWorkdir ?? bodyProps.workdir}
+      worktree={sessionWorktreeInfo(currentSession)}
       tasks={bodyProps.tasks}
       isTaskListCollapsed={bodyProps.isTaskListCollapsed}
       onToggleTaskList={bodyProps.onToggleTaskList}

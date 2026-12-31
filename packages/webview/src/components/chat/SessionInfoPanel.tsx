@@ -28,8 +28,34 @@ function splitWorkdir(workdir: string): { name: string; parent: string } {
   };
 }
 
+export interface SessionWorktreeInfo {
+  name?: string;
+  branch?: string;
+  baseBranch?: string;
+  repoRoot?: string;
+}
+
+export function sessionWorktreeInfo(session: unknown): SessionWorktreeInfo | undefined {
+  if (!session || typeof session !== "object") return undefined;
+  const value = session as Record<string, unknown>;
+  const read = (key: string) =>
+    typeof value[key] === "string" ? value[key].trim() : "";
+  const name = read("worktreeName");
+  const branch = read("worktreeBranch");
+  const baseBranch = read("baseBranch");
+  const repoRoot = read("worktreeRepoRoot");
+  if (!name && !branch && !repoRoot) return undefined;
+  return {
+    ...(name ? { name } : {}),
+    ...(branch ? { branch } : {}),
+    ...(baseBranch ? { baseBranch } : {}),
+    ...(repoRoot ? { repoRoot } : {}),
+  };
+}
+
 export interface SessionInfoPanelProps {
   workdir?: string;
+  worktree?: SessionWorktreeInfo;
   tasks: Task[];
   isTaskListCollapsed: boolean;
   onToggleTaskList: () => void;
@@ -46,6 +72,7 @@ export interface SessionInfoPanelProps {
 /** Conversation detail info card: environment, running tasks and checklist. */
 export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
   workdir,
+  worktree,
   tasks,
   isTaskListCollapsed,
   onToggleTaskList,
@@ -224,7 +251,17 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
         >
           {workdirParts ? (
             <section className="session-info-environment">
-              <div className="session-info-heading">环境</div>
+              <div className="session-info-heading">
+                <span>环境</span>
+                {worktree ? (
+                  <span
+                    className="session-info-worktree-badge"
+                    data-testid="session-info-worktree-badge"
+                  >
+                    worktree
+                  </span>
+                ) : null}
+              </div>
               <div
                 className={`session-info-workdir-row${
                   envMenuOpen ? " session-info-workdir-row--menu-open" : ""
@@ -298,6 +335,47 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
                   ) : null}
                 </div>
               </div>
+              {worktree ? (
+                <div
+                  className="session-info-worktree"
+                  data-testid="session-info-worktree"
+                >
+                  {worktree.branch || worktree.name ? (
+                    <span
+                      className="session-info-worktree-branch"
+                      title={
+                        worktree.baseBranch
+                          ? `${worktree.branch || worktree.name} · 基于 ${worktree.baseBranch}`
+                          : worktree.branch || worktree.name
+                      }
+                    >
+                      <i
+                        className="codicon codicon-git-branch"
+                        aria-hidden="true"
+                      />
+                      <span>{worktree.branch || worktree.name}</span>
+                    </span>
+                  ) : null}
+                  {worktree.repoRoot ? (
+                    <span
+                      className="session-info-worktree-source"
+                      title={worktree.repoRoot}
+                    >
+                      <span className="session-info-worktree-source-label">
+                        {"来自 "}
+                      </span>
+                      <span
+                        className="session-info-worktree-source-path"
+                        title={worktree.repoRoot}
+                      >
+                        <bdi dir="ltr">
+                          {displayHomePath(worktree.repoRoot)}
+                        </bdi>
+                      </span>
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </section>
           ) : null}
           <SessionBackgroundTasks
