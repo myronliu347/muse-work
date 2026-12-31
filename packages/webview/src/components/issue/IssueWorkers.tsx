@@ -100,6 +100,8 @@ export function IssueWorkers({
             ...(worker.workdir ? { workdir: worker.workdir } : {}),
           };
           const branch = worker.worktree?.branch?.trim();
+          const workspaceAvailable =
+            Boolean(worker.workdir) && worker.workdirExists !== false;
           return (
             <div
               className={`issue-worker-card${active ? " is-active" : ""}`}
@@ -128,7 +130,7 @@ export function IssueWorkers({
                   </span>
                 </span>
               </button>
-              {onOpenWorkerWorkspace ? (
+              {onOpenWorkerWorkspace && workspaceAvailable ? (
                 <div className="issue-worker-actions">
                   <button
                     type="button"

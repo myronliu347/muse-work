@@ -348,6 +348,8 @@ export interface MuseIssueWorker {
 }
 
 export interface MuseIssueWorkerView extends MuseIssueWorker {
+  /** False when the worker workdir/worktree has been removed. */
+  workdirExists?: boolean;
   session?: {
     id: string;
     title: string;

@@ -90,6 +90,28 @@ describe("issue service", () => {
     ).toThrow(/title required/);
   });
 
+  it("marks a worker whose workdir has been removed", () => {
+    const current = env();
+    const issue = current.service.createIssue({ title: "worktree 已删除" });
+    const workerSession = makeSession(current, { title: "worker" });
+    const workdir = tempDir("muse-issue-worker-gone-");
+    const worker = current.store.createWorker({
+      sessionId: workerSession.id,
+      issueId: issue.id,
+      workdir,
+    });
+    const existing = current.service
+      .getIssueDetail(issue.id)
+      .workers.find((entry) => entry.id === worker.id);
+    expect(existing?.workdirExists).toBe(true);
+
+    fs.rmSync(workdir, { recursive: true, force: true });
+    const missing = current.service
+      .getIssueDetail(issue.id)
+      .workers.find((entry) => entry.id === worker.id);
+    expect(missing?.workdirExists).toBe(false);
+  });
+
   it("returns the latest 30 progress nodes and an accurate hasMore flag", () => {
     const current = env();
     const issue = current.service.createIssue({ title: "t" });

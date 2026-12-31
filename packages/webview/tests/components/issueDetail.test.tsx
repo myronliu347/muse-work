@@ -428,6 +428,7 @@ describe("IssueDetail", () => {
           },
           {
             ...worker({ id: "w2" }),
+            workdirExists: false,
             session: {
               id: "w2",
               title: "工作会话 · 登录修复",
@@ -446,6 +447,10 @@ describe("IssueDetail", () => {
     expect(section).toHaveTextContent("登录修复");
     expect(section).toHaveTextContent("工作会话 w1");
     expect(section).toHaveTextContent("工作会话 w2");
+    expect(screen.getByTestId("issue-worker-files-w1")).toBeInTheDocument();
+    expect(screen.queryByTestId("issue-worker-files-w2")).toBeNull();
+    expect(screen.queryByTestId("issue-worker-diff-w2")).toBeNull();
+    expect(screen.queryByTestId("issue-worker-terminal-w2")).toBeNull();
     expect(section).toHaveTextContent("执行中");
     expect(section).toHaveTextContent("/repo/login");
 

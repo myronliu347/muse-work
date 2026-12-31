@@ -50,6 +50,7 @@ export interface SessionSummary {
 
 export type IssueWorkerView = IssueWorker & {
   session?: SessionSummary | null;
+  workdirExists: boolean;
 };
 
 export interface IssueDetail {
@@ -324,7 +325,17 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
 
   function workerView(worker: IssueWorker): IssueWorkerView {
     const session = sessionSummaryOf(worker.id);
-    return { ...worker, ...(session ? { session } : {}) };
+    let workdirExists = false;
+    try {
+      workdirExists = fs.statSync(worker.workdir).isDirectory();
+    } catch {
+      workdirExists = false;
+    }
+    return {
+      ...worker,
+      ...(session ? { session } : {}),
+      workdirExists,
+    };
   }
 
   function listWorkers(issueId: string, opts: { active?: boolean } = {}): IssueWorkerView[] {
@@ -544,7 +555,10 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
             issueId: updated!.id,
             error: err instanceof Error ? err.message : String(err),
           });
-        });
+        })
+        // The detail page can render between close and worktree removal. Ask
+        // it to refetch so the now-missing workspace actions disappear.
+        .finally(() => changed());
     }
     notifier.issueClosed({ issue: updated!, actor });
     options.onChatEvent?.({
