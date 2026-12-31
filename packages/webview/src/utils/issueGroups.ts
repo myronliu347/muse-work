@@ -1,11 +1,46 @@
-import type { DesktopIssueGroup } from "../types";
+import type { DesktopIssueGroup, DesktopSessionEntry } from "../types";
 import { normalizeWorkdirPath } from "./workdirScope";
+
+export interface IssueWorkdirWorktree {
+  name?: string;
+  branch?: string;
+  baseBranch?: string;
+  /** The main workdir this worktree was created from. */
+  repoRoot?: string;
+}
 
 export interface IssueWorkdirChoice {
   id: string;
   issueId: string;
   title: string;
   workdir: string;
+  worktree?: IssueWorkdirWorktree;
+}
+
+/** Worktree name first so parallel worktrees stay distinguishable in menus. */
+export function issueWorkdirChoiceTitle(choice: {
+  title: string;
+  worktree?: IssueWorkdirWorktree;
+}): string {
+  const name = choice.worktree?.name?.trim();
+  return name ? `${name} · ${choice.title}` : choice.title;
+}
+
+function worktreeMetadata(
+  session: DesktopSessionEntry | undefined,
+): IssueWorkdirWorktree | undefined {
+  if (!session) return undefined;
+  const name = session.worktreeName?.trim();
+  const branch = session.worktreeBranch?.trim();
+  const baseBranch = session.baseBranch?.trim();
+  const repoRoot = session.worktreeRepoRoot?.trim();
+  if (!name && !branch && !baseBranch && !repoRoot) return undefined;
+  return {
+    ...(name ? { name } : {}),
+    ...(branch ? { branch } : {}),
+    ...(baseBranch ? { baseBranch } : {}),
+    ...(repoRoot ? { repoRoot } : {}),
+  };
 }
 
 export function findIssueGroupForSession(
@@ -86,14 +121,18 @@ export function issueWorkdirChoices(
   const out: IssueWorkdirChoice[] = [];
   for (const group of groups) {
     const seen = new Set<string>();
-    const entries: Array<{ workdir: string; sessionId?: string }> = [];
+    const entries: Array<{
+      workdir: string;
+      sessionId?: string;
+      session?: DesktopSessionEntry;
+    }> = [];
     for (const session of group.sessions ?? []) {
       const workdir = session.workdir?.trim();
       if (!workdir) continue;
       const key = normalizeWorkdirPath(workdir);
       if (seen.has(key)) continue;
       seen.add(key);
-      entries.push({ workdir, sessionId: session.sessionId });
+      entries.push({ workdir, sessionId: session.sessionId, session });
     }
     if (entries.length === 0) {
       const fallback = (group.workdir ?? fallbackWorkdir)?.trim();
@@ -110,6 +149,9 @@ export function issueWorkdirChoices(
         issueId: group.issueId,
         title: group.title,
         workdir: entry.workdir,
+        ...(worktreeMetadata(entry.session)
+          ? { worktree: worktreeMetadata(entry.session) }
+          : {}),
       });
     });
   }

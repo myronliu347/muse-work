@@ -6,7 +6,6 @@ import { Theme } from "@radix-ui/themes";
 import React from "react";
 import {
   TerminalPane,
-  shellCdInput,
   terminalSelectionBackground,
 } from "../../src/components/panels/TerminalPane";
 import { workdirTermId } from "../../src/stores/panelGroupStore";
@@ -513,7 +512,7 @@ describe("TerminalPane", () => {
     script!.remove();
   });
 
-  it("cds the terminal into the chosen issue workdir", async () => {
+  it("restarts the terminal in the chosen issue workdir", async () => {
     const user = userEvent.setup();
     const vscode = createMockVscode();
     render(
@@ -546,14 +545,18 @@ describe("TerminalPane", () => {
     expect(option).toHaveTextContent("修登录");
     expect(option).toHaveTextContent("~/repo/frontend");
     await user.click(option);
-    expect(vscode.postMessage).toHaveBeenCalledWith({
-      command: "desktopTerminalInput",
+    expect(postsOf(vscode, "desktopTerminalInput")).toEqual([]);
+    expect(postsOf(vscode, "desktopTerminalKill")).toEqual([
+      { command: "desktopTerminalKill", termId: workdirTermId("/repo") },
+    ]);
+    expect(postsOf(vscode, "desktopTerminalCreate").at(-1)).toMatchObject({
+      command: "desktopTerminalCreate",
       termId: workdirTermId("/repo"),
-      data: shellCdInput("/Users/lyy/repo/frontend"),
+      workdir: "/Users/lyy/repo/frontend",
     });
   });
 
-  it("lists both parallel workers' directories and cds into the selected one", async () => {
+  it("lists both parallel workers' directories and restarts into the selected one", async () => {
     const user = userEvent.setup();
     const vscode = createMockVscode();
     render(
@@ -589,10 +592,80 @@ describe("TerminalPane", () => {
     expect(first).toHaveTextContent("~/trees/a");
     expect(second).toHaveTextContent("~/trees/b");
     await user.click(second);
-    expect(vscode.postMessage).toHaveBeenCalledWith({
-      command: "desktopTerminalInput",
+    expect(postsOf(vscode, "desktopTerminalInput")).toEqual([]);
+    expect(postsOf(vscode, "desktopTerminalKill").at(-1)).toEqual({
+      command: "desktopTerminalKill",
       termId: workdirTermId("/Users/lyy/repo"),
-      data: shellCdInput("/Users/lyy/trees/b"),
     });
+    expect(postsOf(vscode, "desktopTerminalCreate").at(-1)).toMatchObject({
+      command: "desktopTerminalCreate",
+      termId: workdirTermId("/Users/lyy/repo"),
+      workdir: "/Users/lyy/trees/b",
+    });
+  });
+
+  it("forwards the chosen workdir to a parent-owned terminal tab rebuild", async () => {
+    const user = userEvent.setup();
+    const vscode = createMockVscode();
+    const onRestart = vi.fn();
+    render(
+      <Theme>
+        <TerminalPane
+          vscode={vscode}
+          onClose={vi.fn()}
+          visible
+          workdir="/repo"
+          homeDir="/Users/lyy"
+          onRestart={onRestart}
+          issues={[
+            {
+              id: "issue-a",
+              title: "修登录",
+              workdir: "/Users/lyy/repo/frontend",
+            },
+          ]}
+        />
+      </Theme>,
+    );
+    await act(async () => {});
+    const killsBefore = postsOf(vscode, "desktopTerminalKill").length;
+    const createsBefore = postsOf(vscode, "desktopTerminalCreate").length;
+    await user.click(screen.getByTestId("terminal-issue-select"));
+    await user.click(await screen.findByTestId("terminal-issue-option-issue-a"));
+    expect(onRestart).toHaveBeenCalledWith("/Users/lyy/repo/frontend");
+    expect(postsOf(vscode, "desktopTerminalKill")).toHaveLength(killsBefore);
+    expect(postsOf(vscode, "desktopTerminalCreate")).toHaveLength(createsBefore);
+  });
+
+  it("labels a worktree with its name and source workdir", async () => {
+    const user = userEvent.setup();
+    render(
+      <Theme>
+        <TerminalPane
+          vscode={createMockVscode()}
+          onClose={vi.fn()}
+          visible
+          workdir="/Users/lyy/repo"
+          homeDir="/Users/lyy"
+          issues={[
+            {
+              id: "issue-a",
+              title: "修登录",
+              workdir: "/Users/lyy/.muse-work/worktrees/gentle-river-662",
+              worktree: {
+                name: "gentle-river-662",
+                branch: "worktree-gentle-river-662",
+                repoRoot: "/Users/lyy/repo/sandbox",
+              },
+            },
+          ]}
+        />
+      </Theme>,
+    );
+    await user.click(screen.getByTestId("terminal-issue-select"));
+    const option = await screen.findByTestId("terminal-issue-option-issue-a");
+    expect(option).toHaveTextContent("gentle-river-662 · 修登录");
+    expect(option).toHaveTextContent("~/.muse-work/worktrees/gentle-river-662");
+    expect(option).toHaveTextContent("来自 ~/repo/sandbox");
   });
 });

@@ -57,7 +57,7 @@ export function useChatDock(input: {
   openBotPreview: (placeAtEnd?: boolean) => boolean;
   focusBotTool: (id: string) => void;
   closeBotTool: (id: string) => void;
-  restartBotTerminal: (id: string) => void;
+  restartBotTerminal: (id: string, workdir?: string) => void;
   handleAddPanel: (
     kind: DesktopPanelKind,
     options?: { placeAtEnd?: boolean },

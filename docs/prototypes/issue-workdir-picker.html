@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue 工作目录选择 · 原型</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #0d0d0d;
+    --panel: #131313;
+    --panel-2: #171717;
+    --menu: #1f1f1f;
+    --menu-hover: #2a2a2a;
+    --line: #2f2f2f;
+    --line-soft: #242424;
+    --ink: #efefef;
+    --ink-2: #b8b8b8;
+    --ink-3: #858585;
+    --ink-4: #6b6b6b;
+    --blue: #8bbcf5;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #070707;
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .page { width: 1320px; max-width: 100%; margin: 0 auto; padding: 34px 34px 40px; }
+  .top { margin-bottom: 26px; }
+  .eyebrow { margin: 0 0 8px; color: var(--blue); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  h1 { margin: 0 0 10px; color: #f6f6f6; font-size: 23px; font-weight: 600; letter-spacing: .2px; }
+  .lead { margin: 0; max-width: 900px; color: var(--ink-3); font-size: 13px; line-height: 1.8; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: #101010; color: var(--ink-2); font-size: 11px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: start; }
+  .panel { border: 1px solid var(--line-soft); border-radius: 14px; background: var(--panel); overflow: hidden; }
+  .panel-head { display: flex; align-items: center; gap: 9px; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); }
+  .panel-head b { font-size: 13px; font-weight: 600; color: #f1f1f1; }
+  .panel-head span { color: var(--ink-4); font-size: 11px; }
+  .workspace { padding: 20px 18px 22px; background: #101010; }
+  .toolbar { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-2); font-size: 12px; }
+  .toolbar-label { color: var(--ink-2); }
+  .trigger { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; padding: 4px 7px; border: 1px solid #303030; border-radius: 7px; background: #1c1c1c; color: var(--ink); font-size: 12px; line-height: 1.2; }
+  .trigger .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trigger.diff { max-width: 190px; border-color: transparent; background: #191919; }
+  .caret { flex: none; color: var(--ink-3); font-size: 10px; }
+  .spacer { flex: 1; }
+  .branch { color: var(--ink-2); font-size: 12px; }
+  .menu { width: 388px; max-width: 100%; margin-top: 10px; padding: 6px; border: 1px solid #343434; border-radius: 10px; background: var(--menu); box-shadow: 0 12px 32px rgba(0,0,0,.42); }
+  .item { position: relative; display: flex; gap: 8px; padding: 9px 10px; border-radius: 7px; }
+  .item + .item { margin-top: 1px; }
+  .item.selected { background: var(--menu-hover); }
+  .check { width: 12px; flex: none; color: #ddd; font-size: 12px; line-height: 1.1; visibility: hidden; }
+  .item.selected .check { visibility: visible; }
+  .copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .title { overflow: hidden; color: var(--ink); font-size: 13px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  .path { overflow: hidden; color: var(--ink-2); font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+  .source { overflow: hidden; color: var(--ink-4); font-size: 10.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .highlight { color: #c9c9c9; }
+  .note { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; color: var(--ink-4); font-size: 11px; line-height: 1.65; }
+  .dot { width: 5px; height: 5px; flex: none; margin-top: 6px; border-radius: 50%; background: var(--blue); }
+  .footer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 26px; }
+  .card { padding: 13px 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: #101010; }
+  .card b { display: block; margin-bottom: 5px; color: var(--ink); font-size: 12px; font-weight: 600; }
+  .card span { color: var(--ink-3); font-size: 11px; line-height: 1.65; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } .menu { width: 100%; } .footer { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <p class="eyebrow">Issue workspace · prototype</p>
+    <h1>工作目录选择：把 worktree 认清楚</h1>
+    <p class="lead">同一 Issue 下开了多个 worktree 时，菜单先把 worktree 名称放到标题前面，再用单独一行标明「来自 …」主工作目录。收起选择器时也能一眼知道当前在哪个 worktree。</p>
+    <div class="chips">
+      <span class="chip">worktree 名称前置</span>
+      <span class="chip">新增来源 workdir</span>
+      <span class="chip">菜单加宽，减少截断</span>
+      <span class="chip">终端切换目录即重启</span>
+    </div>
+  </header>
+
+  <section class="grid">
+    <article class="panel">
+      <div class="panel-head"><b>变更</b><span>当前分支所有改动 · test</span></div>
+      <div class="workspace">
+        <div class="toolbar">
+          <span class="trigger diff"><span class="txt">bright-deer-586 · 低码沙箱 c09fff81 无对话弹变更确认（删光…</span><span class="caret">⌄</span></span>
+          <span class="branch">当前分支所有改动 ⌄</span>
+          <span class="branch">test ⌄</span>
+        </div>
+        <div class="menu" role="listbox" aria-label="切换工作目录">
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">低码沙箱 c09fff81 无对话弹变更确认（删光页面逻辑）</span><span class="path">~/Documents/projects/codewave/sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">gentle-river-662 · 低码沙箱 c09fff81 无对话弹变更确认（删光…</span><span class="path">~/.muse-work/worktrees/gentle-river-662</span><span class="source">来自 ~/Documents/projects/codewave/sandbox</span></span></div>
+          <div class="item selected"><span class="check">✓</span><span class="copy"><span class="title">bright-deer-586 · 低码沙箱 c09fff81 无对话弹变更确认（删光…</span><span class="path">~/.muse-work/worktrees/bright-deer-586</span><span class="source">来自 ~/Documents/projects/codewave/sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">优化 hicode workflow 技术方案</span><span class="path">~/Documents/projects/codewave/hicode-sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">优化 hicode workflow 技术方案</span><span class="path">~/Documents/projects/codewave/workflow</span></span></div>
+        </div>
+        <div class="note"><span class="dot"></span><span>选中项也显示 worktree 名，收起菜单后仍能区分同 Issue 的三个工作目录；主目录条目不增加多余信息。</span></div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head"><b>终端</b><span>前往目录</span></div>
+      <div class="workspace">
+        <div class="toolbar">
+          <span class="toolbar-label">终端</span>
+          <span class="trigger"><span class="txt">前往目录</span><span class="caret">⌄</span></span>
+          <span class="spacer"></span>
+        </div>
+        <div class="menu" role="listbox" aria-label="前往工作目录">
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">低码沙箱 c09fff81 无对话弹变更确认（删光页面逻辑）</span><span class="path">~/Documents/projects/codewave/sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">gentle-river-662 · 低码沙箱 c09fff81 无对话弹变更确认（删光…</span><span class="path">~/.muse-work/worktrees/gentle-river-662</span><span class="source">来自 ~/Documents/projects/codewave/sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">bright-deer-586 · 低码沙箱 c09fff81 无对话弹变更确认（删光…</span><span class="path">~/.muse-work/worktrees/bright-deer-586</span><span class="source">来自 ~/Documents/projects/codewave/sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">优化 hicode workflow 技术方案</span><span class="path">~/Documents/projects/codewave/hicode-sandbox</span></span></div>
+          <div class="item"><span class="check"></span><span class="copy"><span class="title">优化 hicode workflow 技术方案</span><span class="path">~/Documents/projects/codewave/workflow</span></span></div>
+        </div>
+        <div class="note"><span class="dot"></span><span>选中目录会销毁当前终端并在新目录重启一个；菜单放宽后 worktree 名称与来源路径能完整看到。</span></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="footer">
+    <div class="card"><b>1 · 名称前置</b><span>worktree 名放在 Issue 标题前，三个同名 Issue 的目录不再长得一模一样。</span></div>
+    <div class="card"><b>2 · 来源路径</b><span>worktree 文件行增加「来自 …」，明确它从哪个主工作目录创建。</span></div>
+    <div class="card"><b>3 · 信息层级</b><span>标题 / 当前 worktree 路径 / 来源 workdir 三层信息，主目录保持两行。</span></div>
+  </section>
+</main>
+</body>
+</html>

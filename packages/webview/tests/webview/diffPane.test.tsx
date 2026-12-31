@@ -1572,4 +1572,41 @@ describe("DiffPane", () => {
       "/Users/lyy/trees/b",
     );
   });
+
+  it("shows the worktree name and source workdir in the selector", async () => {
+    const user = userEvent.setup();
+    render(
+      <Theme>
+        <DiffPane
+          vscode={createMockVscode()}
+          width={420}
+          onClose={vi.fn()}
+          visible
+          isStreaming={false}
+          workdir="/Users/lyy/.muse-work/worktrees/gentle-river-662"
+          issueId="issue-a"
+          homeDir="/Users/lyy"
+          issues={[
+            {
+              id: "issue-a",
+              title: "修登录",
+              workdir: "/Users/lyy/.muse-work/worktrees/gentle-river-662",
+              worktree: {
+                name: "gentle-river-662",
+                branch: "worktree-gentle-river-662",
+                repoRoot: "/Users/lyy/repo/sandbox",
+              },
+            },
+          ]}
+        />
+      </Theme>,
+    );
+    const trigger = screen.getByTestId("diff-issue-select");
+    expect(trigger).toHaveTextContent("gentle-river-662 · 修登录");
+    await user.click(trigger);
+    const option = await screen.findByTestId("diff-issue-option-issue-a");
+    expect(option).toHaveTextContent("gentle-river-662 · 修登录");
+    expect(option).toHaveTextContent("~/.muse-work/worktrees/gentle-river-662");
+    expect(option).toHaveTextContent("来自 ~/repo/sandbox");
+  });
 });

@@ -424,7 +424,7 @@
 }
 
 .diff-issue-menu {
-  max-width: 280px;
+  max-width: 360px;
 }
 
 .diff-issue-menu .rt-SelectItem {
@@ -439,7 +439,8 @@
 }
 
 .diff-issue-menu .rt-SelectItem[data-highlighted] .diff-issue-option-title,
-.diff-issue-menu .rt-SelectItem[data-highlighted] .diff-issue-option-workdir {
+.diff-issue-menu .rt-SelectItem[data-highlighted] .diff-issue-option-workdir,
+.diff-issue-menu .rt-SelectItem[data-highlighted] .diff-issue-option-source {
   color: inherit;
 }
 
@@ -448,13 +449,14 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  max-width: 248px;
+  max-width: 320px;
   min-width: 0;
   line-height: 1.25;
 }
 
 .diff-issue-option-title,
-.diff-issue-option-workdir {
+.diff-issue-option-workdir,
+.diff-issue-option-source {
   display: block;
   max-width: 100%;
   overflow: hidden;
@@ -480,6 +482,11 @@
 .diff-issue-option-workdir {
   font-size: 11px;
   color: var(--text-secondary);
+}
+
+.diff-issue-option-source {
+  font-size: 10px;
+  color: var(--text-tertiary);
 }
 
 .diff-pane-commit-select.rt-SelectTrigger {

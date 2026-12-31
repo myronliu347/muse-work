@@ -7,8 +7,13 @@ import type { WebLinksAddon } from "@xterm/addon-web-links";
 import { matchTabStepShortcut } from "../../muse/panelShortcuts";
 import { isLocalhostUrl } from "../../utils/isLocalhostUrl";
 import { displayHomePath } from "../../utils/filePathDisplay";
+import { normalizeWorkdirPath } from "../../utils/workdirScope";
 import { getOverlayHost } from "../../utils/bodyPortal";
 import { workdirTermId } from "../../stores/panelGroupStore";
+import {
+  issueWorkdirChoiceTitle,
+  type IssueWorkdirWorktree,
+} from "../../utils/issueGroups";
 import { useMuseTheme } from "../../ui/theme";
 import "../../styles/TerminalPane.css";
 
@@ -27,12 +32,7 @@ export interface TerminalIssueChoice {
   id: string;
   title: string;
   workdir: string;
-}
-
-/** Clear the current line, then cd. `\r` is what the PTY treats as Enter. */
-export function shellCdInput(workdir: string): string {
-  const quoted = `'${workdir.replace(/'/g, `'\\''`)}'`;
-  return `\u0015cd ${quoted}\r`;
+  worktree?: IssueWorkdirWorktree;
 }
 
 /** Singleton loader for the desktop-only xterm chunk. */
@@ -182,12 +182,12 @@ export interface TerminalPaneProps {
   termId?: string;
   /** Set on inactive copies so the visible pane keeps the canonical test ids. */
   testIdScope?: string;
-  /** 助手事项：选中后在这个终端里 cd 过去。 */
+  /** 工作目录选择：选中后销毁当前终端并在目标目录重启。 */
   issues?: TerminalIssueChoice[];
   homeDir?: string;
   /** Parent-owned rebuild (bot terminal tabs): close this one and open a new
-   *  terminal in the current issue/assistant workdir. */
-  onRestart?: () => void;
+   *  terminal in the requested (or current) workdir. */
+  onRestart?: (workdir?: string) => void;
 }
 
 /** Embedded PTY terminal panel: xterm.js frontend + node-pty in the desktop host. */
@@ -216,8 +216,14 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const termId = termIdProp ?? (workdir ? workdirTermId(workdir) : `term-${paneId ?? "main"}`);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const workdirPropRef = useRef(workdir);
   const workdirRef = useRef(workdir);
-  workdirRef.current = workdir;
+  // A local directory choice survives the following re-render; only a real
+  // prop change (session/issue switch) replaces it.
+  if (workdirPropRef.current !== workdir) {
+    workdirPropRef.current = workdir;
+    workdirRef.current = workdir;
+  }
   // The terminal is built once on mount; keep the latest callback so the
   // click handler never sees a stale onOpenPreview closure.
   const onOpenPreviewRef = useRef(onOpenPreview);
@@ -257,10 +263,34 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const [bootNonce, setBootNonce] = useState(0);
 
   // Parent-owned rebuild (bot terminal tab): the parent kills this tab's PTY
-  // and replaces it with a new terminal in the current workdir, so this pane
-  // only has to forward the click.
+  // and replaces it with a new terminal in the requested/current workdir, so
+  // this pane only has to forward the click.
   const onRestartRef = useRef(onRestart);
   onRestartRef.current = onRestart;
+
+  const restartAt = useCallback(
+    (target: string) => {
+      const next = target.trim();
+      if (!next) return;
+      if (
+        normalizeWorkdirPath(next) ===
+        normalizeWorkdirPath(workdirRef.current ?? "")
+      ) {
+        return;
+      }
+      if (onRestartRef.current) {
+        onRestartRef.current(next);
+        return;
+      }
+      // Terminals without a parent-owned tab rebuild in place: destroy the
+      // current PTY and create a fresh one with the new cwd.
+      killPty();
+      termRef.current?.reset();
+      workdirRef.current = next;
+      createPty();
+    },
+    [killPty, createPty],
+  );
 
   const restart = useCallback(() => {
     if (onRestartRef.current) {
@@ -478,6 +508,10 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
               >
                 {issues.map((issue) => {
                   const path = displayHomePath(issue.workdir, homeDir);
+                  const label = issueWorkdirChoiceTitle(issue);
+                  const source = issue.worktree?.repoRoot
+                    ? displayHomePath(issue.worktree.repoRoot, homeDir)
+                    : "";
                   return (
                     <DropdownMenu.Item
                       key={issue.id}
@@ -485,18 +519,22 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
                       disabled={!issue.workdir}
                       onSelect={() => {
                         if (!issue.workdir) return;
-                        vscode.postMessage({
-                          command: "desktopTerminalInput",
-                          termId,
-                          data: shellCdInput(issue.workdir),
-                        });
+                        restartAt(issue.workdir);
                       }}
                     >
                       <span className="terminal-issue-option">
-                        <span className="terminal-issue-option-title">{issue.title}</span>
+                        <span className="terminal-issue-option-title">{label}</span>
                         <span className="terminal-issue-option-workdir" title={path}>
                           <span>{path || "没有工作目录"}</span>
                         </span>
+                        {source ? (
+                          <span
+                            className="terminal-issue-option-source"
+                            title={issue.worktree?.repoRoot}
+                          >
+                            来自 {source}
+                          </span>
+                        ) : null}
                       </span>
                     </DropdownMenu.Item>
                   );

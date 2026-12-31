@@ -114,7 +114,7 @@ export interface DesktopPanelSlotsProps {
   onSelectTool?: (id: string) => void;
   onCloseTool?: (id: string) => void;
   /** Rebuild a bot terminal tab in the current issue/assistant workdir. */
-  onRestartTool?: (id: string) => void;
+  onRestartTool?: (id: string, workdir?: string) => void;
   tabOrder?: readonly string[];
   onTabOrderChange?: (order: string[]) => void;
   onToolPreviewNavigate?: (id: string, url: string) => void;
@@ -366,7 +366,11 @@ export const DesktopPanelSlots: React.FC<DesktopPanelSlotsProps> = ({
                 testIdScope={showing ? undefined : tool.id}
                 issues={issues}
                 homeDir={homeDir}
-                onRestart={onRestartTool ? () => onRestartTool(tool.id) : undefined}
+                onRestart={
+                  onRestartTool
+                    ? (workdir) => onRestartTool(tool.id, workdir)
+                    : undefined
+                }
                 onOpenPreview={openPreviewHandler}
                 {...common}
               />

@@ -74,13 +74,14 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  max-width: 248px;
+  max-width: 320px;
   min-width: 0;
   line-height: 1.25;
 }
 
 .terminal-issue-option-title,
-.terminal-issue-option-workdir {
+.terminal-issue-option-workdir,
+.terminal-issue-option-source {
   display: block;
   max-width: 100%;
   overflow: hidden;
@@ -102,6 +103,11 @@
 
 .terminal-issue-option-workdir > span {
   unicode-bidi: plaintext;
+}
+
+.terminal-issue-option-source {
+  font-size: 10px;
+  color: var(--text-tertiary);
 }
 
 .rt-BaseMenuItem:has(.terminal-issue-option) {

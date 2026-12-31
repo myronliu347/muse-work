@@ -25,6 +25,10 @@ import { FileIcon } from "./FileIcon";
 import { getOverlayHost } from "../../utils/bodyPortal";
 import { localizeDiffHost } from "../../utils/diffSeparatorLabel";
 import { normalizeWorkdirPath } from "../../utils/workdirScope";
+import {
+  issueWorkdirChoiceTitle,
+  type IssueWorkdirWorktree,
+} from "../../utils/issueGroups";
 import "../../styles/DiffViewer.css";
 import "../../styles/DiffPane.css";
 import { PANEL_MOTION_MS, useExitHold } from "../../hooks/useExitHold";
@@ -259,6 +263,7 @@ export interface DiffIssueChoice {
   issueId?: string;
   title: string;
   workdir: string;
+  worktree?: IssueWorkdirWorktree;
 }
 
 function DiffIssueSelect({
@@ -287,6 +292,7 @@ function DiffIssueSelect({
     issues[0];
   if (!current) return null;
   const workdirLabel = (workdir: string) => displayHomePath(workdir, homeDir);
+  const currentTitle = issueWorkdirChoiceTitle(current);
   return (
     <Select.Root
       value={current.id}
@@ -303,9 +309,9 @@ function DiffIssueSelect({
         className="diff-issue-select"
         data-testid="diff-issue-select"
         aria-label="切换事项"
-        title={current.title}
+        title={currentTitle}
       >
-        <span className="diff-issue-select-title">{current.title}</span>
+        <span className="diff-issue-select-title">{currentTitle}</span>
       </Select.Trigger>
       <Select.Content
         position="popper"
@@ -323,13 +329,23 @@ function DiffIssueSelect({
             data-testid={`diff-issue-option-${issue.id}`}
           >
             <span className="diff-issue-option">
-              <span className="diff-issue-option-title">{issue.title}</span>
+              <span className="diff-issue-option-title">
+                {issueWorkdirChoiceTitle(issue)}
+              </span>
               <span
                 className="diff-issue-option-workdir"
                 title={workdirLabel(issue.workdir)}
               >
                 <span>{workdirLabel(issue.workdir) || "没有工作目录"}</span>
               </span>
+              {issue.worktree?.repoRoot ? (
+                <span
+                  className="diff-issue-option-source"
+                  title={issue.worktree.repoRoot}
+                >
+                  来自 {workdirLabel(issue.worktree.repoRoot)}
+                </span>
+              ) : null}
             </span>
           </Select.Item>
         ))}

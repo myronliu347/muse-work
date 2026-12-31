@@ -6,6 +6,7 @@ import type {
 import {
   issueGroupSessionWorkdir,
   issueGroupWorkdir,
+  issueWorkdirChoiceTitle,
   issueWorkdirChoices,
 } from "../../src/utils/issueGroups";
 
@@ -105,5 +106,24 @@ describe("issue workdir for docks after the multi-worker refactor", () => {
     ).toEqual([
       { id: "issue-1", issueId: "issue-1", title: "Issue", workdir: "/fallback" },
     ]);
+  });
+
+  it("keeps worktree source metadata and gives each worktree a distinct title", () => {
+    const worker = entry("worker-wt", "/trees/gentle-river-662", 10, {
+      hasWorktree: true,
+      worktreeName: "gentle-river-662",
+      worktreeBranch: "worktree-gentle-river-662",
+      worktreeRepoRoot: "/repo/sandbox",
+    });
+    const choices = issueWorkdirChoices([group([worker])]);
+    expect(choices).toHaveLength(1);
+    expect(choices[0]?.worktree).toEqual({
+      name: "gentle-river-662",
+      branch: "worktree-gentle-river-662",
+      repoRoot: "/repo/sandbox",
+    });
+    expect(issueWorkdirChoiceTitle(choices[0]!)).toBe(
+      "gentle-river-662 · Issue",
+    );
   });
 });

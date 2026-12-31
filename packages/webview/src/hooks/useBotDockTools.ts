@@ -158,7 +158,7 @@ export function useBotDockTools({
     openBotPreview: (_placeAtEnd?: boolean): boolean => false,
     focusOrOpenBotPreview: (): boolean => false,
     closeBotTool: (_id: string) => {},
-    restartBotTerminal: (_id: string) => {},
+    restartBotTerminal: (_id: string, _workdir?: string) => {},
   });
 
   actionsRef.current.placeDockTab = (newKey: string, atEnd = false) => {
@@ -284,13 +284,14 @@ export function useBotDockTools({
     selectDockRef.current(next ? next.kind : DOCK_DETAIL_TAB);
   };
 
-  actionsRef.current.restartBotTerminal = (id: string) => {
+  actionsRef.current.restartBotTerminal = (id: string, workdirOverride?: string) => {
     const { store, tools, group } = actionsRef.current.readAssistantTools();
     const closed = tools.find((tool) => tool.id === id && tool.kind === "terminal");
     if (!closed) return;
-    // 重建的终端按“当前事项 / 助手”的目录来：Muse Bot 选着事项时是事项目录，
-    // 没选事项时是助手自己的目录。dockWorkdir 为空才退回这个标签原来的目录。
-    const workdir = dockWorkdirRef.current?.trim() || closed.workdir;
+    // 重建终端优先落到显式选择的目录；否则按“当前事项 / 助手”的目录来，
+    // 两者都为空才退回这个标签原来的目录。
+    const workdir =
+      (workdirOverride ?? dockWorkdirRef.current)?.trim() || closed.workdir;
     if (!workdir) return;
     // 关掉旧终端：新标签有自己的 id 和 PTY，旧进程必须显式收掉。
     vscodeRef.current.postMessage({
@@ -419,7 +420,8 @@ export function useBotDockTools({
     [],
   );
   const restartBotTerminal = useCallback(
-    (id: string) => actionsRef.current.restartBotTerminal(id),
+    (id: string, workdir?: string) =>
+      actionsRef.current.restartBotTerminal(id, workdir),
     [],
   );
   const readAssistantTools = useCallback(

@@ -94,6 +94,24 @@ describe("useBotDockTools.restartBotTerminal", () => {
     expect(group.tools[0].workdir).toBe(OLD_WORKDIR);
   });
 
+  it("restarts at an explicitly chosen workdir", () => {
+    seedTerminal();
+    const { result, postMessage } = setup("/work/issue-42");
+    act(() => result.current.restartBotTerminal("t1", "/work/issue-99"));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      command: "desktopTerminalKill",
+      termId: "bot-term-t1",
+    });
+    const group = usePanelGroupStore.getState().groups[ASSISTANT_PANEL_GROUP_KEY];
+    expect(group.tools).toHaveLength(1);
+    expect(group.tools[0]).toMatchObject({
+      kind: "terminal",
+      workdir: "/work/issue-99",
+    });
+    expect(group.activeToolId).toBe(group.tools[0]?.id);
+  });
+
   it("ignores ids that are not terminal tabs", () => {
     seedTerminal();
     const { result, postMessage } = setup("/work/issue-42");
