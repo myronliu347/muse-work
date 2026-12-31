@@ -11,6 +11,9 @@ const CSS_ALLOW = new Set([
   "styles/globals.css",
   "styles/AppearanceSettings.css",
   "styles/TerminalPane.css",
+  // The mobile PWA has its own self-contained palette; the desktop token
+  // contract (--gray-*, --accent-* primitives) doesn't apply to it.
+  "mobile/mobile.css",
 ]);
 const TS_ALLOW = new Set([
   "components/panels/TerminalPane.tsx",

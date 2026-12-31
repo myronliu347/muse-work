@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>Muse · 手机访问</title>
+    <link rel="stylesheet" href="/mobile-admin/admin.css" />
+  </head>
+  <body>
+    <main class="admin">
+      <header class="brand">
+        <span class="brand-tile"><img src="/m/assets/muse-mark.png" alt="" /></span>
+        <div class="brand-copy">
+          <strong>Muse</strong>
+          <small>手机访问 · 仅本机可见</small>
+        </div>
+      </header>
+
+      <h1>把手机接到电脑上的 Muse</h1>
+      <p class="lead">
+        手机通过 Tailscale 私有网络访问这台电脑；下面的配对码只在本地生成，5 分钟内有效且只能使用一次。
+      </p>
+
+      <section class="card" aria-labelledby="status-title">
+        <div class="card-head">
+          <h2 id="status-title">连接状态</h2>
+          <span class="pill" id="statePill">读取中…</span>
+        </div>
+        <div class="facts">
+          <div>
+            <span>手机入口</span>
+            <code id="origin">—</code>
+          </div>
+          <div>
+            <span>访问范围</span>
+            <span>仅助手与移动端接口</span>
+          </div>
+        </div>
+        <p class="warning" id="setupWarning" hidden>
+          手机访问还没开启。先在 Mac 上运行下面的命令，然后重启 Muse：
+          <code>pnpm mobile:setup</code>
+          脚本会安装并检查 Tailscale Serve，再把地址写进本地配置。
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="pair-title">
+        <div class="card-head">
+          <h2 id="pair-title">配对手机</h2>
+          <button class="secondary-btn" id="refreshBtn" type="button">刷新</button>
+        </div>
+        <p class="card-text">
+          生成配对码后，在手机的 Chrome 里打开手机入口，输入配对码。配对成功后这台手机才能读取助手数据。
+        </p>
+        <button class="primary-btn" id="generateBtn" type="button">生成配对码</button>
+        <p class="error" id="pairError" role="alert" hidden></p>
+
+        <div class="pair-result" id="pairResult" hidden>
+          <div class="pair-label">一次性配对码</div>
+          <div class="pair-code" id="pairCode">—</div>
+          <div class="pair-expiry" id="pairExpiry"></div>
+          <div class="pair-link-row">
+            <code id="pairUrl">—</code>
+            <button class="secondary-btn" id="copyUrlBtn" type="button">复制链接</button>
+          </div>
+          <button class="secondary-btn" id="copyCodeBtn" type="button">复制配对码</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="devices-title">
+        <div class="card-head">
+          <h2 id="devices-title">已配对设备</h2>
+          <span class="muted" id="deviceCount">0 台</span>
+        </div>
+        <div class="devices" id="devices">
+          <p class="empty">还没有配对的手机。</p>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <p>
+          手机打开的是 Tailscale 地址，不是本机端口。不要把这个页面或手机入口转发给别人；
+          需要撤销访问时，在下方设备列表里点“撤销”。
+        </p>
+        <p class="mono">Muse 移动端 · 配对管理</p>
+      </footer>
+    </main>
+    <script src="/mobile-admin/admin.js" defer></script>
+  </body>
+</html>

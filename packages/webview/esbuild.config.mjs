@@ -35,6 +35,14 @@ const terminalConfig = {
   outfile: "dist/terminal.js",
 };
 
+// Mobile PWA entry. Served by the server at /m/ (same origin as the desktop
+// webview) and installable from Android Chrome over Tailscale HTTPS.
+const mobileConfig = {
+  ...frontendConfig,
+  entryPoints: ["src/mobile/index.tsx"],
+  outfile: "dist/m/mobile.js",
+};
+
 async function main() {
   // Desktop terminal chunk (xterm). Build by default; set MUSE_SKIP_TERMINAL=1 to skip.
   const skipTerminal = process.env.MUSE_SKIP_TERMINAL === "1";
@@ -42,10 +50,12 @@ async function main() {
   const terminalCtx = skipTerminal
     ? null
     : await esbuild.context(terminalConfig);
+  const mobileCtx = await esbuild.context(mobileConfig);
   if (watch) {
     console.log("[watch] frontend build started");
     await ctx.watch();
     if (terminalCtx) await terminalCtx.watch();
+    await mobileCtx.watch();
   } else {
     console.log("[build] frontend started");
     await ctx.rebuild();
@@ -56,6 +66,8 @@ async function main() {
     } else {
       console.log("[build] skipped terminal.js (MUSE_SKIP_TERMINAL=1)");
     }
+    await mobileCtx.rebuild();
+    await mobileCtx.dispose();
     console.log("[build] frontend finished");
   }
 }

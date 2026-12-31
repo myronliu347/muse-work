@@ -59,3 +59,10 @@ ${hasTerminal ? '  <link rel="stylesheet" href="./terminal.css" />\n' : ""}</hea
 `;
 fs.writeFileSync(path.join(dist, "index.html"), html, "utf-8");
 console.log("[buildIndex] wrote", path.join(dist, "index.html"));
+
+// Static files for the mobile PWA and the loopback-only pairing admin page.
+const publicDir = path.join(webviewRoot, "public");
+if (fs.existsSync(publicDir)) {
+  fs.cpSync(publicDir, dist, { recursive: true, force: true });
+  console.log("[buildIndex] copied public/ to", dist);
+}

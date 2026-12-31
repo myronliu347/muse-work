@@ -77,6 +77,26 @@ pnpm dev:desktop
 
 迁移说明：旧桌面端 `userData` 里的最近目录不会自动导入 server；需要重新选择一次工作目录，之后桌面和浏览器共用 server 保存的最近目录。
 
+## 移动端（PWA）
+
+手机上的助手客户端，首版面向 Android Chrome。它只开放助手对话、事项进展、`needs_you` 回答和交付产物只读查看；不开放桌面端的会话、终端、文件面板和设置能力。
+
+手机通过 Tailscale 私有网络访问电脑，server 继续只监听 `127.0.0.1`，不暴露公网：
+
+1. Mac 和 Android 手机安装 Tailscale，登录同一个账号；手机允许 VPN、关闭 Tailscale 的电池优化。Mac 的 tailnet 需要启用 Serve（个人 tailnet 默认未开启）。
+2. 启动 Muse 后，在仓库根目录运行：
+
+   ```bash
+   pnpm mobile:setup
+   ```
+
+   脚本会运行 `tailscale serve --bg http://127.0.0.1:<实际端口>` 并把 Tailscale 地址写进 `~/.muse-work/mobile.json`。如果 tailnet 未启用 Serve，脚本会打印启用地址。
+3. 重启 Muse，让 server 读取 `mobile.json`。
+4. 电脑浏览器打开 `http://127.0.0.1:<port>/mobile-admin`，生成 8 位一次性配对码。
+5. 手机 Chrome 打开 `https://<你的 tailnet 域名>/m/`，输入配对码。配对成功后可用 Chrome 菜单安装到主屏幕。
+
+`/mobile-admin` 和配对码只在电脑本机可见；手机通过 Tailscale 地址打开的页面没有登录、文件面板等桌面入口。撤销手机访问时，可在 `/mobile-admin` 的设备列表点「撤销」，或在手机上退出登录。
+
 ## 配置
 
 Provider 配置位于 `~/.muse-work/providers.json`（默认端口 `8787`）：

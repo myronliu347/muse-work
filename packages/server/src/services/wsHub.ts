@@ -37,8 +37,19 @@ export type CreateWsHubOptions = {
   clearSchedule?: typeof clearInterval;
 };
 
+export type WsScope = "full" | "mobile";
+
+export type WsUpgradeDecision =
+  | { allowed: true; scope?: WsScope }
+  | { allowed: false };
+
 export interface WsHub {
-  attach(server: HttpServer): void;
+  attach(
+    server: HttpServer,
+    options?: {
+      authorizeUpgrade?: (req: IncomingMessage) => WsUpgradeDecision;
+    },
+  ): void;
   broadcast(sessionId: string, event: WsEvent): void;
   /** Broadcast to every connected client (session-scoped and wildcard). */
   broadcastAll(event: WsEvent): void;
@@ -48,8 +59,18 @@ export interface WsHub {
   close(): void;
 }
 
+/** Events a phone needs. Raw session/tool/permission events never cross. */
+export const MOBILE_WS_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "assistant:chat",
+  "assistant:cleared",
+  "assistant:status",
+  "assistant:queue",
+  "issue:changed",
+]);
+
 export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
   const clients = new Map<string, Set<WebSocket>>();
+  const scopes = new WeakMap<WebSocket, WsScope>();
   let wss: WebSocketServer | undefined;
   let attachedServer: HttpServer | undefined;
   let upgradeHandler:
@@ -62,7 +83,12 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
   const clearHeartbeat = options.clearSchedule ?? clearInterval;
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 
+  function isMobile(ws: WebSocket): boolean {
+    return scopes.get(ws) === "mobile";
+  }
+
   function sendSnapshot(sessionId: string, ws: WebSocket): void {
+    if (isMobile(ws)) return;
     const events = getSnapshot?.() ?? [];
     for (const event of events) {
       if (sessionId !== "*" && event.sessionId !== sessionId) continue;
@@ -72,7 +98,8 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
     }
   }
 
-  function addClient(sessionId: string, ws: WebSocket): void {
+  function addClient(sessionId: string, ws: WebSocket, scope: WsScope): void {
+    scopes.set(ws, scope);
     let set = clients.get(sessionId);
     if (!set) {
       set = new Set();
@@ -94,7 +121,7 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
         // ignore non-JSON / unrelated frames
       }
     });
-    getLogger().info("ws connected", { sessionId, clients: set.size });
+    getLogger().info("ws connected", { sessionId, scope, clients: set.size });
     sendSnapshot(sessionId, ws);
     ws.on("close", () => {
       set!.delete(ws);
@@ -113,7 +140,7 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
       getSnapshot = provider;
     },
 
-    attach(server: HttpServer): void {
+    attach(server, attachOptions): void {
       if (wss) {
         return;
       }
@@ -122,13 +149,28 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
 
       upgradeHandler = (req, socket, head) => {
         const url = new URL(req.url ?? "/", "http://127.0.0.1");
-        if (url.pathname !== "/ws" || !isAllowedWebSocketUpgrade(req)) {
+        if (url.pathname !== "/ws") {
+          socket.destroy();
+          return;
+        }
+        let decision: WsUpgradeDecision;
+        try {
+          decision = attachOptions?.authorizeUpgrade
+            ? attachOptions.authorizeUpgrade(req)
+            : isAllowedWebSocketUpgrade(req)
+              ? { allowed: true }
+              : { allowed: false };
+        } catch {
+          decision = { allowed: false };
+        }
+        if (!decision.allowed) {
           socket.destroy();
           return;
         }
         const sessionId = url.searchParams.get("sessionId") ?? "*";
+        const scope = decision.scope ?? "full";
         wss!.handleUpgrade(req, socket, head, (ws) => {
-          addClient(sessionId, ws);
+          addClient(sessionId, ws, scope);
           wss!.emit("connection", ws, req);
         });
       };
@@ -162,6 +204,9 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
           continue;
         }
         for (const ws of set) {
+          if (isMobile(ws)) {
+            continue;
+          }
           if (delivered.has(ws)) {
             continue;
           }
@@ -178,6 +223,9 @@ export function createWsHub(options: CreateWsHubOptions = {}): WsHub {
       const delivered = new Set<WebSocket>();
       for (const set of clients.values()) {
         for (const ws of set) {
+          if (isMobile(ws) && !MOBILE_WS_EVENT_TYPES.has(event.type)) {
+            continue;
+          }
           if (delivered.has(ws)) continue;
           delivered.add(ws);
           if (ws.readyState === ws.OPEN) {

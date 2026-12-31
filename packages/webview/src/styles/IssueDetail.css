@@ -1351,7 +1351,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: 9px;
   background: var(--surface-panel, var(--surface-subtle));
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 36px var(--shadow-color-strong);
 }
 
 .issue-follow-popover-label {
