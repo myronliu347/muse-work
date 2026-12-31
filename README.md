@@ -87,7 +87,7 @@ Provider 配置位于 `~/.muse-work/providers.json`（默认端口 `8787`）：
 
 ## 事项怎么推进
 
-一个 Issue 是给人看的一件事（标题 + markdown 描述 + 分类）；真正执行的是它下面的 Task。Task 带 `spec`（给 worker 的任务说明：目标、范围、产物、验收标准、相关文件）、`deps` 和状态；依赖满足后变成 `ready`，由助手或人工跟进会话 dispatch 给一个 worker 会话执行。同一个 worker 可以串行处理多个 Task，需要并行就开多个 worker。
+一个 Issue 是给人看的一件事（标题 + markdown 描述 + 分类）；真正执行的是它下面的 Task。Task 带 `spec`（给 worker 的任务说明：目标、范围、产物、验收标准、相关文件）、`deps` 和状态；依赖满足后变成 `ready`，由助手或人工跟进会话 dispatch 给一个 worker 会话执行。默认复用同一个 worker 串行处理多个 Task，只有没有空闲 worker 或显式要求新建时才新建，需要并行再开多个 worker。详情页可以直接打开该 worker 的会话、工作区文件、变更和终端。交付产物只登记需要单独打开、下载或预览的最终文件（Office 文档、PDF、图片、表格、幻灯片等）；源码/配置改动、中间产物、草稿和临时文件不登记。人工跟进会话只负责协调派发，不会自动关单：只有用户明确确认后才会关闭 Issue。
 
 Issue 默认由助手跟进；切到人工跟进时，Issue 绑定一个会话，可以打开该会话聊方案、拆 Task、dispatch。两种模式随时切换，不换 Issue/Task，也不丢绑定。人也可以在 Issue 详情完成、取消、重开、回答 `needs_you` 的问题。
 

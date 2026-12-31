@@ -22,7 +22,8 @@ mw work ask --dispatch <dispatchId> --question "需要跟进方回答的问题" 
 - **完成时必须调用一次 `mw work done --outcome succeeded`**。只结束本轮不回报，Task 会停在 dispatched，跟进方只会收到 `worker-turn idle`。
 - `--outcome failed` 用于做不成；`mw work block` 用于被外部条件卡住。
 - 需要跟进方拍板时 `mw work ask`；ask 之后可以结束本轮等答复。答复会作为新消息发到本会话（同一个 dispatch），接着做。
-- 成功时 `--result` 要写清做成了什么/结论。`--file` 可重复，必须是**存在文件的绝对路径**；不存在、相对路径都会被拒绝。文件会成为交付产物。
+- 成功时 `--result` 要写清做成了什么/结论。`--file` 只登记**需要用户单独打开、下载或预览的最终文件**，例如 Word / PPT / Excel / PDF / 图片 / 表格 / 幻灯片等；可重复，必须是**存在文件的绝对路径**，不存在、相对路径都会被拒绝。
+- 只是改了源码、配置等不要登记为交付产物，在 `--result` 里用 diff / 行号 / 路径说明即可。中间产物、草稿、临时文件不要登记；答案本身能用文字或 Markdown 说清时，不要为了展示而额外生成或登记文件。
 - 中途阶段汇报用 `work progress`；不要频繁刷，只在有意义的时候写。
 - 同一 dispatch 重复报同一结果幂等；报冲突结果或对过期 dispatch 回报会被拒绝（`dispatch_inactive` / `dispatch_result_conflict`）。
 - 不调用 `work done` / `block` 时，本轮结束不会改变 Task / Dispatch 状态；跟进方会收到 worker-turn（idle 或 error）并决定下一步。

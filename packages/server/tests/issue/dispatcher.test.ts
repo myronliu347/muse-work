@@ -117,6 +117,7 @@ describe("issue dispatcher", () => {
       taskId: task.id,
       workdir: current.workdir,
     });
+    expect(first.workerReused).toBe(false);
     await current.dispatcher.workDone({
       dispatchId: first.dispatch.id,
       outcome: "succeeded",
@@ -131,8 +132,66 @@ describe("issue dispatcher", () => {
       actor: "assistant",
       taskId: second.id,
     });
+    expect(reused.workerReused).toBe(true);
     expect(reused.dispatch.workerId).toBe(first.dispatch.workerId);
     expect(current.store.listWorkers(issue.id)).toHaveLength(1);
+  });
+
+  it("reuses an idle worker even when workdir is repeated, unless newWorker is explicit", async () => {
+    const current = env();
+    const { issue, task } = makeTask(current, "一");
+    const first = await current.dispatcher.workStart({
+      actor: "assistant",
+      taskId: task.id,
+      workdir: current.workdir,
+    });
+    await current.dispatcher.workDone({
+      dispatchId: first.dispatch.id,
+      outcome: "succeeded",
+      result: "ok",
+    });
+
+    const second = await current.service.createTask({
+      actor: "assistant",
+      issueId: issue.id,
+      title: "二",
+    });
+    const reused = await current.dispatcher.workStart({
+      actor: "assistant",
+      taskId: second.id,
+      workdir: current.workdir,
+    });
+    expect(reused.dispatch.workerId).toBe(first.dispatch.workerId);
+    expect(current.store.listWorkers(issue.id)).toHaveLength(1);
+    await current.dispatcher.workDone({
+      dispatchId: reused.dispatch.id,
+      outcome: "succeeded",
+      result: "ok",
+    });
+
+    const third = await current.service.createTask({
+      actor: "assistant",
+      issueId: issue.id,
+      title: "三",
+    });
+    await expectAsyncIssueError(
+      () =>
+        current.dispatcher.workStart({
+          actor: "assistant",
+          taskId: third.id,
+          newWorker: true,
+        }),
+      "workdir_required",
+    );
+    const fresh = await current.dispatcher.workStart({
+      actor: "assistant",
+      taskId: third.id,
+      workdir: current.workdir,
+      newWorker: true,
+    });
+    expect(fresh.workerReused).toBe(false);
+    expect(fresh.dispatch.workerId).not.toBe(first.dispatch.workerId);
+    expect(current.store.listWorkers(issue.id)).toHaveLength(2);
   });
 
   it("refuses tasks whose deps are incomplete and non-follower actors", async () => {
@@ -541,6 +600,7 @@ describe("issue dispatcher", () => {
     });
     expect(retried.dispatch.id).not.toBe(dispatch.id);
     expect(retried.dispatch.workerId).toBe(dispatch.workerId);
+    expect(retried.workerReused).toBe(true);
     expect(retried.dispatch.status).toBe("dispatched");
     expect(retried.task.status).toBe("dispatched");
     expect(current.store.listDispatches({ taskId: task.id })).toHaveLength(2);

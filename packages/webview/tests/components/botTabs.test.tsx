@@ -119,6 +119,25 @@ describe("BotTabs", () => {
     expect(screen.getByRole("button", { name: /补回归测试/ })).toBeInTheDocument();
   });
 
+  it("does not duplicate the worker prefix for an already unique worker title", () => {
+    let state = openSessionTab(initialBotWorkspace(ISSUE_ID), tab());
+    state = openSessionTab(
+      state,
+      tab({
+        sessionId: "worker-58de81",
+        kind: "worker",
+        title: "工作会话 58de81",
+      }),
+    );
+    render(<BotTabs state={state} onFocus={vi.fn()} onClose={vi.fn()} />);
+    expect(
+      screen.getByRole("button", { name: /工作会话 58de81/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /工作会话 · 工作会话 58de81/ }),
+    ).toBeNull();
+  });
+
   it("focuses and closes a conversation tab without focusing the assistant", () => {
     const onFocus = vi.fn();
     const onClose = vi.fn();

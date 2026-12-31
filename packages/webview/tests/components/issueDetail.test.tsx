@@ -402,6 +402,80 @@ describe("IssueDetail", () => {
     expect(screen.getByTestId("issue-task-t1")).toHaveTextContent("#1");
   });
 
+  it("lists uniquely labelled workers and opens files, diff, or terminal", async () => {
+    const user = userEvent.setup();
+    const onOpenConversation = vi.fn();
+    const onOpenWorkerWorkspace = vi.fn();
+    await renderDetail(
+      detail({
+        tasks: [
+          task({
+            id: "t1",
+            title: "实现登录修复",
+            status: "dispatched",
+          }),
+        ],
+        workers: [
+          {
+            ...worker({ id: "w1" }),
+            session: {
+              id: "w1",
+              title: "工作会话 · 登录修复",
+              status: "running",
+              workdir: "/repo/login",
+              lastActiveAt: 1,
+            },
+          },
+          {
+            ...worker({ id: "w2" }),
+            session: {
+              id: "w2",
+              title: "工作会话 · 登录修复",
+              status: "idle",
+              workdir: "/repo/login",
+              lastActiveAt: 2,
+            },
+          },
+        ],
+        dispatches: [dispatch({ id: "d1", taskId: "t1", workerId: "w1" })],
+      }),
+      { onOpenConversation, onOpenWorkerWorkspace },
+    );
+
+    const section = await screen.findByTestId("issue-workers");
+    expect(section).toHaveTextContent("登录修复");
+    expect(section).toHaveTextContent("工作会话 w1");
+    expect(section).toHaveTextContent("工作会话 w2");
+    expect(section).toHaveTextContent("执行中");
+    expect(section).toHaveTextContent("/repo/login");
+
+    await user.click(screen.getByTestId("issue-worker-w1"));
+    expect(onOpenConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: "w1",
+        kind: "worker",
+        issueId: "i1",
+        workdir: "/repo/login",
+      }),
+    );
+
+    await user.click(screen.getByTestId("issue-worker-files-w1"));
+    expect(onOpenWorkerWorkspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sessionId: "w1", workdir: "/repo/login" }),
+      "file",
+    );
+    await user.click(screen.getByTestId("issue-worker-diff-w1"));
+    expect(onOpenWorkerWorkspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sessionId: "w1", workdir: "/repo/login" }),
+      "diff",
+    );
+    await user.click(screen.getByTestId("issue-worker-terminal-w1"));
+    expect(onOpenWorkerWorkspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sessionId: "w1", workdir: "/repo/login" }),
+      "terminal",
+    );
+  });
+
   it("deduplicates deliverables and reports a missing file on click", async () => {
     const user = userEvent.setup();
     const shared: MuseDeliverable = {

@@ -80,6 +80,11 @@ export function useChatDock(input: {
   openArtifact: (path: string, workdir?: string, gallery?: string[]) => void;
   /** Open a manual follow / worker session as an ordinary conversation tab. */
   onOpenConversation?: (tab: ConversationTab) => void;
+  /** Open a worker's own workdir in the file tree or a terminal. */
+  onOpenWorkerWorkspace?: (
+    tab: ConversationTab,
+    target: "file" | "diff" | "terminal",
+  ) => void;
   onFocusAssistant?: () => void;
   onIssueChanged?: () => void;
   candidateSessions?: DesktopSessionEntry[];
@@ -164,6 +169,7 @@ export function useChatDock(input: {
     openArtifact,
     api,
     onOpenConversation,
+    onOpenWorkerWorkspace,
     onFocusAssistant,
     onIssueChanged,
     candidateSessions,
@@ -316,6 +322,7 @@ export function useChatDock(input: {
         onLoadMoreClosedIssues={host?.onLoadMoreClosedIssues}
         onSelectIssue={(issueId) => selectBotPanel({ kind: "issue", issueId })}
         onOpenConversation={onOpenConversation}
+        onOpenWorkerWorkspace={onOpenWorkerWorkspace}
         onFocusAssistant={onFocusAssistant}
         onOpenArtifact={openArtifact}
         onChanged={onIssueChanged}
@@ -323,6 +330,8 @@ export function useChatDock(input: {
         recentWorkdirs={recentWorkdirs}
         issueSessions={detailIssueGroup?.sessions}
         workdirFallback={dockWorkdir ?? host?.workdir}
+        currentSessionId={state.currentSession?.id}
+        isStreaming={state.isStreaming}
       />
     ) : undefined,
     onCloseTab: (kind) => {

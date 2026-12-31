@@ -4,6 +4,7 @@ import { createIssueFollow } from "../../src/services/issue/follow.js";
 import { isIssueError } from "../../src/services/issue/errors.js";
 import { saveScenarioModelsFile } from "../../src/services/agentConfig.js";
 import { createHostSessionPolicyResolver } from "../../src/services/sessionPolicy.js";
+import { buildWorkerSystemExtra } from "../../src/services/issue/prompts.js";
 
 const envs: CoreEnv[] = [];
 
@@ -97,6 +98,12 @@ describe("manual follow sessions", () => {
     expect(policy?.systemPrompt).toContain(issue.id);
     expect(policy?.systemPrompt).toContain(session.id);
     expect(policy?.systemPrompt).toContain("--actor");
+    expect(policy?.systemPrompt).toContain("调用 Skill 工具加载 issue:issue-management");
+    expect(policy?.systemPrompt).toContain("不要自己实现需求");
+    expect(policy?.systemPrompt).toContain("严禁自动关闭 Issue");
+    expect(policy?.systemPrompt).toContain("--user-confirmed");
+    expect(policy?.systemPrompt).toContain("需要用户单独打开、下载或预览的最终文件");
+    expect(policy?.systemPrompt).toContain("源码、配置等不要登记");
     expect(current.store.getIssue(issue.id)?.followSessionId).toBe(session.id);
 
     expectIssueError(() => follow.createFollowSession(issue, { workdir: "/no/such/dir" }), "workdir_not_found");
@@ -148,5 +155,13 @@ describe("manual follow sessions", () => {
     const workdir = tempDir("muse-follow-scenario-");
     const session = follow.createFollowSession(issue, { workdir });
     expect(session.model).toBe("follow-scenario-model");
+  });
+
+  it("limits worker deliverables to final files that need separate viewing", () => {
+    const prompt = buildWorkerSystemExtra();
+    expect(prompt).toContain("需要用户单独打开、下载或预览的最终文件");
+    expect(prompt).toContain("源码、配置等不要登记");
+    expect(prompt).toContain("中间产物、草稿、临时文件不要登记");
+    expect(prompt).not.toContain("系统会自动登记");
   });
 });

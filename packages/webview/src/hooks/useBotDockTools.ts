@@ -31,6 +31,7 @@ import {
 } from "../stores";
 import type { DesktopPanelKind, VsCodeApi } from "../types";
 import { getHostCapabilities } from "../muse/hostCapabilities";
+import { normalizeWorkdirPath } from "../utils/workdirScope";
 
 type FileTab = { path: string; tabKey?: string };
 type ToolTab = { id: string; kind: DesktopPanelKind };
@@ -149,7 +150,11 @@ export function useBotDockTools({
     },
     placeDockTab: (_newKey: string, _atEnd?: boolean) => {},
     focusBotTool: (_id: string) => {},
-    openBotTerminal: (_placeAtEnd?: boolean): boolean => false,
+    openBotTerminal: (
+      _placeAtEnd?: boolean,
+      _workdir?: string,
+      _reuseExisting?: boolean,
+    ): boolean => false,
     openBotPreview: (_placeAtEnd?: boolean): boolean => false,
     focusOrOpenBotPreview: (): boolean => false,
     closeBotTool: (_id: string) => {},
@@ -176,16 +181,38 @@ export function useBotDockTools({
     store.patchGroup(ASSISTANT_PANEL_GROUP_KEY, { activeToolId: id });
     selectDockRef.current(tool.kind);
   };
-  actionsRef.current.openBotTerminal = (placeAtEnd = false): boolean => {
+  actionsRef.current.openBotTerminal = (
+    placeAtEnd = false,
+    workdir?: string,
+    reuseExisting = false,
+  ): boolean => {
     if (!getHostCapabilities().terminal) return false;
-    const cwd = dockWorkdirRef.current?.trim();
+    const cwd = (workdir ?? dockWorkdirRef.current)?.trim();
     if (!cwd) return false;
+    const { store, group, tools } = actionsRef.current.readAssistantTools();
+    if (reuseExisting) {
+      const target = normalizeWorkdirPath(cwd);
+      const existing = [...tools]
+        .reverse()
+        .find(
+          (tool) =>
+            tool.kind === "terminal" &&
+            Boolean(tool.workdir) &&
+            normalizeWorkdirPath(tool.workdir ?? "") === target,
+        );
+      if (existing) {
+        store.patchGroup(ASSISTANT_PANEL_GROUP_KEY, {
+          activeToolId: existing.id,
+        });
+        selectDockRef.current("terminal");
+        return true;
+      }
+    }
     const tool: DockToolInstance = {
       id: createDockToolId("terminal"),
       kind: "terminal",
       workdir: cwd,
     };
-    const { store, group, tools } = actionsRef.current.readAssistantTools();
     const placed = dockTabPlaceRef.current;
     store.patchGroup(ASSISTANT_PANEL_GROUP_KEY, {
       tools: appendDockTool(tools, tool),
@@ -375,7 +402,8 @@ export function useBotDockTools({
     : null;
 
   const openBotTerminal = useCallback(
-    (placeAtEnd?: boolean) => actionsRef.current.openBotTerminal(placeAtEnd),
+    (placeAtEnd?: boolean, workdir?: string, reuseExisting?: boolean) =>
+      actionsRef.current.openBotTerminal(placeAtEnd, workdir, reuseExisting),
     [],
   );
   const openBotPreview = useCallback(

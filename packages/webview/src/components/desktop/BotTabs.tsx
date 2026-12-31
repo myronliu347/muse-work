@@ -164,6 +164,13 @@ function tabClass(active: boolean): string {
   return active ? "bot-tab active" : "bot-tab";
 }
 
+/** Keep an existing worker label intact; only add the prefix to bare titles. */
+function workerTabTitle(rawTitle: string): string {
+  const title = rawTitle.trim();
+  if (/^(?:Worker|工作会话)(?:\s|·)/.test(title)) return title;
+  return `工作会话 · ${title}`;
+}
+
 export function BotTabs({
   state,
   titles,
@@ -261,7 +268,7 @@ export function BotTabs({
         const title = record
           ? record.kind === "manual"
             ? rawTitle.replace(/^跟进 · /, "")
-            : `工作会话 · ${rawTitle.replace(/^(?:Worker|工作会话) · /, "")}`
+            : workerTabTitle(rawTitle)
           : rawTitle;
         return (
           <Tooltip key={tab} text={title} position="bottom" wrap={false} className="bot-tab-tip">

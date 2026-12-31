@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { MuseApiClient } from "../../muse/apiClient";
 import type { DesktopIssueGroup, DesktopSessionEntry } from "../../types";
+import type { ConversationTab } from "./botWorkspace";
 import { issueStatusLabel } from "../../utils/issueStatusLabel";
 import { IssueDetail } from "../issue/IssueDetail";
 import { IssueTypeIcon } from "../issue/IssueTypeIcon";
@@ -97,6 +98,10 @@ export interface DockDetailProps {
     title: string;
     workdir?: string;
   }) => void;
+  onOpenWorkerWorkspace?: (
+    tab: ConversationTab,
+    target: "file" | "diff" | "terminal",
+  ) => void;
   onFocusAssistant?: () => void;
   onOpenArtifact?: (
     path: string,
@@ -109,6 +114,9 @@ export interface DockDetailProps {
   recentWorkdirs?: string[];
   issueSessions?: DesktopSessionEntry[];
   workdirFallback?: string;
+  /** Current chat session and live streaming flag for the rail's loading icon. */
+  currentSessionId?: string;
+  isStreaming?: boolean;
 }
 
 function useBoxWidth(ref: { current: HTMLElement | null }, watch: unknown): number {
@@ -129,13 +137,19 @@ function useBoxWidth(ref: { current: HTMLElement | null }, watch: unknown): numb
 function IssueRailRow({
   issue,
   current,
+  currentSessionId,
+  isStreaming,
   onSelect,
 }: {
   issue: DesktopIssueGroup;
   current: boolean;
+  currentSessionId?: string;
+  isStreaming?: boolean;
   onSelect: (issueId: string) => void;
 }) {
-  const running = issueGroupActivity(issue).presence === "running";
+  const running =
+    issueGroupActivity(issue, { currentSessionId, isStreaming }).presence ===
+    "running";
   return (
     <button
       type="button"
@@ -177,6 +191,7 @@ export function DockDetail({
   onLoadMoreClosedIssues,
   onSelectIssue,
   onOpenConversation,
+  onOpenWorkerWorkspace,
   onFocusAssistant,
   onOpenArtifact,
   onChanged,
@@ -184,6 +199,8 @@ export function DockDetail({
   recentWorkdirs,
   issueSessions,
   workdirFallback,
+  currentSessionId,
+  isStreaming,
 }: DockDetailProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useBoxWidth(rootRef, selection.kind);
@@ -280,6 +297,8 @@ export function DockDetail({
                       key={issue.issueId}
                       issue={issue}
                       current={issue.issueId === selectedIssueId}
+                      currentSessionId={currentSessionId}
+                      isStreaming={isStreaming}
                       onSelect={(issueId) => {
                         setPeek(false);
                         onSelectIssue?.(issueId);
@@ -316,6 +335,8 @@ export function DockDetail({
               key={issue.issueId}
               issue={issue}
               current={issue.issueId === selectedIssueId}
+              currentSessionId={currentSessionId}
+              isStreaming={isStreaming}
               onSelect={(issueId) => {
                 setPeek(false);
                 onSelectIssue?.(issueId);
@@ -440,6 +461,7 @@ export function DockDetail({
               workdirFallback={workdirFallback}
               onChanged={() => onChanged?.()}
               onOpenConversation={(tab) => onOpenConversation?.(tab)}
+              onOpenWorkerWorkspace={onOpenWorkerWorkspace}
               onFocusAssistant={onFocusAssistant}
               onOpenArtifact={onOpenArtifact}
               headerHost={headerHost}

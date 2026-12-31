@@ -302,6 +302,7 @@ issuesRoutes.post("/issues/:id/status", async (c) => {
       ...(body.cancelReason !== undefined
         ? { cancelReason: optionalString(body.cancelReason) ?? "" }
         : {}),
+      ...(body.userConfirmed === true ? { confirmed: true } : {}),
     });
     return c.json({ issue });
   } catch (err) {
@@ -334,6 +335,7 @@ issuesRoutes.post("/issues/:id/complete", async (c) => {
       actor,
       issueId: c.req.param("id"),
       conclusion: optionalString(body.conclusion) ?? "",
+      ...(body.userConfirmed === true ? { confirmed: true } : {}),
     });
     return c.json({ issue });
   } catch (err) {
@@ -350,6 +352,7 @@ issuesRoutes.post("/issues/:id/cancel", async (c) => {
       actor,
       issueId: c.req.param("id"),
       cancelReason: optionalString(body.cancelReason) ?? "",
+      ...(body.userConfirmed === true ? { confirmed: true } : {}),
     });
     return c.json({ issue });
   } catch (err) {
@@ -541,6 +544,7 @@ issuesRoutes.post("/tasks/:taskId/dispatch", async (c) => {
         ? { workdir: optionalString(body.workdir) ?? "" }
         : {}),
       ...(body.worktree !== undefined ? { worktree: body.worktree as never } : {}),
+      ...(body.newWorker === true ? { newWorker: true } : {}),
       ...(body.retryOf !== undefined
         ? { retryOf: optionalString(body.retryOf) ?? "" }
         : {}),
@@ -679,6 +683,7 @@ issuesRoutes.post("/dispatches/:dispatchId/retry", async (c) => {
         ? { workdir: optionalString(body.workdir) ?? "" }
         : {}),
       ...(body.worktree !== undefined ? { worktree: body.worktree as never } : {}),
+      ...(body.newWorker === true ? { newWorker: true } : {}),
     });
     return c.json(result);
   } catch (err) {

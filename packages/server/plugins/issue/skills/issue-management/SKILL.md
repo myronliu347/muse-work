@@ -9,6 +9,13 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 
 这个 skill 给**协调方**用：助手，或绑定了 Issue 的人工跟进会话。worker 只负责执行 Task，用 `task-worker:task-worker` skill；自动化规则用 `issue:automation-management` skill。
 
+## 人工跟进会话必须先看
+
+- 如果当前会话是人工跟进会话（manual follow session），**第一步就是加载本 skill**，在加载成功前不要回复用户、读代码或调用 `mw`。
+- 你是协调者，不是 worker：**不要自己改产品代码**。需要实现、修 bug、跑修复时，必须 `mw task create` 拆任务，再 `mw work start` 派给 worker。只允许只读查看代码、日志和 transcript；临时文件只用于给 `mw` 传长文本或保存分析汇报。
+- Issue 的 Task 只走 `mw task ...`，不要用会话自带的 `TaskCreate` / `TaskUpdate` 待办清单代替。
+- **禁止自动关单**：worker 全部完成、测试通过、你判断验收通过，都不等于用户确认完成。只有用户在当前会话最近一条消息里明确要求完成/取消/关闭，或事先明确授权自动关单时，才能关闭。人工跟进会话关闭时必须带 `--user-confirmed`。没有明确指令时，汇报结果并置为 `waiting`（等待用户审核/验收）。
+
 ## 什么时候用
 
 - 用户交办一件事，检查、分析、实现、修 bug 都算。
@@ -31,7 +38,7 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 2. **拆任务**：`mw task create <issueId> --title "..." --spec "目标、范围/边界、产物、验收标准、相关文件" [--deps id1,id2]`。spec 写判断后的任务，不转发用户原话。
 
 多行 `description` / `spec`：先用 Write 写到临时文件，再传 `--description-file <文件>` / `--spec-file <文件>`（或 `--description "$(cat <文件>)"`）。inline 参数里因 shell 转义留下的字面量 `\n` / `\r` / `\t` 也会按换行 / 制表符解回；需要展示字面量反斜杠时请用文件传入。
-3. **派发**：`mw work start <taskId> [--worker <sessionId>] [--workdir <path>] [--worktree '<json>']`。有空闲 worker 可复用；没有就传 workdir，由 server 新建工作会话。要隔离修改，同时传 `--worktree '{}'`（可带 name/branch/baseBranch），server 会创建 worktree 并把会话工作目录设到那里。
+3. **派发**：`mw work start <taskId> [--worker <sessionId>] [--workdir <path>] [--new-worker] [--worktree '<json>']`。**默认复用该 Issue 的空闲 worker**：直接 `mw work start <taskId>` 即可，不要为了保险每次都传 `--workdir`（即使传了，有空闲 worker 也会复用）。只有没有空闲 worker、或要强制新建时才传 `--workdir`；强制新建再加 `--new-worker`。并行任务在所有 worker 都忙时再传 `--workdir` 新建第二个 worker；要隔离修改，同时传 `--worktree '{}'`（可带 name/branch/baseBranch），server 会创建 worktree 并把会话工作目录设到那里。
 4. **等待事件**：这一轮结束，等 `worker-turn` / `worker-question` / `worker-stalled` 回来再决定。
 
 ## worker 事件怎么接
@@ -49,13 +56,15 @@ description: "管理本机 Issue / Task / Worker / Dispatch。用户交办要做
 - `working` 只表示还有 worker 在推进。最后一个活跃 Dispatch 结束、所有 Task 都 complete 且没有待派发 Task 时，**不要停在 working，也不要自动 done**。
 - 默认先把结果发给用户，再把 Issue 设为 `waiting`，`--wait-reason "等待用户审核/验收"`。
 - 只有用户明确确认完成（或事先授权自动关单）才 `done --conclusion "..."`；需要用户在选项里拍板才 `needs_you --question ... --option ...`；真正等外部条件用 `waiting` 并写清原因。
-- 用户明确说取消才 `canceled --cancel-reason "..."`。已 closed 的 Issue 不能直接改，先 `mw issue reopen`。Issue 关闭时 server 会删除它下属 worker 和人工跟进会话的 worktree；重开后这些旧 worker 不能复用，派发时要传 `--workdir`（需要隔离再加 `--worktree`）新建 worker。
+- 人工跟进会话关闭 Issue 时必须加 `--user-confirmed`。server 不接受没有该确认的 manual 关单；不要为了绕过报错加它，没有用户明确指令就停止。
+- 用户明确说取消才 `canceled --cancel-reason "..."`，人工跟进会话同样要带 `--user-confirmed`。已 closed 的 Issue 不能直接改，先 `mw issue reopen`。Issue 关闭时 server 会删除它下属 worker 和人工跟进会话的 worktree；重开后这些旧 worker 不能复用，派发时要传 `--workdir`（需要隔离再加 `--worktree`）新建 worker。
 
 ## 交付产物
 
-- worker 的 Task 完成时用 `mw work done ... --file <绝对路径>` 登记，自动进入 Issue 的交付产物。
+- 交付产物只登记**需要用户单独打开、下载或预览的最终文件**，例如 Word / PPT / Excel / PDF / 图片 / 表格 / 幻灯片等。worker 用 `mw work done ... --file <绝对路径>` 登记，跟随 Task 完成进入 Issue 的交付产物。
+- 只是改了源码、配置等不要登记为交付产物，在结果或回复里用 diff / 行号 / 路径说明即可。中间产物、草稿、临时文件不要登记；答案本身能用文字或 Markdown 说清时，不要单独生成文件来展示。
 - 人工跟进/助手直接聊方案产出的文件不挂在 Task 上：用 `mw issue deliverable add <issueId> --file <绝对路径> [--note "说明"]` 直接登记到 Issue。文件必须真实存在；已登记会报 `deliverable_exists`。
-- 查看用 `mw issue deliverable list <issueId>`；误登记用 `mw issue deliverable remove <issueId> --file <绝对路径>`（只移除人工登记的产物）。移除后文件本身不会删除。
+- 查看用 `mw issue deliverable list <issueId>`；误登记用 `mw issue deliverable remove <issueId> --file <绝对路径>`（只移除人工登记的产物）。移除后文件本身不会删除。发现源码 / 配置 / 临时文件被登记时，应移除，不要当作交付产物保留。
 
 ## 参考文档
 

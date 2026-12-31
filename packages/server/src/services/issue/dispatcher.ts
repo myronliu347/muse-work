@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { DEFAULT_ACTIVE_MODEL_ID } from "@muse-work/provider";
 import type { SessionRunner } from "../sessionRunner/index.js";
 import type { SessionStore } from "../sessionStore.js";
@@ -80,6 +81,8 @@ export interface WorkStartInput {
   workerId?: string;
   workdir?: string;
   worktree?: IssueWorktreeSpec | true;
+  /** Force a fresh worker even when an idle worker can be reused. */
+  newWorker?: boolean;
   retryOf?: string;
 }
 
@@ -94,14 +97,23 @@ export interface WorkDoneInput {
 }
 
 export interface IssueDispatcher {
-  workStart(input: WorkStartInput): Promise<{ task: IssueTask; dispatch: TaskDispatch }>;
+  workStart(input: WorkStartInput): Promise<{
+    task: IssueTask;
+    dispatch: TaskDispatch;
+    workerReused: boolean;
+  }>;
   workRetry(input: {
     actor: IssueActorOrUser;
     dispatchId: string;
     workerId?: string;
     workdir?: string;
     worktree?: IssueWorktreeSpec | true;
-  }): Promise<{ task: IssueTask; dispatch: TaskDispatch }>;
+    newWorker?: boolean;
+  }): Promise<{
+    task: IssueTask;
+    dispatch: TaskDispatch;
+    workerReused: boolean;
+  }>;
   workSend(input: {
     actor: IssueActorOrUser;
     dispatchId: string;
@@ -178,6 +190,24 @@ export function createIssueDispatcher(
     const task = store.getTask(taskId);
     if (!task) throw notFound("task");
     return task;
+  }
+
+  function findIdleWorker(
+    issueId: string,
+    workdir?: string,
+  ): IssueWorker | undefined {
+    const idle = store
+      .listWorkers(issueId)
+      .filter(
+        (entry) =>
+          workerWorkdirExists(entry) &&
+          !store.getActiveDispatchByWorker(entry.id),
+      );
+    if (!workdir) return idle[0];
+    const target = path.resolve(workdir);
+    return (
+      idle.find((entry) => path.resolve(entry.workdir) === target) ?? idle[0]
+    );
   }
 
   function issueForDispatch(dispatch: TaskDispatch): Issue {
@@ -293,7 +323,11 @@ export function createIssueDispatcher(
 
   async function workStart(
     input: WorkStartInput,
-  ): Promise<{ task: IssueTask; dispatch: TaskDispatch }> {
+  ): Promise<{
+    task: IssueTask;
+    dispatch: TaskDispatch;
+    workerReused: boolean;
+  }> {
     const task = requireTask(input.taskId);
     const issue = service.assertFollower(task.issueId, input.actor);
     if (issue.status !== "pending" && issue.status !== "working") {
@@ -342,11 +376,19 @@ export function createIssueDispatcher(
 
     if (
       input.workerId !== undefined &&
-      (input.workdir !== undefined || input.worktree !== undefined)
+      (input.workdir !== undefined ||
+        input.worktree !== undefined ||
+        input.newWorker === true)
     ) {
       throw invalid(
-        "--worker cannot be combined with --workdir or --worktree (a reused worker keeps its own workdir)",
+        "--worker cannot be combined with --workdir, --worktree or --new-worker (a reused worker keeps its own workdir)",
         "worker_workdir_conflict",
+      );
+    }
+    if (input.newWorker === true && input.workdir === undefined) {
+      throw invalid(
+        "--new-worker requires --workdir (a new worker needs a starting directory)",
+        "workdir_required",
       );
     }
     if (input.worktree !== undefined && input.workdir === undefined) {
@@ -357,6 +399,7 @@ export function createIssueDispatcher(
     }
 
     let worker: IssueWorker;
+    let workerReused = false;
     if (input.workerId !== undefined) {
       const found = store.getWorker(input.workerId);
       if (!found) throw notFound("worker");
@@ -373,7 +416,14 @@ export function createIssueDispatcher(
         );
       }
       worker = found;
-    } else if (input.workdir !== undefined) {
+      workerReused = true;
+    } else if (input.newWorker === true || input.worktree !== undefined) {
+      if (input.workdir === undefined) {
+        throw invalid(
+          "a new worker requires --workdir",
+          "workdir_required",
+        );
+      }
       worker = await createWorkerForIssue(issue, input.workdir, input.worktree);
     } else if (retryWorkerId !== undefined) {
       const found = store.getWorker(retryWorkerId);
@@ -383,37 +433,34 @@ export function createIssueDispatcher(
       }
       if (workerWorkdirExists(found)) {
         worker = found;
+        workerReused = true;
       } else {
-        const idle = store
-          .listWorkers(issue.id)
-          .find(
-            (entry) =>
-              workerWorkdirExists(entry) &&
-              !store.getActiveDispatchByWorker(entry.id),
-          );
-        if (!idle) {
+        const idle = findIdleWorker(issue.id, input.workdir);
+        if (idle) {
+          worker = idle;
+          workerReused = true;
+        } else if (input.workdir !== undefined) {
+          worker = await createWorkerForIssue(issue, input.workdir, undefined);
+        } else {
           throw invalid(
             "previous worker workdir no longer exists; pass --workdir to create a new worker",
             "workdir_required",
           );
         }
-        worker = idle;
       }
     } else {
-      const idle = store
-        .listWorkers(issue.id)
-        .find(
-          (entry) =>
-            workerWorkdirExists(entry) &&
-            !store.getActiveDispatchByWorker(entry.id),
-        );
-      if (!idle) {
+      const idle = findIdleWorker(issue.id, input.workdir);
+      if (idle) {
+        worker = idle;
+        workerReused = true;
+      } else if (input.workdir !== undefined) {
+        worker = await createWorkerForIssue(issue, input.workdir, undefined);
+      } else {
         throw invalid(
           "new worker requires --workdir",
           "workdir_required",
         );
       }
-      worker = idle;
     }
 
     const preStatus = task.status;
@@ -498,6 +545,7 @@ export function createIssueDispatcher(
     return {
       task: store.getTask(task.id)!,
       dispatch: store.getDispatch(dispatch.id)!,
+      workerReused,
     };
   }
 
@@ -507,7 +555,12 @@ export function createIssueDispatcher(
     workerId?: string;
     workdir?: string;
     worktree?: IssueWorktreeSpec | true;
-  }): Promise<{ task: IssueTask; dispatch: TaskDispatch }> {
+    newWorker?: boolean;
+  }): Promise<{
+    task: IssueTask;
+    dispatch: TaskDispatch;
+    workerReused: boolean;
+  }> {
     const previous = requireDispatch(input.dispatchId);
     if (previous.status !== "failed") {
       throw invalidState(
@@ -522,6 +575,7 @@ export function createIssueDispatcher(
       ...(input.workerId !== undefined ? { workerId: input.workerId } : {}),
       ...(input.workdir !== undefined ? { workdir: input.workdir } : {}),
       ...(input.worktree !== undefined ? { worktree: input.worktree } : {}),
+      ...(input.newWorker === true ? { newWorker: true } : {}),
     });
   }
 

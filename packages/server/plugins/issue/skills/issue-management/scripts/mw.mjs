@@ -47,6 +47,8 @@ const BOOLEAN_FLAGS = new Set([
   "deny",
   "help",
   "remind",
+  "user-confirmed",
+  "new-worker",
 ]);
 
 /** Prose options that assistants may pass through `JSON.stringify` in a shell. */
@@ -244,6 +246,11 @@ function dispatchLine(dispatch) {
   return `${dispatch.id}  [${dispatch.status}]  task=${dispatch.taskId} worker=${dispatch.workerId}`;
 }
 
+function workerReuseLine(value) {
+  if (value?.workerReused !== true && value?.workerReused !== false) return "";
+  return `worker: ${value.workerReused ? "复用" : "新建"} ${value.dispatch?.workerId ?? ""}`.trim();
+}
+
 function deliverableLine(item) {
   const source =
     item.source === "manual" ? "人工跟进" : item.taskTitle || item.taskId || "task";
@@ -320,7 +327,7 @@ Issue:
   mw issue deliverable remove <issueId> --file P
   mw issue update <issueId> [--title T] [--description D | --description-file F] [--type ...]
   mw issue status <issueId> <status> [--wait-reason R] [--question Q --option A --option B]
-                               [--conclusion C] [--cancel-reason R]
+                               [--conclusion C] [--cancel-reason R] [--user-confirmed]
   mw issue answer <issueId> --text T
   mw issue reopen <issueId>
   mw issue follow <issueId> assistant | manual [--session S | --workdir P [--worktree JSON]]
@@ -337,13 +344,13 @@ Task:
 不要用 JSON.stringify(text) 拼进 shell 双引号参数——其中的 \n 会以字面量写入内容。
 
 Work / Dispatch:
-  mw work start <taskId> [--worker S] [--workdir P [--worktree JSON]] [--retry-of D]
+  mw work start <taskId> [--worker S] [--workdir P [--worktree JSON]] [--new-worker] [--retry-of D]
   mw work list --issue <issueId> [--task <taskId>] [--active]
   mw work show <dispatchId>
   mw work read <dispatchId> [--limit 50]
   mw work send <dispatchId> --text T
   mw work stop <dispatchId> --reason R
-  mw work retry <dispatchId> [--worker S | --workdir P [--worktree JSON]]
+  mw work retry <dispatchId> [--worker S | --workdir P [--worktree JSON] [--new-worker]]
   mw work progress --dispatch D --text T
   mw work done --dispatch D --outcome succeeded --result R [--file P]...
   mw work done --dispatch D --outcome failed --reason R
@@ -544,6 +551,7 @@ async function handleIssue(action, rest, opts) {
     if (one(opts, "wait-reason") !== undefined) body.waitReason = one(opts, "wait-reason");
     if (one(opts, "conclusion") !== undefined) body.conclusion = one(opts, "conclusion");
     if (one(opts, "cancel-reason") !== undefined) body.cancelReason = one(opts, "cancel-reason");
+    if (opts["user-confirmed"] === true) body.userConfirmed = true;
     if (one(opts, "question") !== undefined) {
       body.question = {
         text: one(opts, "question"),
@@ -690,6 +698,7 @@ async function handleWork(action, rest, opts) {
     if (one(opts, "worker") !== undefined) body.workerId = one(opts, "worker");
     if (one(opts, "workdir") !== undefined) body.workdir = one(opts, "workdir");
     if (one(opts, "worktree") !== undefined) body.worktree = jsonFlag(one(opts, "worktree"), "worktree");
+    if (opts["new-worker"] === true) body.newWorker = true;
     if (one(opts, "retry-of") !== undefined) body.retryOf = one(opts, "retry-of");
     const result = await request("POST", `/tasks/${encodeURIComponent(taskId)}/dispatch`, {
       body,
@@ -698,9 +707,10 @@ async function handleWork(action, rest, opts) {
     return emit(opts, result, (value) => {
       const lines = [
         dispatchLine(value.dispatch),
+        workerReuseLine(value),
         taskLine(value.task),
         `next: mw work show ${value.dispatch.id}`,
-      ];
+      ].filter(Boolean);
       return lines.join("\n");
     });
   }
@@ -794,13 +804,16 @@ async function handleWork(action, rest, opts) {
     if (one(opts, "worker") !== undefined) body.workerId = one(opts, "worker");
     if (one(opts, "workdir") !== undefined) body.workdir = one(opts, "workdir");
     if (one(opts, "worktree") !== undefined) body.worktree = jsonFlag(one(opts, "worktree"), "worktree");
+    if (opts["new-worker"] === true) body.newWorker = true;
     const result = await request(
       "POST",
       `/dispatches/${encodeURIComponent(dispatchId)}/retry`,
       { body, actor: actorFor(opts) },
     );
     return emit(opts, result, (value) =>
-      `${dispatchLine(value.dispatch)}\n${taskLine(value.task)}\nnext: mw work show ${value.dispatch.id}`,
+      [dispatchLine(value.dispatch), workerReuseLine(value), taskLine(value.task), `next: mw work show ${value.dispatch.id}`]
+        .filter(Boolean)
+        .join("\n"),
     );
   }
   if (action === "progress") {

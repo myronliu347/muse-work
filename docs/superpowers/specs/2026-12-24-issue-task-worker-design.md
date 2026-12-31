@@ -329,7 +329,7 @@ Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 
 - 助手把 dispatched 的 Task 改离 dispatched、Issue 进入终态时，都先中止该 worker 当前回合，transcript 保留。
 - worker 用工具回报：成功 → Task `complete` + result/files、Dispatch `completed`；失败 → Task `failed`、Dispatch `failed`；
   报 blocked → Task `blocked` 留在 blocked、Dispatch `failed`（带 blocked reason）。
-- `files` 只随 `complete` 存在；每个路径必须是**绝对路径且文件存在**（否则拒绝 complete）。Issue 详情的「交付产物」是全部 complete Task 的 `files` 聚合视图（附带 taskId/title），按 path **去重**；点击时文件已不存在给提示「文件已失效」，不自动删记录。
+- `files` 只随 `complete` 存在；每个路径必须是**绝对路径且文件存在**（否则拒绝 complete）。`files` 只收需要用户单独打开、下载或预览的最终文件（Office 文档、PDF、图片、表格、幻灯片等）；只是改了源码、配置等不登记，用 diff / 行号 / 路径说明；中间产物、草稿、临时文件不登记；答案本身能用文字或 Markdown 说清时不单独生成文件。Issue 详情的「交付产物」是全部 complete Task 的 `files` 聚合视图（附带 taskId/title），按 path **去重**；点击时文件已不存在给提示「文件已失效」，不自动删记录。
 - worker 的 turn settled 不等于做完：这一轮没调用 `work done/fail/block`、也没有 pending ask/permission 时，Task/Dispatch 保持 `dispatched`，给当前跟进方发 `worker-turn` 事件（outcome `idle`）。worker 会话还在，可以用 `mw work send` 继续。
 - worker turn 以 error 结束：同样不自动改 Task/Dispatch 状态，发 `worker-turn` 事件（outcome `error`）；由当前跟进方决定继续、stop 或 retry。
 - 只有 worker 明确 `work done/fail/block`、跟进方 `work stop`、或派发/发送命令发现 worker 会话不可用，才把 Dispatch 结算为 failed；派发或发送命令会直接返回错误。
@@ -351,11 +351,12 @@ Issue 状态由助手 / 当前跟进方修改；程序只在 dispatch 时自动 
 ## Worker 与人工跟进
 
 - Worker：真实 agent 会话，属于一个 Issue；可以串行处理多个 Task；同一时刻只执行一个 Task。
-  - 新 worker 只能在 dispatch 时创建：必须给 workdir，可选 worktree；复用空闲 worker 时沿用它自己的 workdir。
+  - 新 worker 只能在 dispatch 时创建：必须给 workdir，可选 worktree；默认复用空闲 worker 并沿用它自己的 workdir，`--workdir` 不代表一定新建，强制新建要用 `--new-worker`。并行任务在所有 worker 都忙时再带 `--workdir` 新建。
   - 不能拿任意普通会话当 worker；worker 不进普通会话列表，只在 Issue / Task 详情里只读打开 transcript。
   - 完成后不算活跃 worker，但可复用；闲置/活跃 worker 供当前跟进方查看。
 - 人工跟进模式：`issues.follow_mode = 'manual'`，`follow_session_id` 绑定一个协调会话（严格 1:1，一个会话也只绑一个 Issue）。
-  - 该会话不是 worker；它可以聊方案、创建/编辑 Task、dispatch、改 Issue 状态。
+  - 该会话不是 worker；它可以聊方案、创建/编辑 Task、dispatch、改 Issue 状态。human follow 必须先加载 `issue:issue-management` skill，只协调不自己改产品代码；worker 的 Task 只走 `mw task`。
+  - 人工跟进会话关闭 Issue（done / canceled）必须有用户明确确认：CLI/API 要带确认标记（`--user-confirmed`），不能因 worker 全部完成而自动关单；默认汇报结果并置 `waiting`。
   - 首次切 manual：选 workdir/worktree 新建会话，或选一个未绑定其他 Issue 的已有会话。
   - 从 assistant 切 manual：**UI 上**二次确认（说清将改由绑定会话跟进、助手不再收事件、进行中 worker 不受影响）；确认后才切。manual → assistant 不需确认。服务端/CLI 不强制这道确认，允许绕过。
   - 切换模式只改 followMode；不换 Issue / Task，绑定保留；进行中的 worker 不受影响；新接手方收到 Issue 快照。事件发给当前跟进方；只有当前跟进方能改状态、创建 Task、dispatch。
@@ -421,7 +422,7 @@ mw task status <taskId> pending|ready|complete|failed|blocked [--result "..."] [
 ```bash
 mw work start <taskId>
     [--worker <workerSessionId>]
-    [--workdir <path> [--worktree '<json>']]
+    [--workdir <path> [--worktree '<json>'] [--new-worker]]
     [--retry-of <dispatchId>]
 
 mw work list --issue <issueId> [--task <taskId>] [--active]
@@ -429,10 +430,10 @@ mw work show <dispatchId>
 mw work read <dispatchId> [--limit 50]
 mw work send <dispatchId> --text "补充给 worker 的信息"
 mw work stop <dispatchId> --reason "停止原因"
-mw work retry <dispatchId> [--worker <workerSessionId> | --workdir <path>]
+mw work retry <dispatchId> [--worker <workerSessionId> | --workdir <path> [--new-worker]]
 ```
 
-- `mw work start` 创建新的 Dispatch（进入 `dispatched`）；`mw work retry` 相当于对失败的 Dispatch 再起一个 attempt，默认复用原 worker 和工作目录。`work-start` / `send` 可作别名。前置：Issue 为 `pending`/`working`，Task 为 `ready`/`failed`/`blocked` 且依赖全部 `complete`，否则报错。
+- `mw work start` 创建新的 Dispatch（进入 `dispatched`），**默认复用该 Issue 的空闲 worker**；即使传了 `--workdir`，只要有空闲 worker 也复用。只有没有空闲 worker、或显式传 `--new-worker` / `--worktree` 时才新建。`mw work retry` 相当于对失败的 Dispatch 再起一个 attempt，默认复用原 worker 和工作目录。`work-start` / `send` 可作别名。前置：Issue 为 `pending`/`working`，Task 为 `ready`/`failed`/`blocked` 且依赖全部 `complete`，否则报错。
 - `mw work send` 只对当前活跃的 Dispatch 有效，否则返回 `dispatch_inactive`；不新建 Dispatch，不改 Task 状态。
 - `mw work stop` 会中止 worker，并把 Dispatch、Task 标为 `failed`（原因必填）。
 - `mw work show <dispatchId>`（可带 `--full`）看状态、result、progress、pending question、权限；`mw work read <dispatchId>` 看 worker transcript。
@@ -448,7 +449,7 @@ mw work ask --dispatch <dispatchId> --question "..." [--option "..." ...]
 ```
 
 - worker 的回报都必须带 `--dispatch <dispatchId>`；过期或不匹配的 Dispatch 会被拒绝。
-- `done` 用 `--outcome succeeded|failed` 统一完成与失败；成功时 `--file <path>`（可重复）写入 Task.files，并聚合到 Issue 的「交付产物」。
+- `done` 用 `--outcome succeeded|failed` 统一完成与失败；成功时把 `--file <path>`（可重复）写入 Task.files，并聚合到 Issue 的「交付产物」。`--file` 只登记需要单独打开、下载或预览的最终文件；源码/配置改动、中间产物、草稿和临时文件不登记。
 - worker `idle` 没报结果但当前跟进方看 transcript 确认做完了：跟进方可以补认 `mw work done --dispatch <dispatchId> --outcome succeeded --result "..." [--file ...]`（Dispatch → completed、Task → complete），不要用 `mw task status complete` 把 worker 强停。
 - `ask` 向当前跟进方提一个问题（可带选项），记录为 pending；worker 可以结束本轮等答复，Dispatch 保持活跃；答复由当前跟进方用 `mw work send` 发回同一个 Dispatch（`ask` 的 `answer` 写回，`answeredAt` 记录时间）。
 - turn settled 但没调 `work done` / `work block`，且没有 pending ask/permission → Task/Dispatch 保持 `dispatched`，发 `worker-turn`（outcome `idle`），不算失败。
@@ -515,7 +516,7 @@ mw permission resolve <permissionId> --dispatch <dispatchId> --allow|--deny [--m
 
 ## UI（人工可做）
 
-- Issue 详情：标题、状态、描述、跟进模式切换（助手跟进 / 人工跟进）；状态专属区（waiting 原因、needs_you 问题 + 推荐选项 + 自定义输入、done 结论、canceled 原因）；进展时间线（自动事件流）；交付产物列表（complete Task 的 files 聚合）；Task 列表（标题、状态、spec、deps、result/files 或失败/阻塞原因、worker 会话入口）；底部「完成」「取消」「重开」。
+- Issue 详情：标题、状态、描述、跟进模式切换（助手跟进 / 人工跟进）；状态专属区（waiting 原因、needs_you 问题 + 推荐选项 + 自定义输入、done 结论、canceled 原因）；进展时间线（自动事件流）；工作会话区（每个 worker 用唯一短 ID 区分，显示执行中/空闲、workdir/worktree，以及直达文件树、变更、终端、会话的入口）；交付产物列表（complete Task 的 files 聚合）；Task 列表（标题、状态、spec、deps、result/files 或失败/阻塞原因、worker 会话入口）；底部「完成」「取消」「重开」。
 - 人工跟进模式：从「助手跟进」切到「人工跟进」要先二次确认（说明切后由绑定会话跟进、助手不再收该 Issue 的 worker 事件、进行中 worker 不受影响）；确认后人工跟进会话在左侧会话列的顶部 tab 栏出现，跟「小盏」助手 tab 切换（同之前事项会话），走正常的会话详情 UI。在 tab 里跟绑定会话聊方案、建 Task、dispatch。未绑定时确认后先选 workdir/worktree 新建会话，或选择已有会话。
 - Worker 会话详情：直接复用现在正常的会话详情 UI（不另做弹窗/新面板）；从 Task 的 worker 入口在左侧会话列的顶部 tab 栏打开一个 worker 会话 tab（正常会话详情 UI），只读（无输入框）；要补充信息由当前跟进方 `mw work send`；消息、工具结果、progress、Task/Dispatch/worker 标识按普通会话详情展示。
 - 人只可以：回答 needs_you、完成（必填 conclusion）、取消（必填 cancelReason）、重开、切换跟进模式（未关闭时）。

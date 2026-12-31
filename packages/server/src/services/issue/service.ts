@@ -118,6 +118,8 @@ export interface IssueService {
     question?: Issue["question"];
     conclusion?: string;
     cancelReason?: string;
+    /** Manual follow sessions must confirm a close against a user instruction. */
+    confirmed?: boolean;
   }): Issue;
   answer(input: {
     actor: IssueActorOrUser;
@@ -128,11 +130,13 @@ export interface IssueService {
     actor: IssueActorOrUser;
     issueId: string;
     conclusion: string;
+    confirmed?: boolean;
   }): Issue;
   cancel(input: {
     actor: IssueActorOrUser;
     issueId: string;
     cancelReason: string;
+    confirmed?: boolean;
   }): Issue;
   reopen(input: { actor: IssueActorOrUser; issueId: string }): Issue;
   followMode(input: {
@@ -565,6 +569,7 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     question?: Issue["question"];
     conclusion?: string;
     cancelReason?: string;
+    confirmed?: boolean;
   }): Issue {
     const issue = assertFollower(input.issueId, input.actor);
     const status = input.status;
@@ -581,6 +586,13 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
       throw invalidState(`issue is ${issue.status}`, "issue_closed");
     }
     if (status === "done" || status === "canceled") {
+      if (typeof input.actor === "object" && input.confirmed !== true) {
+        throw new IssueError(
+          409,
+          "user_confirmation_required",
+          "manual follow sessions may close an issue only after the user explicitly confirms; pass --user-confirmed",
+        );
+      }
       return closeIssue(issue, status, input, input.actor);
     }
     validateIssueStatusFields({
@@ -640,12 +652,14 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     actor: IssueActorOrUser;
     issueId: string;
     conclusion: string;
+    confirmed?: boolean;
   }): Issue {
     return setStatus({
       actor: input.actor,
       issueId: input.issueId,
       status: "done",
       conclusion: input.conclusion,
+      ...(input.confirmed !== undefined ? { confirmed: input.confirmed } : {}),
     });
   }
 
@@ -653,12 +667,14 @@ export function createIssueService(options: IssueServiceOptions): IssueService {
     actor: IssueActorOrUser;
     issueId: string;
     cancelReason: string;
+    confirmed?: boolean;
   }): Issue {
     return setStatus({
       actor: input.actor,
       issueId: input.issueId,
       status: "canceled",
       cancelReason: input.cancelReason,
+      ...(input.confirmed !== undefined ? { confirmed: input.confirmed } : {}),
     });
   }
 

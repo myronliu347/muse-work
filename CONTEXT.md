@@ -13,7 +13,7 @@ Issue 下独立可调度的执行项，带 id、title、spec（给 worker 的任
 _Avoid_: 清单条目、子任务、Todo
 
 **Worker**:
-执行 Task 的 agent 会话，带 workdir/worktree。worker 属于一个 Issue，可以串行处理多个 Task，同一时刻只执行一个 Task；Task complete 后不算活跃 worker，但可以复用。worker 不进普通会话列表，只在 Issue/Task 详情里只读打开 transcript。
+执行 Task 的 agent 会话，带 workdir/worktree。worker 属于一个 Issue，可以串行处理多个 Task，同一时刻只执行一个 Task；Task complete 后不算活跃 worker，但可以复用。worker 不进普通会话列表，只在 Issue/Task 详情里打开 transcript、查看工作区文件/变更或从工作区启终端。
 _Avoid_: 把 worker 当独立实体、把人工跟进会话当 worker
 
 **跟进模式（followMode）**:
@@ -21,11 +21,11 @@ Issue 当前由谁跟进。`assistant` 是助手跟进；`manual` 是人工跟�
 _Avoid_: 工作模式、single、split
 
 **人工跟进会话（follow session）**:
-manual 模式下与 Issue 1:1 绑定的协调会话。人在这个会话里聊方案，并用 Issue 工具创建 Task、dispatch；它不是 worker。首次切到 manual 时选工作目录/worktree 新建会话，或选一个未绑定其他 Issue 的已有会话。Issue done/canceled 后会话仍保留可查看。
+manual 模式下与 Issue 1:1 绑定的协调会话。人在这个会话里聊方案，并用 Issue 工具创建 Task、dispatch；它不是 worker，必须先加载 issue-management skill，只做协调、不自己改产品代码。首次切到 manual 时选工作目录/worktree 新建会话，或选一个未绑定其他 Issue 的已有会话。Issue done/canceled 后会话仍保留可查看。
 _Avoid_: 规划会话、执行会话
 
 **Dispatch**:
-当前跟进方把某个 Task 交给一个 worker 会话执行一轮；每次派发是一条 attempt 记录，带当时 spec 的快照，状态是 `pending | dispatched | completed | failed`。进入 dispatched 只能通过 dispatch；worker 可以是该 Issue 下空闲的 worker，需要并行时新建 worker。被 dispatch 的 Task 必须依赖已满足。
+当前跟进方把某个 Task 交给一个 worker 会话执行一轮；每次派发是一条 attempt 记录，带当时 spec 的快照，状态是 `pending | dispatched | completed | failed`。进入 dispatched 只能通过 dispatch；默认复用该 Issue 下空闲的 worker（即使传了 workdir），只有没有空闲 worker 或显式要求新建时才新建，需要并行时在所有 worker 忙时再新建一个。被 dispatch 的 Task 必须依赖已满足。
 _Avoid_: 子代理冒充 worker
 
 **活跃 worker**:
@@ -35,7 +35,7 @@ _Avoid_: 子代理冒充 worker
 Issue 的自动事件流：服务端在 Issue/Task 状态变化、Dispatch、worker 阶段汇报、提问回答、交付文件时自动写入。worker 的 `mw work progress` 是其中 `worker-progress` 的进度 node，挂在 `dispatchId` 上；Task 详情按 Dispatch 过滤显示。
 
 **交付产物**:
-complete Task 的 `files`。Issue 详情的「交付产物」是全部 complete Task 的 files 聚合视图（带 taskId/title）。
+complete Task 的 `files`，只收需要用户单独打开、下载或预览的最终文件（如 Office 文档、PDF、图片、表格、幻灯片等）。只是改了源码、配置等不登记，用 diff / 行号 / 路径说明；中间产物、草稿、临时文件不登记；答案本身能用文字或 Markdown 说清时不单独生成文件。Issue 详情的「交付产物」是全部 complete Task 的 files 聚合视图（带 taskId/title）。
 
 **needs_you 问题**:
 Issue 等用户回答时填的 question：一段 Markdown 说明 + 2~4 个推荐选项，用户可以选一个选项或自己输入。用户在详情页提交后答案存进 Issue 的 answer，并发事件给当前跟进方；状态不自动改，由当前跟进方处理。
@@ -62,7 +62,7 @@ Task 状态：
 - `complete`：成功，必须录 result；可带交付文件 files。
 - `blocked`：阻塞，必须带 reason。
 
-Task 状态由助手或当前跟进方改，worker 也可以把自己正在执行的 Task 改成 complete/failed/blocked；只有 dispatch 能进入 dispatched。依赖变化时，未 dispatched 的 pending/ready 按依赖事实重新计算。Task 离开 complete/failed/blocked 时清空对应的 result/files/reason。Task 的 spec/deps 在 dispatched 时冻结；把 Task 改离 dispatched 前会停掉当前 worker 的回合。无下游依赖、未 dispatched 且非 complete 的 Task 可以删除。
+Task 状态由助手或当前跟进方改，worker 也可以把自己正在执行的 Task 改成 complete/failed/blocked；只有 dispatch 能进入 dispatched。依赖变化时，未 dispatched 的 pending/ready 按依赖事实重新计算。Task 离开 complete/failed/blocked 时清空对应的 result/files/reason。Task 的 spec/deps 在 dispatched 时冻结；把 Task 改离 dispatched 前会停掉当前 worker 的回合。无下游依赖、未 dispatched 且非 complete 的 Task 可以删除。人工跟进会话关闭 Issue（done/canceled）必须带用户明确确认（`--user-confirmed`），不能因为 worker 全部完成就自动关单。
 
 ## 数据
 

@@ -21,7 +21,7 @@ export const ASSISTANT_SYSTEM_PROMPT = `你是用户的个人代理。用户把�
 ## 怎么推进
 
 1. 先 \`SendMessage\` 回一句（收到 / 接下来做什么）。
-2. 读 \`issue:issue-management\` skill，按里面的命令创建 Issue、拆 Task（spec 写目标、范围/边界、产物、验收标准、相关文件，不要转发用户原话），再用 \`mw work start\` 派发。没有空闲 worker 时传 workdir，服务器会创建工作会话。
+2. 读 \`issue:issue-management\` skill，按里面的命令创建 Issue、拆 Task（spec 写目标、范围/边界、产物、验收标准、相关文件，不要转发用户原话），再用 \`mw work start\` 派发。默认复用该 Issue 的空闲 worker，不要每次都传 workdir；只有没有空闲 worker 或要强制新建时才传 \`--workdir\`（强制新建再加 \`--new-worker\`），服务器会创建工作会话。
 3. 结束这一轮，等 \`worker-turn\` 事件回来再决定。不要把长调查或实现留在自己这一轮做。
 
 ## 事件怎么接

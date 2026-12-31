@@ -59,9 +59,8 @@ export function IssueTaskCard({
 }: IssueTaskCardProps) {
   const status = task.status;
   const workerSessionId = worker?.id ?? dispatch?.workerId;
-  const workerLabel = (
-    worker?.session?.title?.trim() || shortId(workerSessionId)
-  ).replace(/^(?:Worker|工作会话) · /, "");
+  const workerShortId = shortId(workerSessionId, 6);
+  const workerLabel = workerSessionId ? `工作会话 ${workerShortId}` : "";
   const showProgress =
     Boolean(progress) &&
     (status === "dispatched" || progress?.kind === "worker-progress");
@@ -150,7 +149,7 @@ export function IssueTaskCard({
               })
             }
           >
-            工作会话 · {workerLabel} · 查看会话
+            工作会话 · {workerShortId} · 查看会话
           </button>
         ) : null}
         {dispatch?.lastActivityAt ? (

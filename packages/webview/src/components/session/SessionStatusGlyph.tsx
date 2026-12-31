@@ -81,15 +81,24 @@ export function issueGroupActivity(
   opts: { currentSessionId?: string; isStreaming?: boolean } = {},
 ): { presence: IssuePresence | null; label: string } {
   const sessions = group.sessions ?? [];
-  const statusSession =
-    sessions.find((session) => session.waitingConfirmation || session.running || session.unreadDone) ??
-    sessions[0];
   const statusCurrent = Boolean(
-    statusSession?.sessionId && statusSession.sessionId === opts.currentSessionId,
+    opts.currentSessionId &&
+      sessions.some((session) => session.sessionId === opts.currentSessionId),
   );
-  const running = Boolean(statusSession?.running) || (statusCurrent && Boolean(opts.isStreaming));
-  const waiting = Boolean(statusSession?.waitingConfirmation);
-  const unread = Boolean(statusSession?.unreadDone) && !statusCurrent;
+  // Priority is per group, not per first session: a follow session's unread
+  // dot or confirmation must not hide a worker that is currently running.
+  const waiting = sessions.some((session) => session.waitingConfirmation);
+  const running =
+    sessions.some((session) => session.running) ||
+    (statusCurrent && Boolean(opts.isStreaming)) ||
+    // "working" is the issue-level fact that a worker is advancing. Use it as
+    // a fallback so a list refresh cannot lag behind a fresh dispatch while
+    // the new worker session is still arriving in the tree.
+    group.status === "working";
+  const unread = sessions.some(
+    (session) =>
+      session.unreadDone && session.sessionId !== opts.currentSessionId,
+  );
   const presence: IssuePresence | null = waiting ? "waiting" : running ? "running" : unread ? "unread" : null;
   return {
     presence,

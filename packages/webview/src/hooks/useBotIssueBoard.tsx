@@ -135,6 +135,21 @@ export function useBotIssueBoard({
   useEffect(() => {
     if (selectedIssueId) markIssueSeen(selectedIssueId);
   }, [selectedIssueId, selectedLatestProgressAt]);
+  // Reading an Issue's follow/worker conversation tab counts as reading that
+  // Issue. Without this, its progress stays "unread" and keeps lighting the
+  // 小盏 tab dot even though the user is already inside the Issue.
+  const activeConversation =
+    workspace.active !== "bot"
+      ? workspace.openTabs.find((tab) => tab.sessionId === workspace.active)
+      : undefined;
+  const activeConversationIssueId = activeConversation?.issueId;
+  const activeConversationLatestProgressAt = activeConversationIssueId
+    ? allGroups.find((group) => group.issueId === activeConversationIssueId)
+        ?.latestProgress?.createdAt
+    : undefined;
+  useEffect(() => {
+    if (activeConversationIssueId) markIssueSeen(activeConversationIssueId);
+  }, [activeConversationIssueId, activeConversationLatestProgressAt]);
 
   const markAllProgressSeen = useCallback(() => {
     markIssuesSeen(

@@ -24,6 +24,7 @@ import { IssueMarkdown } from "./IssueMarkdown";
 import { IssueProgressTimeline } from "./IssueProgressTimeline";
 import { IssueQuestionForm } from "./IssueQuestionForm";
 import { IssueTaskList } from "./IssueTaskList";
+import { IssueWorkers } from "./IssueWorkers";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import "../../styles/IssueDetail.css";
 
@@ -42,6 +43,11 @@ export interface IssueDetailProps {
   workdirFallback?: string;
   onChanged?: (issue?: MuseIssue) => void;
   onOpenConversation?: (tab: ConversationTab) => void;
+  /** Open the worker's workspace in the file tree or a terminal. */
+  onOpenWorkerWorkspace?: (
+    tab: ConversationTab,
+    target: "file" | "diff" | "terminal",
+  ) => void;
   onFocusAssistant?: () => void;
   onOpenArtifact?: (
     path: string,
@@ -99,6 +105,7 @@ export function IssueDetail({
   workdirFallback,
   onChanged,
   onOpenConversation,
+  onOpenWorkerWorkspace,
   onFocusAssistant,
   onOpenArtifact,
   issueListVisible = false,
@@ -572,6 +579,16 @@ export function IssueDetail({
           />
         )}
       </section>
+
+      {detail ? (
+        <IssueWorkers
+          workers={detail.workers}
+          tasks={detail.tasks}
+          dispatches={detail.dispatches}
+          onOpenWorker={(tab) => onOpenConversation?.(tab)}
+          onOpenWorkerWorkspace={onOpenWorkerWorkspace}
+        />
+      ) : null}
 
       {detail ? (
         <IssueTaskList

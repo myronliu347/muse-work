@@ -434,6 +434,131 @@ describe("mw CLI", () => {
     expect(parse(back.stdout).result.issue.followMode).toBe("assistant");
   });
 
+  it("requires --user-confirmed for a manual follower to close an issue", async () => {
+    const app = await startServer();
+    const issue = parse(
+      (await runCli(app.baseUrl, ["issue", "create", "--title", "确认关单", "--json"])).stdout,
+    ).result.issue;
+    const followSession = app.ctx.store.create({
+      workdir: app.home,
+      model: "test-model",
+      title: "跟进",
+    });
+    const followed = await runCli(app.baseUrl, [
+      "issue",
+      "follow",
+      issue.id,
+      "manual",
+      "--session",
+      followSession.id,
+      "--json",
+    ]);
+    expect(followed.code, followed.stderr).toBe(0);
+
+    const denied = await runCli(app.baseUrl, [
+      "issue",
+      "status",
+      issue.id,
+      "done",
+      "--conclusion",
+      "自己判断完成",
+      "--actor",
+      followSession.id,
+      "--json",
+    ]);
+    expect(denied.code).not.toBe(0);
+    expect(denied.stderr).toContain("user_confirmation_required");
+
+    const closed = await runCli(app.baseUrl, [
+      "issue",
+      "status",
+      issue.id,
+      "done",
+      "--conclusion",
+      "用户确认完成",
+      "--actor",
+      followSession.id,
+      "--user-confirmed",
+      "--json",
+    ]);
+    expect(closed.code, closed.stderr).toBe(0);
+    expect(parse(closed.stdout).result.issue.status).toBe("done");
+  });
+
+  it("reuses an idle worker by default and honours --new-worker", async () => {
+    const app = await startServer();
+    const issue = parse(
+      (await runCli(app.baseUrl, ["issue", "create", "--title", "复用 worker", "--json"])).stdout,
+    ).result.issue;
+    const createTask = async (title: string) => {
+      const result = await runCli(app.baseUrl, [
+        "task",
+        "create",
+        issue.id,
+        "--title",
+        title,
+        "--json",
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      return parse(result.stdout).result.task;
+    };
+    const start = async (taskId: string, extra: string[] = []) => {
+      const result = await runCli(app.baseUrl, [
+        "work",
+        "start",
+        taskId,
+        "--workdir",
+        app.home,
+        ...extra,
+        "--json",
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      return parse(result.stdout).result;
+    };
+    const done = async (dispatchId: string) => {
+      const result = await runCli(app.baseUrl, [
+        "work",
+        "done",
+        "--dispatch",
+        dispatchId,
+        "--outcome",
+        "succeeded",
+        "--result",
+        "ok",
+        "--json",
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+    };
+
+    const firstTask = await createTask("一");
+    const first = await start(firstTask.id);
+    expect(first.workerReused).toBe(false);
+    await done(first.dispatch.id);
+
+    const secondTask = await createTask("二");
+    const reused = await start(secondTask.id);
+    expect(reused.dispatch.workerId).toBe(first.dispatch.workerId);
+    expect(reused.workerReused).toBe(true);
+    await done(reused.dispatch.id);
+
+    const thirdTask = await createTask("三");
+    const fresh = await start(thirdTask.id, ["--new-worker"]);
+    expect(fresh.dispatch.workerId).not.toBe(first.dispatch.workerId);
+    expect(fresh.workerReused).toBe(false);
+
+    // Human-readable receipt also states the reuse decision.
+    const fourthTask = await createTask("四");
+    const human = await runCli(app.baseUrl, [
+      "work",
+      "start",
+      fourthTask.id,
+      "--workdir",
+      app.home,
+    ]);
+    expect(human.code, human.stderr).toBe(0);
+    expect(human.stdout).toContain("worker: 复用");
+  });
+
   it("supports the work-start and send aliases plus task list/update/delete", async () => {
     const app = await startServer();
     const issue = parse(

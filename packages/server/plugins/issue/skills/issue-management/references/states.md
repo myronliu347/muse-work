@@ -4,7 +4,7 @@
 - Task：`pending`（依赖未满足）/ `ready`（可派发）/ `dispatched` / `failed` / `complete` / `blocked`。
 - Dispatch：`pending` / `dispatched` / `completed` / `failed`。
 - 依赖：Task 的 deps 全部 complete 后自动变 ready；`dispatched` 只能由 `mw work start` 进入。
-- `working` 只表示有 worker 在推进。没有活跃 Dispatch、没有待派发 Task、且所有 Task 都 complete 时，不要停在 `working`，也不要自动 `done`：默认设为 `waiting`，`--wait-reason "等待用户审核/验收"`。只有用户明确确认完成（或事先授权自动关单）才 `done`；需要用户在选项里回答具体问题才 `needs_you`；真正等外部条件也用 `waiting` 并写清原因。
+- `working` 只表示有 worker 在推进。没有活跃 Dispatch、没有待派发 Task、且所有 Task 都 complete 时，不要停在 `working`，也不要自动 `done`：默认设为 `waiting`，`--wait-reason "等待用户审核/验收"`。只有用户明确确认完成（或事先授权自动关单）才 `done`，人工跟进会话还要带 `--user-confirmed`；需要用户在选项里回答具体问题才 `needs_you`；真正等外部条件也用 `waiting` 并写清原因。
 
 ## 必填字段
 

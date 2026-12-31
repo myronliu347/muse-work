@@ -202,6 +202,7 @@ describe("issue event routing", () => {
       issueId: issue.id,
       status: "done",
       conclusion: "完成了",
+      confirmed: true,
     });
     // The service's own notifier is not this router; drive the router directly
     // the way the service would.

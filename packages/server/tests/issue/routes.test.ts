@@ -560,7 +560,7 @@ describe("issues HTTP contract", () => {
       app,
       "POST",
       `/issues/${followIssue.id}/status`,
-      { status: "done", conclusion: "完成" },
+      { status: "done", conclusion: "完成", userConfirmed: true },
       followSession.id,
     );
     await expect.poll(() => fs.existsSync(followSession.workdir)).toBe(false);

@@ -1005,6 +1005,26 @@ const ChatAppInner: React.FC<ChatAppInnerProps> = ({
       handleOpenFile(path);
     },
     onOpenConversation: workspace.openSessionTab,
+    onOpenWorkerWorkspace: (tab, target) => {
+      // Focus the worker conversation first; the dock then follows that
+      // worker's workdir. Terminals take an explicit cwd because the focus
+      // state above has not committed yet in this event.
+      workspace.openSessionTab(tab);
+      if (target === "terminal") {
+        setAssistantDockOpen(true);
+        openBotTerminal(false, tab.workdir, true);
+        return;
+      }
+      setAssistantDockOpen(true);
+      if (target === "diff") {
+        handleAddPanel("diff");
+        workspace.selectDock("diff");
+        return;
+      }
+      revealFileTree();
+      handleAddPanel("file");
+      workspace.selectDock("file");
+    },
     onFocusAssistant: () => workspace.focusTab("bot"),
     onIssueChanged: () => {
       postToHost({ command: "desktopRefreshSessionTree" });

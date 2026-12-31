@@ -604,6 +604,51 @@ describe("issue service", () => {
     expect(snapshot.issue.id).toBe(issue.id);
   });
 
+  it("requires an explicit user confirmation before a manual follower closes an issue", () => {
+    const current = env();
+    const issue = current.service.createIssue({ title: "t" });
+    const follower = makeSession(current, { title: "人工跟进" });
+    current.service.followMode({
+      actor: "assistant",
+      issueId: issue.id,
+      mode: "manual",
+      sessionId: follower.id,
+    });
+    const actor = { sessionId: follower.id };
+
+    expectIssueError(
+      () =>
+        current.service.setStatus({
+          actor,
+          issueId: issue.id,
+          status: "done",
+          conclusion: "自己判断做完了",
+        }),
+      "user_confirmation_required",
+    );
+    expect(current.store.getIssue(issue.id)?.status).toBe("pending");
+
+    const done = current.service.setStatus({
+      actor,
+      issueId: issue.id,
+      status: "done",
+      conclusion: "用户确认完成",
+      confirmed: true,
+    });
+    expect(done.status).toBe("done");
+
+    current.service.reopen({ actor, issueId: issue.id });
+    expectIssueError(
+      () =>
+        current.service.cancel({
+          actor,
+          issueId: issue.id,
+          cancelReason: "自动取消",
+        }),
+      "user_confirmation_required",
+    );
+  });
+
   it("creates a follow session from a workdir and rejects unbound manual", () => {
     const current = env();
     const issue = current.service.createIssue({ title: "t" });

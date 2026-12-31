@@ -105,3 +105,39 @@ describe("useBotDockTools.restartBotTerminal", () => {
     ).toEqual([{ id: "t1", kind: "terminal", workdir: OLD_WORKDIR }]);
   });
 });
+
+describe("useBotDockTools.openBotTerminal", () => {
+  beforeEach(() => {
+    usePanelGroupStore.getState().reset();
+  });
+
+  it("focuses an already open terminal for the same workdir", () => {
+    seedTerminal();
+    const { result, selectDock } = setup("/work/elsewhere");
+
+    act(() =>
+      result.current.openBotTerminal(false, `${OLD_WORKDIR}/`, true),
+    );
+
+    const group = usePanelGroupStore.getState().groups[ASSISTANT_PANEL_GROUP_KEY];
+    expect(group.tools).toHaveLength(1);
+    expect(group.activeToolId).toBe("t1");
+    expect(selectDock).toHaveBeenCalledWith("terminal");
+  });
+
+  it("creates a terminal for a different workdir and keeps new-terminal behavior", () => {
+    seedTerminal();
+    const { result } = setup("/work/elsewhere");
+
+    act(() => result.current.openBotTerminal(false, "/work/issue-42", true));
+    let group = usePanelGroupStore.getState().groups[ASSISTANT_PANEL_GROUP_KEY];
+    expect(group.tools).toHaveLength(2);
+    expect(group.tools.filter((tool) => tool.kind === "terminal")).toHaveLength(2);
+    expect(group.activeToolId).toBe(group.tools[1]?.id);
+
+    // The explicit "新建终端" path (no reuse flag) still opens another one.
+    act(() => result.current.openBotTerminal(true, "/work/issue-42"));
+    group = usePanelGroupStore.getState().groups[ASSISTANT_PANEL_GROUP_KEY];
+    expect(group.tools).toHaveLength(3);
+  });
+});
