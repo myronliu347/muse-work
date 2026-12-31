@@ -3451,6 +3451,10 @@ body.is-panel-resizing-row * {
   justify-content: center;
 }
 
+.assistant-page:has(.assistant-welcome) .assistant-log-wrap {
+  flex: 0 1 auto;
+}
+
 .assistant-log:has(.assistant-welcome) {
   display: flex;
   flex: 0 1 auto;

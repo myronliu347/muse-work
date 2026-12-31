@@ -422,6 +422,15 @@
   pointer-events: auto;
 }
 
+/* ToolError passes rich content, so Tooltip also applies its interactive-card
+   defaults. Its box is portaled to the overlay root, outside the .tool-error
+   trigger wrapper — target the rendered content to keep it scrollable. */
+.tooltip-box.tooltip-box--card:has(.tool-error-tooltip-text) {
+  max-height: 240px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .tool-error-tooltip-text {
   display: block;
   word-break: break-word;
