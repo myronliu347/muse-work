@@ -1630,6 +1630,14 @@
   white-space: nowrap;
 }
 
+.issue-worker-base {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .issue-worker-actions {
   display: flex;
   align-items: center;

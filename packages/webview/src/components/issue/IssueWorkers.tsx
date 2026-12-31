@@ -100,6 +100,7 @@ export function IssueWorkers({
             ...(worker.workdir ? { workdir: worker.workdir } : {}),
           };
           const branch = worker.worktree?.branch?.trim();
+          const baseBranch = worker.worktree?.baseBranch?.trim();
           const workspaceAvailable =
             Boolean(worker.workdir) && worker.workdirExists !== false;
           return (
@@ -128,6 +129,15 @@ export function IssueWorkers({
                     {task ? ` · ${task.title}` : ""}
                     {branch ? ` · ${branch}` : ""}
                   </span>
+                  {baseBranch ? (
+                    <span
+                      className="issue-worker-base"
+                      title={`基于 ${baseBranch}`}
+                      data-testid={`issue-worker-base-${worker.id}`}
+                    >
+                      {`基于 ${baseBranch}`}
+                    </span>
+                  ) : null}
                 </span>
               </button>
               {onOpenWorkerWorkspace && workspaceAvailable ? (

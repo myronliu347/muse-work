@@ -417,7 +417,15 @@ describe("IssueDetail", () => {
         ],
         workers: [
           {
-            ...worker({ id: "w1" }),
+            ...worker({
+              id: "w1",
+              worktree: {
+                name: "login-fix",
+                branch: "worktree-login-fix",
+                baseBranch: "main",
+                repoRoot: "/repo/login",
+              },
+            }),
             session: {
               id: "w1",
               title: "工作会话 · 登录修复",
@@ -453,6 +461,10 @@ describe("IssueDetail", () => {
     expect(screen.queryByTestId("issue-worker-terminal-w2")).toBeNull();
     expect(section).toHaveTextContent("执行中");
     expect(section).toHaveTextContent("/repo/login");
+    expect(screen.getByTestId("issue-worker-base-w1")).toHaveTextContent(
+      "基于 main",
+    );
+    expect(screen.queryByTestId("issue-worker-base-w2")).toBeNull();
 
     await user.click(screen.getByTestId("issue-worker-w1"));
     expect(onOpenConversation).toHaveBeenCalledWith(
