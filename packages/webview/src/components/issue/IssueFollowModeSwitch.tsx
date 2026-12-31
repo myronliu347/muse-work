@@ -33,6 +33,26 @@ type Phase = "confirm" | "bind" | null;
 
 const NEW_SESSION = "__new__";
 
+/** Filled chat bubble with cutout dots for opening the bound follow session. */
+function FollowSessionGlyph() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M3.2 2.6h9.6A2.2 2.2 0 0 1 15 4.8v4.9a2.2 2.2 0 0 1-2.2 2.2H8.4l-3.2 2.4v-2.4h-2A2.2 2.2 0 0 1 1 9.7V4.8a2.2 2.2 0 0 1 2.2-2.2Zm2 3.2a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm2.8 0a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm2.8 0a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Z"
+      />
+    </svg>
+  );
+}
+
 export function IssueFollowModeSwitch({
   issue,
   api,
@@ -249,7 +269,7 @@ export function IssueFollowModeSwitch({
             aria-label="打开人工跟进会话"
             onClick={() => openManual(issue.followSessionId!)}
           >
-            <i className="codicon codicon-link-external" aria-hidden="true" />
+            <FollowSessionGlyph />
           </button>
         </Tooltip>
       ) : null}

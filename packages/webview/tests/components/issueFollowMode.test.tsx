@@ -179,9 +179,10 @@ describe("IssueFollowModeSwitch", () => {
     const openSession = screen.getByTestId("issue-open-manual-session");
     expect(openSession).toBeInTheDocument();
     // Positions stay: follow-mode menu first, open-session second. The mode
-    // switch uses swap arrows; opening the bound session uses the external link.
+    // switch uses swap arrows; opening the bound session uses its own glyph.
     expect(followMenu.querySelector("i")).toHaveClass("codicon-arrow-swap");
-    expect(openSession.querySelector("i")).toHaveClass("codicon-link-external");
+    expect(openSession.querySelector("svg")).toBeInTheDocument();
+    expect(openSession.querySelector("i")).toBeNull();
     await user.click(openSession);
     expect(onOpenManualSession).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: "f1", kind: "manual" }),
