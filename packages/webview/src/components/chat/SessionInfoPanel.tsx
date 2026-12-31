@@ -44,7 +44,7 @@ export function sessionWorktreeInfo(session: unknown): SessionWorktreeInfo | und
   const branch = read("worktreeBranch");
   const baseBranch = read("baseBranch");
   const repoRoot = read("worktreeRepoRoot");
-  if (!name && !branch && !repoRoot) return undefined;
+  if (!name && !branch && !baseBranch && !repoRoot) return undefined;
   return {
     ...(name ? { name } : {}),
     ...(branch ? { branch } : {}),
@@ -354,6 +354,20 @@ export const SessionInfoPanel: React.FC<SessionInfoPanelProps> = ({
                         aria-hidden="true"
                       />
                       <span>{worktree.branch || worktree.name}</span>
+                    </span>
+                  ) : null}
+                  {worktree.baseBranch ? (
+                    <span
+                      className="session-info-worktree-base"
+                      title={`基于 ${worktree.baseBranch}`}
+                      data-testid="session-info-worktree-base"
+                    >
+                      <span className="session-info-worktree-base-label">
+                        {"基于 "}
+                      </span>
+                      <span className="session-info-worktree-base-name">
+                        {worktree.baseBranch}
+                      </span>
                     </span>
                   ) : null}
                   {worktree.repoRoot ? (

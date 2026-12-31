@@ -102,6 +102,7 @@
 }
 
 .session-info-worktree-branch,
+.session-info-worktree-base,
 .session-info-worktree-source {
   min-width: 0;
   overflow: hidden;
@@ -128,6 +129,24 @@
   flex-shrink: 0;
   font-size: var(--font-size-2);
   color: var(--text-tertiary);
+}
+
+.session-info-worktree-base {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-tertiary);
+}
+
+.session-info-worktree-base-label {
+  flex: none;
+}
+
+.session-info-worktree-base-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-info-worktree-source {

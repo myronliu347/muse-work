@@ -77,6 +77,7 @@ describe("SessionInfoPanel", () => {
     );
     const block = screen.getByTestId("session-info-worktree");
     expect(block).toHaveTextContent("worktree-gentle-river-662");
+    expect(block).toHaveTextContent("基于 main");
     expect(block).toHaveTextContent(
       "来自 /Users/me/Documents/projects/codes/sandbox",
     );
