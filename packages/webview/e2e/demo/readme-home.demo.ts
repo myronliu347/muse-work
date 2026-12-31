@@ -34,6 +34,7 @@ test("capture Muse Bot home", async ({ webviewPage }) => {
     currentModel: "gpt-4.1",
   });
 
+  await webviewPage.getByTestId("desktop-assistant-menu").click();
   await expect(webviewPage.getByTestId("desktop-assistant-menu")).toHaveClass(
     /active/,
   );

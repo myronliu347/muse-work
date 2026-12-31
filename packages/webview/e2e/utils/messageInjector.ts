@@ -84,7 +84,7 @@ export class MessageInjector {
    * Update the message queue
    */
   async updateQueue(queue: Record<string, unknown>[]) {
-    await this.simulateExtensionMessage("updateQueue", { queue });
+    await this.simulateExtensionMessage("updateQueue", { messages: queue });
   }
 
   /**
@@ -152,6 +152,20 @@ export class MessageInjector {
    */
   async waitForChatAppReady(timeout = 5000) {
     await this.waitForMessage("webviewReady", timeout);
+  }
+
+  /**
+   * Expand every folded tool-activity group. Finished tool runs fold after a
+   * later text block arrives; demos that inspect tool output need to open them
+   * first, just like a user clicking the activity summary.
+   */
+  async expandActivityGroups() {
+    const collapsed = this.page.locator(
+      '[data-testid="activity-summary"][aria-expanded="false"]',
+    );
+    while ((await collapsed.count()) > 0) {
+      await collapsed.first().click();
+    }
   }
 
   /**

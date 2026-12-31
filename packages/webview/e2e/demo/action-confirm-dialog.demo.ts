@@ -11,6 +11,7 @@ webviewTest.describe("Product Spec: Action Confirm Dialog (Rewind)", () => {
     async ({ webviewPage }) => {
       const injector = new MessageInjector(webviewPage);
       const ui = new UIStateVerifier(webviewPage);
+      await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
       const messages = [
         MockDataGenerator.createUserMessage(

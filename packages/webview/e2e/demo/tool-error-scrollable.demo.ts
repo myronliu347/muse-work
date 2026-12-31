@@ -7,7 +7,7 @@ test.describe("Tool Error Scrollable Demo", () => {
   test("should show scrollable tool error", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     await injector.simulateExtensionMessage("setInitialState", {
       isAuthenticated: true,
@@ -95,7 +95,7 @@ test.describe("Tool Error Scrollable Demo", () => {
   test("should show scrollable error block", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     await injector.simulateExtensionMessage("setInitialState", {
       isAuthenticated: true,

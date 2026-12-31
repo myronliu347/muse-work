@@ -6,7 +6,7 @@ import { screenshotWebp } from "../utils/screenshot.js";
 const DIR_A = "/Users/dev/projects/wave-agent";
 
 test.describe("Issue session chrome", () => {
-  test("issue detail shows compact header, sender, and panel toggle", async ({
+  test("session chrome shows the title, composer, and panel toggle", async ({
     webviewPage,
   }) => {
     const injector = new MessageInjector(webviewPage);
@@ -16,6 +16,7 @@ test.describe("Issue session chrome", () => {
       workdir: DIR_A,
       recentWorkdirs: [DIR_A],
     });
+    await injector.waitForChatAppReady();
     await injector.simulateExtensionMessage("desktopSessionTree", {
       groups: [],
       issueGroups: [
@@ -23,6 +24,7 @@ test.describe("Issue session chrome", () => {
           issueId: "issue-1",
           title: "修复登录校验测试",
           priority: "p1",
+          type: "bug",
           status: "planning",
           items: [],
           agentMode: "single",
@@ -39,7 +41,6 @@ test.describe("Issue session chrome", () => {
         },
       ],
     });
-    await injector.waitForChatAppReady();
     await injector.simulateExtensionMessage("setInitialState", {
       messages: [],
       isStreaming: false,
@@ -68,17 +69,15 @@ test.describe("Issue session chrome", () => {
       ),
     ]);
 
-    await expect(webviewPage.getByTestId("issue-session-header")).toBeVisible();
-    await expect(webviewPage.getByTestId("issue-session-title")).toHaveText(
-      "修复登录校验测试",
+    await expect(webviewPage.getByTestId("chat-header")).toContainText(
+      "继续派发一个清单执行",
     );
+    await expect(webviewPage.getByTestId("message-input")).toBeVisible();
     await expect(webviewPage.getByTestId("panel-toggle-btn")).toBeVisible();
-    await expect(webviewPage.getByTestId("chat-header")).toHaveCount(0);
-    await expect(webviewPage.locator(".input-content")).toBeVisible();
 
     await screenshotWebp(
       webviewPage,
-      "../../docs/public/screenshots/desktop-issue-session-chrome.webp",
+      "../../docs/public/screenshots/desktop-session-chrome.webp",
     );
   });
 });

@@ -9,7 +9,7 @@ test.describe("Agent transcript / compaction / user nav", () => {
     webviewPage,
   }) => {
     const injector = new MessageInjector(webviewPage);
-    await webviewPage.setViewportSize({ width: 480, height: 720 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     await injector.simulateExtensionMessage("setInitialState", {
       messages: [],
@@ -92,7 +92,7 @@ test.describe("Agent transcript / compaction / user nav", () => {
 
   test("compaction hint and /clear command", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
-    await webviewPage.setViewportSize({ width: 400, height: 600 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     await injector.simulateExtensionMessage("setInitialState", {
       messages: [
@@ -134,7 +134,8 @@ test.describe("Agent transcript / compaction / user nav", () => {
     webviewPage,
   }) => {
     const injector = new MessageInjector(webviewPage);
-    await webviewPage.setViewportSize({ width: 400, height: 700 });
+    // The tick rail hides when the message column has no spare gutter.
+    await webviewPage.setViewportSize({ width: 1400, height: 700 });
 
     const messages = [
       MockDataGenerator.createUserMessage("第一轮：分析并发问题", "nav-u1"),

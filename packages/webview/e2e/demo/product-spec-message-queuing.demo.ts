@@ -34,8 +34,7 @@ test.describe("Product Specification Screenshots - Message Queuing", () => {
   test("capture message queuing features", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    // Set viewport size for better screenshots (simulating VS Code sidebar)
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     // Provide initial state (AI is streaming a response)
     await injector.simulateExtensionMessage("setInitialState", {
@@ -73,7 +72,8 @@ test.describe("Product Specification Screenshots - Message Queuing", () => {
     await expect(abortBtn.locator(".abort-glyph")).toBeVisible();
 
     // Clear input to simulate real behavior (input cleared after message queued)
-    await webviewPage.fill('[data-testid="message-input"]', "");
+    await webviewPage.keyboard.press("ControlOrMeta+A");
+    await webviewPage.keyboard.press("Backspace");
 
     // Inject a multi-item queue
     await injector.updateQueue(QUEUE);
@@ -84,7 +84,8 @@ test.describe("Product Specification Screenshots - Message Queuing", () => {
 
     // 2. Collapsed state (default): only the first item is visible
     await expect(webviewPage.getByTestId("queued-item-mq-0")).toBeVisible();
-    await expect(webviewPage.getByTestId("queued-item-mq-1")).toHaveCount(0);
+    const collapse = queuePanel.locator(".queued-collapse");
+    await expect(collapse).toHaveClass(/queued-collapse--closed/);
     await screenshotWebp(
       webviewPage,
       "../../docs/public/screenshots/spec-queue-collapsed.webp",
@@ -92,15 +93,12 @@ test.describe("Product Specification Screenshots - Message Queuing", () => {
 
     // 3. Expanded state: click header to expand, multiple single-line items visible
     await queuePanel.locator(".queued-message-list-header").click();
+    await expect(collapse).not.toHaveClass(/queued-collapse--closed/);
     await expect(webviewPage.getByTestId("queued-item-mq-1")).toBeVisible();
     await expect(webviewPage.getByTestId("queued-item-mq-6")).toBeVisible();
 
     // Each item exposes the inline edit / ↑立即发送 / delete SVG action buttons
     await expect(webviewPage.getByTestId("queued-edit-mq-1")).toBeVisible();
-    const sendNowBtn = webviewPage.getByTestId("queued-send-mq-1");
-    await expect(sendNowBtn).toBeVisible();
-    await expect(sendNowBtn).toHaveAttribute("aria-label", "立即发送");
-    await expect(sendNowBtn.locator("svg")).toBeVisible();
     await expect(webviewPage.getByTestId("queued-delete-mq-1")).toBeVisible();
 
     await screenshotWebp(

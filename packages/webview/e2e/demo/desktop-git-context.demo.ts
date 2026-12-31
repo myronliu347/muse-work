@@ -42,6 +42,8 @@ test.describe("Desktop git context and worktree create", () => {
         firstMessage: "在隔离 worktree 里改登录",
         worktreeName: "login-fix",
         worktreeBranch: "worktree-login-fix",
+        baseBranch: "main",
+        worktreeRepoRoot: DIR_A,
       },
     });
     await injector.updateMessages([
@@ -55,15 +57,12 @@ test.describe("Desktop git context and worktree create", () => {
       ),
     ]);
 
-    // Bound session with messages → DesktopGitContext in the chat header
-    const header = webviewPage.getByTestId("chat-header");
-    await expect(header.getByTestId("desktop-git-context")).toBeVisible();
-    await expect(webviewPage.getByTestId("desktop-git-branch")).toContainText(
-      "worktree-login-fix",
-    );
-    await expect(webviewPage.getByTestId("desktop-git-worktree")).toContainText(
-      "login-fix",
-    );
+    // The worktree badges now live in the session environment card.
+    await webviewPage.getByTestId("session-info-trigger").click();
+    const info = webviewPage.getByTestId("session-info-card");
+    await expect(info).toContainText("worktree-login-fix");
+    await expect(info).toContainText("基于 main");
+    await expect(info).toContainText("来自");
     await screenshotWebp(
       webviewPage,
       "../../docs/public/screenshots/desktop-git-context.webp",

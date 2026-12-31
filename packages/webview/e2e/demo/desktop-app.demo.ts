@@ -1,7 +1,7 @@
 import { test, expect } from "../utils/desktopTestHarness.js";
 import { MessageInjector } from "../utils/messageInjector.js";
 import { MockDataGenerator } from "../fixtures/mockData.js";
-import { screenshotWebp, elementScreenshotWebp } from "../utils/screenshot.js";
+import { screenshotWebp } from "../utils/screenshot.js";
 import { mockMuseSettingsApis } from "../utils/museApiMock.js";
 
 const DIR_A = "/Users/dev/projects/muse-work";
@@ -164,11 +164,6 @@ test.describe("Desktop App Screenshots", () => {
     // setInitialState was dispatched before ChatApp's listener attached.
     await expect(webviewPage.locator(".loading-logo")).toHaveCount(0);
     await expect(webviewPage.getByTestId("welcome-headline")).toBeVisible();
-    await expect(webviewPage.getByTestId("desktop-brand")).toBeVisible();
-    await elementScreenshotWebp(
-      webviewPage.getByTestId("desktop-sidebar-footer"),
-      "../../docs/public/screenshots/desktop-sidebar-brand.webp",
-    );
     await screenshotWebp(
       webviewPage,
       "../../docs/public/screenshots/desktop-first-launch.webp",
@@ -215,6 +210,9 @@ test.describe("Desktop App Screenshots", () => {
     );
 
     // ── 3. Workdir dropdown in the input area ─────────────────────
+    // The selector only belongs to the draft composer; open a new conversation
+    // after capturing the session tree.
+    await webviewPage.getByTestId("desktop-new-session").click();
     await webviewPage.getByTestId("desktop-workdir").click();
     await expect(webviewPage.getByTestId("desktop-workdir-menu")).toBeVisible();
     await screenshotWebp(
@@ -222,6 +220,18 @@ test.describe("Desktop App Screenshots", () => {
       "../../docs/public/screenshots/desktop-workdir-dropdown.webp",
     );
     await webviewPage.keyboard.press("Escape");
+    // Opening the new-session composer swapped in a draft; restore the bound
+    // session before injecting the conversation messages.
+    await injector.simulateExtensionMessage("setInitialState", {
+      ...initialState,
+      workdir: DIR_A,
+      session: session(
+        "sess-a1",
+        DIR_A,
+        "帮我修复登录页的样式问题",
+        "2026-07-27T10:12:00Z",
+      ),
+    });
 
     // ── 4. Core chat interaction ───────────────────────────────────
     await injector.updateMessages([

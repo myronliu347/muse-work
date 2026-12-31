@@ -12,8 +12,7 @@ test.describe("Product Specification Screenshots - Confirmations", () => {
   test("capture confirmation features", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    // Set viewport size for better screenshots (simulating VS Code sidebar)
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     // Provide initial state with valid configuration
     await injector.simulateExtensionMessage("setInitialState", {
@@ -210,11 +209,15 @@ test.describe("Product Specification Screenshots - Confirmations", () => {
       "../../docs/public/screenshots/spec-configuration.webp",
     );
     await webviewPage.keyboard.press("Escape");
+    // The desktop settings page is a full view, not a modal; leave it through
+    // the sessions rail (Escape no longer dismisses the page).
+    await webviewPage.getByTestId("desktop-sessions-menu").click();
     await webviewPage.waitForSelector(".configuration-dialog", {
       state: "hidden",
     });
 
     // 12. Permission Mode Select
+    await webviewPage.getByTestId("desktop-new-session").click();
     const inputContainer = webviewPage.locator(".input-container");
     const permissionModeSelect = webviewPage.locator(".permission-mode-select");
 
@@ -250,6 +253,24 @@ test.describe("Product Specification Screenshots - Confirmations", () => {
       /mode-acceptEdits/,
     );
 
+    // Confirmations are rendered in the conversation body, not on the draft
+    // new-session page. Restore a bound session before the dialogs below.
+    await injector.simulateExtensionMessage("setInitialState", {
+      messages: [],
+      isStreaming: false,
+      sessions: [],
+      isAuthenticated: true,
+      workdir: "/Users/dev/projects/muse-work",
+      session: {
+        id: "e2e-confirm",
+        sessionType: "main",
+        workdir: "/Users/dev/projects/muse-work",
+        createdAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+        latestTotalTokens: 0,
+      },
+      permissionMode: "default",
+    });
 
     // 16. 代码修改确认对话框 - 只显示确认对话框组件
     await injector.simulateExtensionMessage("showConfirmation", {

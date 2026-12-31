@@ -45,7 +45,7 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
         kind: "issue-turn",
         issueId: "issue-login",
         title: "登录页输入框对齐",
-        done: 3,
+        done: 5,
         total: 5,
       },
     },
@@ -54,7 +54,7 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
       at: at(12),
       role: "assistant",
       message:
-        "登录页对齐改完 3 项：42/32 两档输入框高度已经统一到 32px，按钮对齐也收口了。还剩按钮 32/28/22 和 token 引用，下一轮接着做。",
+        "登录页对齐 5 项全部完成：42/32 两档输入框统一到 32px，按钮 32/28/22 与编辑/停用态已对齐，尺寸改用 token，回归截图通过。验收记录已放入 docs/login-alignment-review.md。",
       issueId: "issue-login",
     },
     {
@@ -85,6 +85,160 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
     });
   });
 
+  const issueConclusion =
+    "登录页 5 项对齐全部完成：输入框高度统一为 32px，按钮尺寸与编辑/停用态已对齐，尺寸改用 token，回归截图已通过验收。";
+  const issueTasks = [
+    {
+      id: "task-1",
+      issueId: "issue-login",
+      title: "统一输入框高度 42/32 → 32px",
+      spec: "统一登录页两档输入框高度与基线。",
+      deps: [],
+      status: "complete",
+      result: "已统一为 32px，并通过视觉回归。",
+      files: ["src/components/LoginForm.css"],
+      createdAt: at(40),
+      updatedAt: at(18),
+    },
+    {
+      id: "task-2",
+      issueId: "issue-login",
+      title: "按钮高度统一到 32/28/22",
+      spec: "主按钮 32、次按钮 28、紧凑按钮 22。",
+      deps: ["task-1"],
+      status: "complete",
+      result: "三档按钮高度与行内对齐已完成。",
+      files: ["src/components/LoginForm.tsx"],
+      createdAt: at(38),
+      updatedAt: at(14),
+    },
+    {
+      id: "task-3",
+      issueId: "issue-login",
+      title: "编辑 / 停用边框对齐",
+      spec: "编辑态和停用态沿用统一边框与高度。",
+      deps: ["task-1", "task-2"],
+      status: "complete",
+      result: "边界状态已对齐。",
+      files: ["src/components/LoginForm.css"],
+      createdAt: at(36),
+      updatedAt: at(12),
+    },
+    {
+      id: "task-4",
+      issueId: "issue-login",
+      title: "尺寸引用 token",
+      spec: "去掉硬编码高度，改用设计 token。",
+      deps: ["task-2"],
+      status: "complete",
+      result: "尺寸变量已收敛到 tokens.css。",
+      files: ["src/styles/tokens.css"],
+      createdAt: at(34),
+      updatedAt: at(8),
+    },
+    {
+      id: "task-5",
+      issueId: "issue-login",
+      title: "回归截图",
+      spec: "覆盖桌面与窄窗口两套回归截图。",
+      deps: ["task-2", "task-3", "task-4"],
+      status: "complete",
+      result: "回归用例全部通过，截图已归档。",
+      files: ["docs/login-alignment-review.md"],
+      createdAt: at(30),
+      updatedAt: at(2),
+    },
+  ];
+  const issueProgress = [
+    {
+      id: "progress-final",
+      issueId: "issue-login",
+      kind: "worker-progress",
+      summary: "5/5 项对齐完成，回归截图已归档。",
+      detail: "验收记录：docs/login-alignment-review.md",
+      taskId: "task-5",
+      createdAt: at(2),
+    },
+    {
+      id: "progress-finished",
+      issueId: "issue-login",
+      kind: "dispatch-finished",
+      summary: "执行会话完成全部任务，进入验收。",
+      createdAt: at(5),
+    },
+    {
+      id: "progress-tasks",
+      issueId: "issue-login",
+      kind: "task-status",
+      summary: "5 个任务全部完成（5/5）。",
+      createdAt: at(8),
+    },
+    {
+      id: "progress-done",
+      issueId: "issue-login",
+      kind: "issue-status",
+      summary: "Issue 状态：进行中 → 已完成",
+      detail: issueConclusion,
+      createdAt: at(1),
+    },
+  ];
+  const issueDetail = {
+    issue: {
+      id: "issue-login",
+      title: "登录页输入框对齐",
+      description:
+        "现象：登录页 42 / 32 两档输入框高度不一致，按钮也没有落在整行中心。",
+      type: "bug",
+      status: "done",
+      followMode: "assistant",
+      conclusion: issueConclusion,
+      createdAt: at(60),
+      updatedAt: at(1),
+    },
+    tasks: issueTasks,
+    workers: [],
+    dispatches: [],
+    progress: issueProgress,
+    progressHasMore: false,
+    deliverables: [
+      {
+        path: "docs/login-alignment-review.md",
+        taskId: "task-5",
+        taskTitle: "回归截图",
+        completedAt: at(2),
+        note: "最终验收记录",
+      },
+    ],
+    questions: [],
+    permissions: [],
+  };
+
+  // IssueDetail reads the detail endpoint directly. Pass-through mode has no
+  // server, so fulfill it with the finished implementation shown in the feed.
+  await webviewPage.route("**/issues/issue-login*", async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "GET") {
+      await route.fallback();
+      return;
+    }
+    if (url.pathname.endsWith("/progress")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          nodes: issueProgress,
+          hasMore: false,
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(issueDetail),
+    });
+  });
+
   await injector.simulateExtensionMessage("desktopWorkdirState", {
     recentWorkdirs: [],
   });
@@ -93,13 +247,47 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
     groups: [],
     issueGroups: [
       {
+        issueId: "issue-pr",
+        title: "今日 PR 汇总",
+        description:
+          "整理今天有更新的 PR，标出需要 review 的条目与风险点。",
+        priority: "p2",
+        type: "work",
+        status: "executing",
+        agentMode: "split",
+        planningSessionId: "plan-pr",
+        items: [
+          { id: "pr-item-1", content: "汇总今日 PR 更新", status: "done" },
+          { id: "pr-item-2", content: "标出需要 review 的条目", status: "done" },
+          { id: "pr-item-3", content: "等待人工确认", status: "pending" },
+        ],
+        latestUpdate: {
+          summary: "3 个 PR 有更新，1 个等你 review",
+          at: at(1),
+        },
+        updates: [
+          {
+            id: "pr-upd-1",
+            at: at(2),
+            kind: "turn",
+            summary: "3 个 PR 有更新，1 个等你 review",
+          },
+        ],
+        updateCount: 1,
+        sessions: [],
+      },
+    ],
+    closedIssueGroups: [
+      {
         issueId: "issue-login",
         title: "登录页输入框对齐",
         description:
           "现象：登录页 42 / 32 两档输入框高度不一致，按钮也没有落在整行中心。",
         priority: "p1",
         type: "bug",
-        status: "executing",
+        status: "done",
+        followMode: "assistant",
+        conclusion: issueConclusion,
         agentMode: "split",
         planningSessionId: "plan-login",
         executionSessionId: "exec-login",
@@ -114,13 +302,13 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
             content: "按钮高度统一到 32/28/22",
             status: "done",
           },
-          { id: "item-3", content: "编辑 / 停用边框对齐", status: "pending" },
-          { id: "item-4", content: "尺寸引用 token", status: "pending" },
-          { id: "item-5", content: "回归截图", status: "pending" },
+          { id: "item-3", content: "编辑 / 停用边框对齐", status: "done" },
+          { id: "item-4", content: "尺寸引用 token", status: "done" },
+          { id: "item-5", content: "回归截图", status: "done" },
         ],
         latestUpdate: {
-          summary: "输入框高度已统一到 32px，剩 token 引用",
-          at: at(12),
+          summary: "5 项对齐全部完成，回归截图已归档",
+          at: at(2),
         },
         updates: [
           { id: "upd-1", at: at(30), kind: "status", summary: "规划 → 执行中" },
@@ -132,9 +320,10 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
           },
           {
             id: "upd-3",
-            at: at(12),
+            at: at(8),
             kind: "assistant",
-            summary: "输入框高度已统一到 32px，剩 token 引用",
+            summary:
+              "按钮与弹窗边界对齐完成，5 个任务全部通过验收，开始归档回归结果。",
             changedFiles: [
               "src/components/LoginForm.tsx",
               "src/components/LoginForm.css",
@@ -143,9 +332,9 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
           },
           {
             id: "upd-4",
-            at: at(8),
+            at: at(2),
             kind: "turn",
-            summary: "执行会话完成首轮，清单 2/5",
+            summary: "执行会话完成全部任务，验收通过",
           },
         ],
         updateCount: 4,
@@ -158,18 +347,18 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
             worktreeName: "bold-breeze-322",
             worktreeBranch: "worktree-bold-breeze-322",
             baseBranch: "origin/test",
-            lastActiveAt: at(12),
+            lastActiveAt: at(2),
           },
         ],
+        closedAt: at(1),
+        closeNote: issueConclusion,
       },
-    ],
-    closedIssueGroups: [
       {
         issueId: "closed-1",
         title: "依赖升级到最新 minor",
         priority: "p2",
         type: "work",
-        status: "completed",
+        status: "done",
         items: [],
         sessions: [],
         closedAt: at(180),
@@ -180,7 +369,7 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
         title: "统一登录页按钮圆角",
         priority: "p2",
         type: "work",
-        status: "completed",
+        status: "done",
         items: [],
         sessions: [],
         closedAt: at(1300),
@@ -191,7 +380,7 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
         title: "排查构建缓存失效",
         priority: "p1",
         type: "bug",
-        status: "completed",
+        status: "done",
         items: [],
         sessions: [],
         closedAt: at(2900),
@@ -222,6 +411,7 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
     currentModel: "gpt-4.1",
   });
 
+  await webviewPage.getByTestId("desktop-assistant-menu").click();
   await expect(webviewPage.getByTestId("desktop-assistant-menu")).toHaveClass(
     /active/,
   );
@@ -266,17 +456,32 @@ test("capture assistant page with issues", async ({ webviewPage }) => {
   }
   const rail = webviewPage.getByTestId("dock-detail-rail");
   await expect(rail).toBeVisible();
-  await expect(rail).toHaveAttribute("data-mode", "column");
-  await expect(rail).toHaveAttribute("data-open", "true");
-  await expect(webviewPage.getByTestId("dock-detail-checklist")).toBeVisible();
+  await expect(webviewPage.locator(".dock-detail-rail--peek")).toHaveCount(0);
   // The rail is sized by its panel, so its inner column must never be wider
   // than the panel (that clips the issue rows until the width is dragged).
   const railBox = await rail.boundingBox();
   const railInnerBox = await rail
-    .locator(".dock-detail-rail-inner")
+    .locator("xpath=ancestor::aside[contains(@class,'dock-detail-rail')][1]")
     .boundingBox();
-  expect(railInnerBox?.width ?? 0).toBeLessThanOrEqual(
-    (railBox?.width ?? 0) + 1,
+  expect(railBox?.width ?? 0).toBeLessThanOrEqual(
+    (railInnerBox?.width ?? 0) + 1,
+  );
+
+  // The README screenshot shows the finished issue. Open it from the closed
+  // group and wait for the detail endpoint to fill conclusion, progress, tasks
+  // and the deliverable instead of leaving the pane at "Failed to fetch".
+  await webviewPage.getByTestId("dock-detail-rail-issue-issue-login").click();
+  await expect(webviewPage.getByTestId("issue-status-pill")).toContainText(
+    "已完成",
+  );
+  await expect(webviewPage.getByTestId("issue-conclusion")).toContainText(
+    "5 项对齐全部完成",
+  );
+  await expect(webviewPage.getByTestId("issue-detail")).not.toContainText(
+    "Failed to fetch",
+  );
+  await expect(webviewPage.getByTestId("issue-task-list")).toContainText(
+    "5 / 5 完成",
   );
 
   // Show the feed from the top (the load auto-scrolls to the tail).

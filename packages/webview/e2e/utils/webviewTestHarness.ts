@@ -137,8 +137,10 @@ export const test = base.extend<WebviewTestContext>({
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Muse</title>
+    <base href="vscode-webview://mock-extension-id/">
     <link rel="stylesheet" href="vscode-webview://mock-extension-id/codicons/codicon.css">
     <link rel="stylesheet" href="vscode-webview://mock-extension-id/chat.css">
+    <link rel="stylesheet" href="vscode-webview://mock-extension-id/terminal.css">
     <style>
         body {
             margin: 0;
@@ -162,10 +164,27 @@ export const test = base.extend<WebviewTestContext>({
     // Load the HTML content
     await page.setContent(testHtml);
 
-    // Wait for the React app to render by checking for the chat container
-    // This is much faster than a fixed timeout
+    // DesktopApp needs the host's workdir state before it can mount ChatApp.
+    // The mock host replies to desktopReady just like desktopTestHarness, then
+    // we switch from the default Muse Bot rail to the sessions rail so legacy
+    // chat demos render the conversation column.
+    await page.waitForSelector('[data-testid="desktop-sidebar"]', {
+      timeout: 5000,
+    });
+    await page.getByTestId("desktop-sessions-menu").click();
+    await page.mouse.move(2, 2);
+    await page.waitForFunction(
+      () =>
+        (
+          window as unknown as {
+            getTestMessages?: () => Array<{ command?: string }>;
+          }
+        ).getTestMessages?.().some((message) => message.command === "webviewReady"),
+      null,
+      { timeout: 5000 },
+    );
     await page.waitForSelector('[data-testid="chat-container"]', {
-      timeout: 3000,
+      timeout: 5000,
     });
 
     await use(page);
@@ -198,6 +217,18 @@ const mockVscodeApiJs = `
             
             // Emit event for test listening
             window.dispatchEvent(new CustomEvent('vscode-message', { detail: message }));
+
+            // DesktopApp waits for the host's workdir state before mounting
+            // ChatApp. Pass-through mode has no real host, so answer the
+            // bootstrap request the same way desktopTestHarness does.
+            if (message && message.command === 'desktopReady') {
+                queueMicrotask(() => {
+                    window.simulateExtensionMessage({
+                        command: 'desktopWorkdirState',
+                        recentWorkdirs: [],
+                    });
+                });
+            }
         },
         setState: (state) => {
             // Mock setState
@@ -207,11 +238,109 @@ const mockVscodeApiJs = `
         }
     });
 
-    // Helper to simulate messages from extension
-    window.simulateExtensionMessage = (message) => {
+    const e2eSession = {
+        id: "e2e-session",
+        sessionType: "main",
+        workdir: "/Users/dev/projects/muse-work",
+        createdAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+        latestTotalTokens: 0,
+        firstMessage: "E2E session",
+    };
+    const deriveFirstMessage = (messages) => {
+        const firstUser = Array.isArray(messages)
+            ? messages.find((item) => item && item.role === "user")
+            : undefined;
+        const textBlock = Array.isArray(firstUser?.blocks)
+            ? firstUser.blocks.find(
+                  (block) => block && block.type === "text" && block.content,
+              )
+            : undefined;
+        const text =
+            typeof textBlock?.content === "string"
+                ? textBlock.content.replace(/\\s+/g, " ").trim()
+                : "";
+        return text ? text.slice(0, 80) : e2eSession.firstMessage;
+    };
+    const sessionWithTitle = (messages) => ({
+        ...e2eSession,
+        firstMessage: deriveFirstMessage(messages),
+    });
+    let e2eInitialized = false;
+    let e2eSessionBound = false;
+    let e2eWorkdirSet = false;
+
+    // Helper to simulate messages from extension. Older chat demos only
+    // injected messages and relied on the chat column rendering without a
+    // session snapshot. Bind a test session (and mark the app initialized)
+    // when that legacy shape is used; demos that send their own session keep
+    // full control.
+    const simulateRawMessage = (message) => {
         window.dispatchEvent(new MessageEvent('message', {
             data: message
         }));
+    };
+    window.simulateExtensionMessage = (message) => {
+        if (!message || typeof message !== "object") {
+            simulateRawMessage(message);
+            return;
+        }
+        let next = message;
+        if (next.command === "setInitialState") {
+            e2eInitialized = true;
+            if (next.workdir) e2eWorkdirSet = true;
+            if (next.session) {
+                e2eSessionBound = true;
+            } else if (Array.isArray(next.messages) && next.messages.length > 0) {
+                next = {
+                    ...next,
+                    session: sessionWithTitle(next.messages),
+                    ...(next.workdir ? {} : { workdir: e2eSession.workdir }),
+                };
+                e2eSessionBound = true;
+                e2eWorkdirSet = true;
+            }
+        } else if (next.command === "updateMessages") {
+            if (!e2eInitialized) {
+                e2eInitialized = true;
+                simulateRawMessage({
+                    command: "setInitialState",
+                    messages: [],
+                    isStreaming: false,
+                    sessions: [],
+                    isAuthenticated: true,
+                    session: sessionWithTitle(next.messages),
+                    workdir: e2eSession.workdir,
+                });
+                e2eSessionBound = true;
+                e2eWorkdirSet = true;
+            }
+            if (!e2eWorkdirSet) {
+                simulateRawMessage({
+                    command: "updateWorkdir",
+                    workdir: e2eSession.workdir,
+                });
+                e2eWorkdirSet = true;
+            }
+            if (
+                !e2eSessionBound &&
+                Array.isArray(next.messages) &&
+                next.messages.length > 0
+            ) {
+                simulateRawMessage({
+                    command: "updateCurrentSession",
+                    session: sessionWithTitle(next.messages),
+                });
+                e2eSessionBound = true;
+            }
+        } else if (next.command === "updateCurrentSession" && next.session) {
+            e2eSessionBound = true;
+        } else if (next.command === "updateWorkdir" && next.workdir) {
+            e2eWorkdirSet = true;
+        } else if (next.command === "desktopWorkdirState" && next.workdir) {
+            e2eWorkdirSet = true;
+        }
+        simulateRawMessage(next);
     };
 
     // Helper to get messages sent to extension

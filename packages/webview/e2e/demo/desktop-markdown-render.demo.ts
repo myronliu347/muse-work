@@ -110,7 +110,7 @@ test.describe("Desktop markdown render polish", () => {
       "../../docs/public/screenshots/desktop-markdown-chat.webp",
     );
 
-    await webviewPage.locator(".write-tool-path").click();
+    await webviewPage.getByTestId("tool-file-link").first().click();
     await injector.waitForMessage("openFile");
     await expect(webviewPage.getByTestId("file-pane")).toBeVisible();
     await injector.simulateExtensionMessage("desktopFileContent", {

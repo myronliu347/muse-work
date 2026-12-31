@@ -5,6 +5,7 @@ test.describe("MCP Server Dialog Demo", () => {
   test("should show MCP server dialog with configured servers", async ({
     webviewPage,
   }) => {
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
     // 1. Open the MCP server management dialog via showDialog
     await webviewPage.evaluate(() => {
       window.simulateExtensionMessage({
@@ -120,6 +121,7 @@ test.describe("MCP Server Dialog Demo", () => {
   test("should show empty state when no MCP servers configured", async ({
     webviewPage,
   }) => {
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
     // 1. Open the MCP server management dialog
     await webviewPage.evaluate(() => {
       window.simulateExtensionMessage({
@@ -147,6 +149,7 @@ test.describe("MCP Server Dialog Demo", () => {
   });
 
   test("should handle connect/disconnect actions", async ({ webviewPage }) => {
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
     // 1. Open the MCP server management dialog
     await webviewPage.evaluate(() => {
       window.simulateExtensionMessage({

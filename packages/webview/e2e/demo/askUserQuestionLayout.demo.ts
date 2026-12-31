@@ -6,6 +6,7 @@ import { screenshotWebp } from "../utils/screenshot.js";
 test.describe("AskUserQuestion Layout Demo", () => {
   test("capture vertical layout screenshot", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     const mockMessage: Message = {
       id: "msg_ask_demo",
@@ -55,7 +56,8 @@ test.describe("AskUserQuestion Layout Demo", () => {
 
     await injector.updateMessages([userMessage, mockMessage]);
 
-    // Wait for rendering
+    // Tool runs are grouped; open the row to reveal the structured Q&A result.
+    await webviewPage.getByTestId("tool-detail-toggle").first().click();
     await webviewPage.waitForSelector(".ask-user-result-item");
 
     // Take screenshot

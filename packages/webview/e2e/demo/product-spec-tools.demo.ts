@@ -17,8 +17,7 @@ test.describe("Product Specification Screenshots - Tools", () => {
   test("capture tool features", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    // Set viewport size for better screenshots (simulating VS Code sidebar)
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     // Provide initial state with valid configuration
     await injector.simulateExtensionMessage("setInitialState", {
@@ -62,7 +61,9 @@ test.describe("Product Specification Screenshots - Tools", () => {
       "msg_user_diff",
     );
     await injector.updateMessages([diffUserMessage, diffMessage]);
-    await webviewPage.waitForSelector(".tool-container");
+    await injector.expandActivityGroups();
+    await webviewPage.getByTestId("tool-detail-toggle").first().click();
+    await webviewPage.waitForSelector(".diff-viewer-container");
     await screenshotWebp(
       webviewPage,
       "../../docs/public/screenshots/spec-diff-viewer.webp",
@@ -157,7 +158,7 @@ test.describe("Product Specification Screenshots - Tools", () => {
     );
     await injector.updateMessages([subagentUserMessage, subagentMessage]);
 
-    await webviewPage.waitForSelector(".tool-container");
+    await webviewPage.waitForSelector('[data-testid="activity-group"]');
     await screenshotWebp(
       webviewPage,
       "../../docs/public/screenshots/spec-subagent.webp",
@@ -188,6 +189,8 @@ test.describe("Product Specification Screenshots - Tools", () => {
       "msg_user_bash",
     );
     await injector.updateMessages([bashUserMessage, bashMessage]);
+    await injector.expandActivityGroups();
+    await webviewPage.getByTestId("tool-detail-toggle").first().click();
     await webviewPage.waitForSelector(".bash-command-unified");
     await screenshotWebp(
       webviewPage,
@@ -263,7 +266,7 @@ test.describe("Product Specification Screenshots - Tools", () => {
       explorationUserMessage,
       ...explorationMessages,
     ] as unknown as Message[]);
-    await webviewPage.waitForSelector(".tool-container");
+    await webviewPage.waitForSelector('[data-testid="activity-group"]');
     await elementScreenshotWebp(
       webviewPage.locator(".messages-container"),
       "../../docs/public/screenshots/spec-exploration.webp",
@@ -326,6 +329,8 @@ export const withOptimisticLock = async <T>(
       "msg_user_file_ops",
     );
     await injector.updateMessages([fileOpUserMessage, ...fileOpMessages]);
+    await injector.expandActivityGroups();
+    await webviewPage.getByTestId("tool-detail-toggle").first().click();
     await webviewPage.waitForSelector(".write-preview-box");
     await elementScreenshotWebp(
       webviewPage.locator(".messages-container"),

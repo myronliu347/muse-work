@@ -173,6 +173,23 @@ export const test = base.extend<DesktopTestContext>({
     await page.waitForSelector('[data-testid="desktop-sidebar"]', {
       timeout: 5000,
     });
+    // Most desktop demos exercise the conversation surface. Start on the
+    // sessions rail (matching a user opening the session list); Muse Bot demos
+    // switch back explicitly.
+    await page.getByTestId("desktop-sessions-menu").click();
+    await page.mouse.move(2, 2);
+    // Wait until ChatApp's message listener is attached too. The sidebar can
+    // paint a frame before the passive effects that receive injected state.
+    await page.waitForFunction(
+      () =>
+        (
+          window as unknown as {
+            getTestMessages?: () => Array<{ command?: string }>;
+          }
+        ).getTestMessages?.().some((message) => message.command === "webviewReady"),
+      null,
+      { timeout: 5000 },
+    );
 
     await use(page);
   },
@@ -198,10 +215,88 @@ const mockDesktopApiJs = `
 
     let messageHandlers = [];
 
-    window.simulateExtensionMessage = (message) => {
+    const e2eSession = {
+        id: "e2e-session",
+        sessionType: "main",
+        workdir: "/Users/dev/projects/muse-work",
+        createdAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+        latestTotalTokens: 0,
+        firstMessage: "E2E session",
+    };
+    const deriveFirstMessage = (messages) => {
+        const firstUser = Array.isArray(messages)
+            ? messages.find((item) => item && item.role === "user")
+            : undefined;
+        const textBlock = Array.isArray(firstUser?.blocks)
+            ? firstUser.blocks.find(
+                  (block) => block && block.type === "text" && block.content,
+              )
+            : undefined;
+        const text =
+            typeof textBlock?.content === "string"
+                ? textBlock.content.replace(/\\s+/g, " ").trim()
+                : "";
+        return text ? text.slice(0, 80) : e2eSession.firstMessage;
+    };
+    const sessionWithTitle = (messages) => ({
+        ...e2eSession,
+        firstMessage: deriveFirstMessage(messages),
+    });
+    let e2eSessionBound = false;
+    let e2eWorkdirSet = false;
+
+    const simulateRawMessage = (message) => {
         window.dispatchEvent(new MessageEvent('message', {
             data: message
         }));
+    };
+    window.simulateExtensionMessage = (message) => {
+        if (!message || typeof message !== "object") {
+            simulateRawMessage(message);
+            return;
+        }
+        let next = message;
+        if (next.command === "setInitialState") {
+            if (next.workdir) e2eWorkdirSet = true;
+            if (next.session) {
+                e2eSessionBound = true;
+            } else if (Array.isArray(next.messages) && next.messages.length > 0) {
+                next = {
+                    ...next,
+                    session: sessionWithTitle(next.messages),
+                    ...(next.workdir ? {} : { workdir: e2eSession.workdir }),
+                };
+                e2eSessionBound = true;
+                e2eWorkdirSet = true;
+            }
+        } else if (next.command === "updateMessages") {
+            if (!e2eWorkdirSet) {
+                simulateRawMessage({
+                    command: "updateWorkdir",
+                    workdir: e2eSession.workdir,
+                });
+                e2eWorkdirSet = true;
+            }
+            if (
+                !e2eSessionBound &&
+                Array.isArray(next.messages) &&
+                next.messages.length > 0
+            ) {
+                simulateRawMessage({
+                    command: "updateCurrentSession",
+                    session: sessionWithTitle(next.messages),
+                });
+                e2eSessionBound = true;
+            }
+        } else if (next.command === "updateCurrentSession" && next.session) {
+            e2eSessionBound = true;
+        } else if (next.command === "updateWorkdir" && next.workdir) {
+            e2eWorkdirSet = true;
+        } else if (next.command === "desktopWorkdirState" && next.workdir) {
+            e2eWorkdirSet = true;
+        }
+        simulateRawMessage(next);
     };
 
     window.acquireVsCodeApi = () => ({

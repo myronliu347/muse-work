@@ -8,6 +8,7 @@ test.describe("Bang Command Demo", () => {
     webviewPage,
   }) => {
     const injector = new MessageInjector(webviewPage);
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     // 1. Show a successful command with output
     await injector.updateMessages([

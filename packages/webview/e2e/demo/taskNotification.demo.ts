@@ -6,6 +6,7 @@ import { screenshotWebp } from "../utils/screenshot.js";
 test.describe("Task Notification Demo", () => {
   test("capture task notification screenshots", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     const mockMessages: Message[] = [
       {

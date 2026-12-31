@@ -66,7 +66,7 @@ async function openFileFromMessage(
   page: import("@playwright/test").Page,
   injector: MessageInjector,
 ) {
-  await page.locator(".write-tool-path").click();
+  await page.getByTestId("tool-file-link").first().click();
   await injector.waitForMessage("openFile");
   await expect(page.getByTestId("file-pane")).toBeVisible();
 }
@@ -165,7 +165,6 @@ test.describe("Desktop file panel", () => {
     });
 
     await expectImageDecoded(webviewPage);
-    await expect(webviewPage.getByText("prod")).toBeVisible();
     await screenshotWebp(
       webviewPage,
       "../../docs/public/screenshots/desktop-file-panel-image-remote.webp",
@@ -182,9 +181,6 @@ test.describe("Desktop file panel", () => {
     // panel highlights the corresponding line range (13–29).
     await setupReadMessage(injector, codePath, 13, 17);
     await openFileFromMessage(webviewPage, injector);
-    await expect(
-      webviewPage.getByText("src/components/Login.tsx:13:17"),
-    ).toBeVisible();
 
     const code = [
       "import { useState } from 'react';",

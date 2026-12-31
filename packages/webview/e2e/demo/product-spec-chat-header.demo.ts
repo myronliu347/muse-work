@@ -7,8 +7,7 @@ test.describe("Product Specification Screenshots - Chat Header", () => {
   test("capture the desktop chat header", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    // 窄视口：模拟桌面布局下的紧凑宽度
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     const now = Date.now();
     const sessions: SessionMetadata[] = [

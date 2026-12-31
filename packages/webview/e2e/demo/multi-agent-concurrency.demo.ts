@@ -12,8 +12,7 @@ test.describe("Product Specification Screenshots - Multi Agent Concurrency", () 
   test("capture multi-agent concurrency features", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    // Simulate VS Code sidebar viewport
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     await injector.simulateExtensionMessage("setInitialState", {
       messages: [],
@@ -80,7 +79,7 @@ test.describe("Product Specification Screenshots - Multi Agent Concurrency", () 
       },
     ];
     await injector.updateMessages(subagentConcurrencyMessages);
-    await webviewPage.waitForSelector(".tool-container");
+    await webviewPage.waitForSelector('[data-testid="activity-group"]');
     await elementScreenshotWebp(
       webviewPage.locator(".messages-container"),
       "../../docs/public/screenshots/spec-subagent-concurrency.webp",
@@ -110,7 +109,7 @@ test.describe("Product Specification Screenshots - Multi Agent Concurrency", () 
       },
     ];
     await injector.updateMessages(worktreeMessages);
-    await webviewPage.waitForSelector(".tool-container");
+    await webviewPage.waitForSelector('[data-testid="activity-group"]');
     await elementScreenshotWebp(
       webviewPage.locator(".messages-container"),
       "../../docs/public/screenshots/spec-worktree-enter.webp",

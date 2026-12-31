@@ -8,6 +8,7 @@ test.describe("Product Spec: Rewind", () => {
   test("should capture rewind button screenshot", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
     const ui = new UIStateVerifier(webviewPage);
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     // Setup a conversation
     const messages = [
@@ -43,6 +44,7 @@ test.describe("Product Spec: Rewind", () => {
   });
 
   test("should capture /rewind popup screenshot", async ({ webviewPage }) => {
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
     const injector = new MessageInjector(webviewPage);
 
     // Setup a conversation with several user messages

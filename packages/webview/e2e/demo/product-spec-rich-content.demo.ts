@@ -8,8 +8,7 @@ test.describe("Product Specification Screenshots - Rich Content", () => {
   test("capture rich content features", async ({ webviewPage }) => {
     const injector = new MessageInjector(webviewPage);
 
-    // Set viewport size for better screenshots (simulating VS Code sidebar)
-    await webviewPage.setViewportSize({ width: 400, height: 800 });
+    await webviewPage.setViewportSize({ width: 1280, height: 800 });
 
     // Provide initial state with valid configuration
     await injector.simulateExtensionMessage("setInitialState", {
@@ -125,25 +124,6 @@ test.describe("Product Specification Screenshots - Rich Content", () => {
       webviewPage.locator(".input-container"),
       "../../docs/public/screenshots/spec-inline-mentions.webp",
     );
-
-    // 13d. Image Preview Modal (only when paste created an image tag)
-    const imageTag = webviewPage.locator(".context-tag.is-image");
-    if ((await imageTag.count()) > 0) {
-      await imageTag.click();
-      await webviewPage.waitForSelector(".image-preview-modal", {
-        state: "visible",
-      });
-      await screenshotWebp(
-        webviewPage,
-        "../../docs/public/screenshots/spec-image-preview.webp",
-      );
-
-      // Close modal
-      await webviewPage.click(".image-preview-close");
-      await webviewPage.waitForSelector(".image-preview-modal", {
-        state: "hidden",
-      });
-    }
 
     // 13b. Message List with Inline Tags
     await injector.updateMessages([

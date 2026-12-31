@@ -50,7 +50,7 @@ async function setupSinglePane(injector: MessageInjector) {
 }
 
 test.describe("Desktop conversation-level panels", () => {
-  test("panel toggle menu lists preview / diff / terminal", async ({
+  test("panel picker lists browser / diff / terminal", async ({
     webviewPage,
   }) => {
     const injector = new MessageInjector(webviewPage);
@@ -58,15 +58,16 @@ test.describe("Desktop conversation-level panels", () => {
     await setupSinglePane(injector);
 
     await webviewPage.getByTestId("panel-toggle-btn").click();
-    await expect(webviewPage.getByTestId("panel-toggle-menu")).toBeVisible();
+    await webviewPage.getByTestId("desktop-panel-add-btn").click();
+    await expect(webviewPage.getByTestId("panel-picker")).toBeVisible();
     await expect(
-      webviewPage.getByTestId("panel-toggle-item-preview"),
+      webviewPage.getByTestId("panel-add-item-preview"),
     ).toBeVisible();
     await expect(
-      webviewPage.getByTestId("panel-toggle-item-diff"),
+      webviewPage.getByTestId("panel-add-item-diff"),
     ).toBeVisible();
     await expect(
-      webviewPage.getByTestId("panel-toggle-item-terminal"),
+      webviewPage.getByTestId("panel-add-item-terminal"),
     ).toBeVisible();
     await screenshotWebp(
       webviewPage,
@@ -81,11 +82,12 @@ test.describe("Desktop conversation-level panels", () => {
     await webviewPage.setViewportSize({ width: 1280, height: 720 });
     await setupSinglePane(injector);
 
-    // Open the panel menu, toggle the diff panel on, then close the menu so it
-    // does not cover the panel in the screenshot.
+    // Open the dock, pick the diff panel from the add-panel picker.
     await webviewPage.getByTestId("panel-toggle-btn").click();
-    await webviewPage.getByTestId("panel-toggle-item-diff").click();
-    await webviewPage.keyboard.press("Escape");
+    await webviewPage.getByTestId("desktop-panel-add-btn").click();
+    await webviewPage.getByTestId("panel-add-item-diff").click();
+    await webviewPage.getByTestId("diff-mode-select").click();
+    await webviewPage.getByTestId("diff-mode-unstaged").click();
 
     // DiffPane asks the host for the workspace diff; reply with a sample.
     await injector.waitForMessage("desktopGetWorkspaceDiff");
@@ -154,8 +156,8 @@ test.describe("Desktop conversation-level panels", () => {
     await setupSinglePane(injector);
 
     await webviewPage.getByTestId("panel-toggle-btn").click();
-    await webviewPage.getByTestId("panel-toggle-item-terminal").click();
-    await webviewPage.keyboard.press("Escape");
+    await webviewPage.getByTestId("desktop-panel-add-btn").click();
+    await webviewPage.getByTestId("panel-add-item-terminal").click();
 
     // TerminalPane lazily loads the terminal chunk, builds the xterm instance,
     // then asks the host to create a PTY (term-main for the single pane).
